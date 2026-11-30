@@ -12,7 +12,7 @@ export async function labFixture(t, options = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'falco-lab-test-'));
   t?.after(() => fs.rm(root,{recursive:true,force:true}));
   const accountId = 'a'.repeat(32), authProfile = options.authProfile ?? 'lab-account';
-  const config = normalizeConfig({name:'falco-lab-fixture',business:'Original Business',provider:options.provider ?? 'gemini',
+  const config = normalizeConfig({name:'falco-lab-fixture',business:'Original Business',provider:options.provider ?? 'gemini',allowLegacyMock:options.provider === 'mock',
     output:'.generated/falco-lab-fixture','account-id':accountId,'auth-profile':authProfile},root);
   config.faq = 'Production knowledge';config.instructions='Production instructions';
   await generate(config);

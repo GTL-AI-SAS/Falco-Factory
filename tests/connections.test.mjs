@@ -46,7 +46,7 @@ function fixture({ profiles = ['team-a','team-b'], secure = true } = {}) {
   return { wrangler, names, bindings, calls };
 }
 async function project(root, name, authProfile = '', accountId = A, knowledgeMode = 'embedded') {
-  const config = normalizeConfig({ name, business: 'Connection test', 'account-id': accountId,
+  const config = normalizeConfig({ name, business: 'Connection test', provider:'mock', allowLegacyMock:true, 'account-id': accountId,
     'auth-profile': authProfile, 'knowledge-mode': knowledgeMode }, root);
   config.faq = 'Public FAQ'; config.instructions = 'Public instructions'; await generate(config);
   return readProject(root, name);
@@ -328,7 +328,7 @@ test('Studio permits simultaneous different-project deployments and blocks dupli
   const seen = []; const e = await server(t, { session: async c => ({ accountId:c.accountId }), generate: async c => ({ config:c,files:[] }),
     deploy: async c => { seen.push(c); await gate; return { status:'deployed', url:`https://${c.name}.demo.workers.dev`,secret:'not required' }; },
     smoke: async () => ({ verification:{health:true,cors:true,chat:true} }) });
-  const payload = (suffix, authProfile, accountId) => ({ mode:'deploy',name:'falco-concurrent-'+suffix,business:'Concurrent',provider:'mock',authProfile,accountId });
+  const payload = (suffix, authProfile, accountId) => ({ mode:'deploy',name:'falco-concurrent-'+suffix,business:'Concurrent',provider:'anthropic',model:'claude-sonnet-5-5',apiKey:'test-provider-key',authProfile,accountId });
   const a = await e.post('/api/jobs',payload('a','team-a',A)), b = await e.post('/api/jobs',payload('b','team-b',B));
   assert.equal(a.status,202); assert.equal(b.status,202); assert.equal(seen.length,2);
   assert.equal((await e.post('/api/jobs',payload('a','team-a',A))).status,409);

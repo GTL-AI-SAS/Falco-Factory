@@ -8,23 +8,30 @@ import { buildConfig, generate } from '../lib/generate.mjs';
 import { selectAccount } from '../lib/deploy.mjs';
 import { VERSION, WRANGLER_VERSION } from '../lib/args.mjs';
 import { smoke } from '../lib/smoke.mjs';
+import { readProjectAt } from '../lib/projects.mjs';
+import { planRuntimeUpgrade, applyRuntimeUpgrade } from '../lib/runtime-upgrades.mjs';
+import { randomUUID } from 'node:crypto';
 
-test('v1.8.0 retains the Wrangler release that supports OS keyring authentication',()=>{
-  assert.equal(VERSION,'1.8.0');
+test('v1.9.1 keeps the Anthropic release baseline while retaining the Wrangler release that supports OS keyring authentication',()=>{
+  assert.equal(VERSION,'1.9.1');
   assert.equal(WRANGLER_VERSION,'4.166.0');
 });
 
-const flags = { name:'falco-demo', business:'Demo Business', provider:'mock', origin:'https://example.com' };
+const flags = { name:'falco-demo', business:'Demo Business', provider:'mock', allowLegacyMock:true, origin:'https://example.com' };
 
 test('parses CLI flags and rejects unknown flags', () => {
   assert.deepEqual(parseArgs(['--name','falco-demo','--deploy','--provider=mock']), { name:'falco-demo', deploy:true, provider:'mock' });
   assert.throws(() => parseArgs(['--secret','oops']), /Unknown option/);
+  assert.throws(() => normalizeConfig({ ...flags, allowLegacyMock:false }), /Mock is available only/);
 });
 test('normalizes defaults and restricts HTTP origins', () => {
   const c = normalizeConfig(flags);
   assert.equal(c.model, 'mock-v1');
   assert.equal(c.origin, 'https://example.com');
   assert.equal(c.rateLimit, 10);
+  const defaultProvider = normalizeConfig({ name:'falco-default', business:'Default Provider', origin:'https://example.com' });
+  assert.equal(defaultProvider.provider, 'anthropic');
+  assert.equal(defaultProvider.model, 'claude-sonnet-5-5');
   assert.throws(() => normalizeConfig({ ...flags, origin: 'http://example.com' }), /HTTPS/);
   assert.throws(() => normalizeConfig({ ...flags, name: '../bad' }), /--name/);
   assert.throws(() => normalizeConfig({ ...flags, origin:'https://example.com/evil' }), /allowed origin/);
@@ -45,7 +52,7 @@ test('generator produces independent Worker with all providers, rejects overwrit
   const first = await generate(config);
   assert.equal(first.written, true);
   const files = await fs.readdir(path.join(config.output, 'src/providers'));
-  assert.deepEqual(files.sort(), ['gemini.mjs','index.mjs','mock.mjs','openai.mjs','shared.mjs']);
+  assert.deepEqual(files.sort(), ['anthropic.mjs','gemini.mjs','index.mjs','mock.mjs','openai.mjs','shared.mjs']);
   const wrangler = JSON.parse(await fs.readFile(path.join(config.output,'wrangler.json')));
   assert.equal(wrangler.name, 'falco-demo');
   assert.equal(wrangler.vars.BUSINESS_NAME, 'Demo Business');
@@ -58,6 +65,28 @@ test('generator produces independent Worker with all providers, rejects overwrit
   await fs.mkdir(wrong);
   await assert.rejects(generate({ ...config, output: wrong, force:true }), /non-Falco/);
 });
+test('v1.8 projects remain readable and gain Anthropic through a guarded runtime upgrade', async t => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-v18-upgrade-'));
+  t.after(() => fs.rm(tmp, { recursive:true, force:true }));
+  const config = normalizeConfig({ ...flags, provider:'openai', output:path.join(tmp,'falco-v18') });
+  await generate(config);
+  const fixture = path.join(process.cwd(),'tests/fixtures/v1.8-runtime');
+  for (const file of ['src/index.mjs','src/client-actions.mjs','src/providers/index.mjs']) {
+    await fs.copyFile(path.join(fixture,file),path.join(config.output,file));
+  }
+  await fs.rm(path.join(config.output,'src/providers/anthropic.mjs'));
+  const project = await readProjectAt(config.output);
+  const plan = await planRuntimeUpgrade(project);
+  assert.equal(plan.needed,true);
+  assert.ok(plan.changes.some(change=>change.file==='src/providers/anthropic.mjs' && change.oldSource===null));
+  const snapshot = randomUUID();
+  await fs.mkdir(path.join(config.output,'.falco-history'),{recursive:true});
+  await applyRuntimeUpgrade(project,plan,snapshot);
+  assert.ok((await fs.readFile(path.join(config.output,'src/providers/index.mjs'),'utf8')).includes("import { anthropicProvider }"));
+  assert.ok((await fs.readFile(path.join(config.output,'src/providers/anthropic.mjs'),'utf8')).includes('api.anthropic.com'));
+  assert.equal((await planRuntimeUpgrade(project)).needed,false);
+});
+
 test('dry-run does not create directory', async t => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-dry-'));
   t.after(() => fs.rm(tmp, { recursive:true, force:true }));
@@ -120,20 +149,20 @@ test('smoke action verification uses one chat request and never executes a websi
         'access-control-allow-headers':'content-type'
       }});
     }
-    return Response.json({ reply:'Opening option 01', action:{ id:'demo.open', params:{ option:'01' } } }, {
+    return Response.json({ reply:'Opening the overview', action:{ id:'workspace.open_view', params:{ view:'overview' } } }, {
       headers:{ 'access-control-allow-origin':origin }
     });
   };
   const result = await smoke('https://falco.example.workers.dev', {
     business:'Demo Business', origins:[origin], actionConfigured:true,
-    action:{ id:'demo.open', params:{ option:'01' }, message:'Please open option 01.' },
+    action:{ id:'workspace.open_view', params:{ view:'overview' }, message:'Please open the overview.' },
     fetcher:fake, attempts:1, pause:async()=>{}
   });
   assert.equal(result.verification.chatStatus, 'pass');
   assert.equal(result.verification.actionStatus, 'pass');
-  assert.equal(result.verification.actionId, 'demo.open');
+  assert.equal(result.verification.actionId, 'workspace.open_view');
   assert.equal(calls.filter(call => call.method === 'POST').length, 1);
-  assert.equal(JSON.parse(calls.find(call => call.method === 'POST').body).message, 'Please open option 01.');
+  assert.equal(JSON.parse(calls.find(call => call.method === 'POST').body).message, 'Please open the overview.');
 });
 
 test('smoke distinguishes a wrong action proposal from a healthy chat response', async () => {
@@ -146,11 +175,11 @@ test('smoke distinguishes a wrong action proposal from a healthy chat response',
         'access-control-allow-origin':origin,'access-control-allow-methods':'POST','access-control-allow-headers':'content-type'
       }});
     }
-    return Response.json({ reply:'I can help', action:{ id:'demo.other', params:{} } }, { headers:{'access-control-allow-origin':origin} });
+    return Response.json({ reply:'I can help', action:{ id:'workspace.close_view', params:{} } }, { headers:{'access-control-allow-origin':origin} });
   };
   await assert.rejects(smoke('https://falco.example.workers.dev', {
     origins:[origin], actionConfigured:true,
-    action:{ id:'demo.open', params:{option:'01'}, message:'Please open option 01.' },
+    action:{ id:'workspace.open_view', params:{view:'overview'}, message:'Please open the overview.' },
     fetcher:fake, attempts:1, pause:async()=>{}
   }), error => {
     assert.equal(error.verification.chatStatus, 'pass');

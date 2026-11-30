@@ -1,0 +1,38 @@
+FALCO FACTORY — CUMULATIVE PROVIDER + MODEL CATALOG PATCH
+
+This patch is based on the Falco-Factory(7).zip repository uploaded for this work.
+It includes BOTH the previous mandatory falco- Worker-name prefix changes and
+Falco Factory v1.9.0 provider/model changes.
+
+INSTALL
+1. Close Falco Studio completely.
+2. Make a backup copy of your current Falco-Factory folder.
+3. Extract this ZIP into the ROOT of your existing Falco-Factory folder — the
+   folder containing package.json and main.cmd. Allow files to be replaced.
+4. Reopen Falco Studio using your usual main.cmd / Falco Studio.exe launcher.
+
+If you already applied the earlier Falco prefix patch, this cumulative patch is
+safe to overlay; it includes those same prefix changes plus the provider work.
+
+WHAT CHANGES
+- New Workers use Anthropic by default; OpenAI and Gemini remain selectable.
+- Mock is removed from new-Worker and Test Lab provider selectors. Legacy Mock
+  projects remain readable and can be migrated without breaking existing Workers.
+- AI model selection is a dropdown in Create, Manage Workers and Test Lab.
+- Fetch models calls the selected provider's live model-catalog API using the
+  supplied key, then filters to models compatible with Falco's text-generation
+  runtime. Model lists are not hardcoded.
+- API keys are sent only to the local Studio backend for the catalog request;
+  they are not written to project files or browser storage.
+- Anthropic chat, usage reporting, provider checks, secret handling, Test Lab,
+  and constrained Client Action proposals are supported.
+- Existing Falco name prefix enforcement is retained: new names receive exactly
+  one mandatory falco- prefix and Cloudflare discovery filters to falco-*.
+
+NOTES
+- No new npm dependencies are introduced; npm install/ci is not required for
+  this patch.
+- This patch does not deploy or modify any Cloudflare Worker by itself.
+- The automated model-catalog tests use mocked provider responses; they do not
+  make billable calls to OpenAI, Gemini or Anthropic.
+- Full test suite result at build time: 252 passed, 0 failed, 1 skipped.

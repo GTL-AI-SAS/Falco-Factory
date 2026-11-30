@@ -4,17 +4,17 @@ import { buildActionTest, verificationStatus } from '../lib/verification.mjs';
 
 test('builds a read-only test case from the first configured action and first enum values', () => {
   const actions = [
-    { id:'demo.open', parameters:{ option:{type:'string',enum:['01','02','03']}, style:{type:'string',enum:['full','compact']} } },
-    { id:'demo.other', parameters:{} }
+    { id:'workspace.open_view', parameters:{ view:{type:'string',enum:['overview','projects','support']}, style:{type:'string',enum:['full','compact']} } },
+    { id:'workspace.refresh_view', parameters:{} }
   ];
-  assert.deepEqual(buildActionTest(actions, 'Please open option 01.'), {
-    id:'demo.open', params:{option:'01',style:'full'}, message:'Please open option 01.'
+  assert.deepEqual(buildActionTest(actions, 'Please open the overview.'), {
+    id:'workspace.open_view', params:{view:'overview',style:'full'}, message:'Please open the overview.'
   });
 });
 
 test('action verification requires configured actions and a bounded printable message', () => {
   assert.throws(() => buildActionTest([], 'Please do it.'), /configure at least one action/);
-  const actions = [{ id:'demo.open', parameters:{} }];
+  const actions = [{ id:'workspace.open_view', parameters:{} }];
   assert.throws(() => buildActionTest(actions, ''), /3 and 500/);
   assert.throws(() => buildActionTest(actions, 'x'.repeat(501)), /3 and 500/);
   assert.throws(() => buildActionTest(actions, 'abc\nxyz'), /printable/);

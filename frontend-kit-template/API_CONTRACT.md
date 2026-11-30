@@ -25,7 +25,7 @@ See `core/falco-client.js` for the executable contract.
 
 ## Client Actions v1.1 (optional, backwards-compatible)
 
-With actions enabled, a successful response MAY include: `{"reply":"Te muestro la opcion 02.","action":{"id":"demo.open","params":{"option":"02"}}`. The Worker validates the action against its declared manifest. The browser MUST validate it again and call only a registered local handler. `reply` never proves execution; `action` is a proposal, not an instruction to run arbitrary code. Legacy clients can ignore it.
+With actions enabled, a successful response MAY include a declared proposal, for example `{"reply":"I can create that ticket after confirmation.","action":{"id":"api.tickets.create","params":{"title":"API access issue","priority":"high"}}}`. The Worker validates the action against its manifest. The browser MUST validate it again and call only a registered handler. The handler may call a fixed method on the host application’s trusted API client; it must never accept arbitrary URLs, methods, headers or credentials from the model. Writes require confirmation and idempotency. `reply` never proves execution; `action` is only a proposal. Legacy clients can ignore it.
 
 
 ## Falco v1.2 — Diagnóstico seguro de errores

@@ -1,0 +1,41 @@
+[
+  {
+    "id": "api.records.get",
+    "description": "Retrieve a record from the connected workspace API by its record ID. Ask for the ID if it is missing.",
+    "parameters": {
+      "recordId": { "type": "string", "minLength": 3, "maxLength": 32 }
+    },
+    "requiresConfirmation": false,
+    "resultFields": ["recordId", "recordType", "name", "status", "owner", "priority"]
+  },
+  {
+    "id": "api.tickets.create",
+    "description": "Create a ticket through the connected workspace API after the user reviews and confirms its title and priority.",
+    "parameters": {
+      "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+      "priority": { "type": "string", "enum": ["low", "normal", "high"] },
+      "details": { "type": "string", "maxLength": 300, "required": false }
+    },
+    "requiresConfirmation": true,
+    "resultFields": ["ticketId", "status", "title", "priority"]
+  },
+  {
+    "id": "api.tickets.update",
+    "description": "Update a ticket status through the connected workspace API after the user confirms the ticket ID and new status.",
+    "parameters": {
+      "ticketId": { "type": "string", "minLength": 5, "maxLength": 32 },
+      "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] }
+    },
+    "requiresConfirmation": true,
+    "resultFields": ["ticketId", "status"]
+  },
+  {
+    "id": "api.records.archive",
+    "description": "Archive a record through the connected workspace API after the user explicitly confirms the record ID.",
+    "parameters": {
+      "recordId": { "type": "string", "minLength": 3, "maxLength": 32 }
+    },
+    "requiresConfirmation": true,
+    "resultFields": ["recordId", "status"]
+  }
+]

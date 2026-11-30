@@ -13,11 +13,11 @@ import { readProject } from '../lib/projects.mjs';
 import { createUiServer } from '../lib/ui-server.mjs';
 
 const account='0a5220fa1002c5f33c00f358bf5085b2';
-const baseEnv=()=>({BUSINESS_NAME:'Gallinas', ALLOWED_ORIGIN:'http://localhost:3000', PROVIDER:'gemini', MODEL:'gemini-fixture',GEMINI_API_KEY:'VERY_SECRET_KEY_FIXTURE',
+const baseEnv=()=>({BUSINESS_NAME:'Example Workspace', ALLOWED_ORIGIN:'http://localhost:3000', PROVIDER:'gemini', MODEL:'gemini-fixture',GEMINI_API_KEY:'VERY_SECRET_KEY_FIXTURE',
   CHAT_RATE_LIMITER:{limit:async()=>({success:true})}, CLIENT_ACTIONS_JSON:JSON.stringify([{
-    id:'demo.open',description:'Open one of three available presentation options',parameters:{option:{type:'string',enum:['01','02','03']}}
+    id:'workspace.open_view',description:'Open a workspace view',parameters:{view:{type:'string',enum:['overview','projects','support']}}
   }])});
-const post=()=>new Request('https://falco.example/chat',{method:'POST',headers:{Origin:'http://localhost:3000','Content-Type':'application/json'},body:JSON.stringify({message:'Ir a 03',history:[]})});
+const post=()=>new Request('https://falco.example/chat',{method:'POST',headers:{Origin:'http://localhost:3000','Content-Type':'application/json'},body:JSON.stringify({message:'Open the overview',history:[]})});
 
 for(const [upstream,code,http] of [
   [400,'provider_invalid_request',502],[401,'provider_auth_failed',503],[403,'provider_auth_failed',503],
@@ -70,7 +70,7 @@ test('browser FalcoError exposes safe diagnostics but no raw upstream body',asyn
 
 test('v1.2 runtime upgrade recognizes only known v1.1 managed sources and backs up all replacements',async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-v12-upgrade-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
-  const c=normalizeConfig({name:'falco-test-upgrade',business:'Gallinas',provider:'gemini',origin:'http://localhost:3000','account-id':account},root);
+  const c=normalizeConfig({name:'falco-test-upgrade',business:'Example Workspace',provider:'gemini',origin:'http://localhost:3000','account-id':account},root);
   await generate(c);
   const official=path.resolve('tests','fixtures','v1.1');
   const runtimeFiles=['src/index.mjs','src/client-actions.mjs','src/providers/shared.mjs','src/providers/gemini.mjs','src/providers/openai.mjs'];
@@ -93,7 +93,7 @@ test('v1.2 runtime upgrade recognizes only known v1.1 managed sources and backs 
 
 test('Studio can upgrade existing runtime without changing Gemini secret, account or URL',async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-v12-studio-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
-  const c=normalizeConfig({name:'falco-test-studio',business:'Gallinas',provider:'gemini',origin:'http://localhost:3000','account-id':account},root); c.faq='FAQ';c.instructions='Instructions';
+  const c=normalizeConfig({name:'falco-test-studio',business:'Example Workspace',provider:'gemini',origin:'http://localhost:3000','account-id':account},root); c.faq='FAQ';c.instructions='Instructions';
   await generate(c);
   const official=path.resolve('tests','fixtures','v1.1');
   for(const file of ['src/index.mjs','src/client-actions.mjs','src/providers/shared.mjs','src/providers/gemini.mjs','src/providers/openai.mjs']) await fs.copyFile(path.join(official,file),path.join(c.output,file));

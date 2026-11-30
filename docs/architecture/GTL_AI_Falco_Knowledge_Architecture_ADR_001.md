@@ -4,7 +4,7 @@
 
 ## Decisión
 
-**Mantener v1.0 para restaurantes y negocios pequeños** mientras el conocimiento permanezca dentro de las cotas de la etapa A. No necesitamos v1.1 hoy. La próxima versión de almacenamiento externo solo se justifica si hay cambios frecuentes, volumen significativo o un presupuesto de contexto excesivo. No incluir instrucciones privadas en el frontend.
+**Mantener v1.0 para asistentes de organizaciones pequeñas y proyectos generales** mientras el conocimiento permanezca dentro de las cotas de la etapa A. No necesitamos v1.1 hoy. La próxima versión de almacenamiento externo solo se justifica si hay cambios frecuentes, volumen significativo o un presupuesto de contexto excesivo. No incluir instrucciones privadas en el frontend.
 
 ## Reglas de decisión (GTL AI, no límites oficiales)
 

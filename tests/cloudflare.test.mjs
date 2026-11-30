@@ -10,7 +10,7 @@ import { generate } from '../lib/generate.mjs';
 
 const ID='0a5220fa1002c5f33c00f358bf5085b2';
 const OTHER='abcdefabcdefabcdefabcdefabcdefab';
-const SCRIPTS=[{id:'falco-gallinas',created_on:'2026-11-21T12:00:00Z'},{id:'falco-gallinas-gemini',modified_on:'2026-11-21T16:00:00Z'}];
+const SCRIPTS=[{id:'falco-example',created_on:'2026-11-21T12:00:00Z'},{id:'falco-example-workspace',modified_on:'2026-11-21T16:00:00Z'}];
 
 function mock() { return SCRIPTS.map(x => ({name:x.id,createdOn:x.created_on||null,modifiedOn:x.modified_on||null})); }
 
@@ -18,7 +18,7 @@ async function makeServer(t, { withLocal=false, workerList=mock(), cloudWorks }=
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-cloud-list-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   if(withLocal){
-    const c=normalizeConfig({name:'falco-gallinas-gemini',business:'Gallinas y Valientes',provider:'gemini',model:'gemini-2.5-flash',origin:'http://localhost:3000','account-id':ID},root);
+    const c=normalizeConfig({name:'falco-example-workspace',business:'Example Workspace',provider:'gemini',model:'gemini-2.5-flash',origin:'http://localhost:3000','account-id':ID},root);
     Object.assign(c,{faq:'Test FAQ',instructions:'Test instructions'});
     await generate(c);
   }
@@ -32,10 +32,12 @@ async function makeServer(t, { withLocal=false, workerList=mock(), cloudWorks }=
 
 test('Cloudflare list normalizes Worker IDs and excludes API token or unknown fields',()=>{
   const result=normalizeCloudflareWorkers([
-    {id:'falco-gallinas',token:'SECRET_DO_NOT_EXPOSE',created_on:'2026-11-21T12:00:00Z'},
-    {id:'falco-gallinas'}, {id:'falco-bakery',created_on:'bad'}, {id:'../../invalid'}, {}, null,
+    {id:'falco-example',token:'SECRET_DO_NOT_EXPOSE',created_on:'2026-11-21T12:00:00Z'},
+    {id:'falco-example'}, {id:'falco-bakery',created_on:'bad'},
+    {id:'fox-factory-worker'}, {id:'falcoold'}, {id:'falco'}, {id:'Falco-uppercase'},
+    {id:'../../invalid'}, {}, null,
   ]);
-  assert.deepEqual(result.map(x=>x.name), ['falco-bakery','falco-gallinas']);
+  assert.deepEqual(result.map(x=>x.name), ['falco-bakery','falco-example']);
   assert.equal(result[0].createdOn,null);
   assert.ok(!JSON.stringify(result).includes('SECRET_DO_NOT_EXPOSE'));
   assert.throws(()=>normalizeCloudflareWorkers({result:[]}),/unexpected/);
@@ -51,9 +53,16 @@ test('read-only discoverCloudflareWorkers retrieves scripts through Cloudflare a
     },
   });
   assert.equal(calledEndpoint,'/workers/scripts');assert.equal(calledAccount,ID);
-  assert.deepEqual(result.workers.map(x=>x.name),['falco-gallinas','falco-gallinas-gemini']);
+  assert.deepEqual(result.workers.map(x=>x.name),['falco-example','falco-example-workspace']);
   assert.ok(!JSON.stringify(result).includes('secret'));
   await assert.rejects(discoverCloudflareWorkers({accountId:'oops'}),/Account ID/);
+});
+
+test('Studio inventory excludes unrelated Cloudflare Workers even if a discovery adapter returns them',async t=>{
+  const e=await makeServer(t,{workerList:[...mock(),{name:'fox-factory-worker'},{name:'falcoold'},{name:'falco'}]});
+  const response=await e.get('/api/cloudflare/workers');
+  assert.equal(response.status,200);
+  assert.deepEqual(response.body.workers.map(worker=>worker.name),['falco-example','falco-example-workspace']);
 });
 
 test('remote-only Workers still display even with no local projects',async t=>{
@@ -70,18 +79,18 @@ test('remote-only Workers still display even with no local projects',async t=>{
 test('matching local source is editable; remote-only remains read-only',async t=>{
   const e=await makeServer(t,{withLocal:true});
   const body=(await e.get(`/api/cloudflare/workers?accountId=${ID}`)).body;
-  const mockRow=body.workers.find(x=>x.name==='falco-gallinas');
-  const geminiRow=body.workers.find(x=>x.name==='falco-gallinas-gemini');
+  const mockRow=body.workers.find(x=>x.name==='falco-example');
+  const geminiRow=body.workers.find(x=>x.name==='falco-example-workspace');
   assert.equal(mockRow.source,'remote-only');assert.equal(mockRow.editable,false);
   assert.equal(geminiRow.source,'linked');assert.equal(geminiRow.editable,true);
-  assert.equal(geminiRow.folder,'falco-gallinas-gemini');
+  assert.equal(geminiRow.folder,'falco-example-workspace');
   assert.equal(geminiRow.provider,'gemini');
 });
 
 test('account mismatch cannot be presented as editable',async t=>{
   const e=await makeServer(t,{withLocal:true,cloudWorks:async()=>({accountId:OTHER,workers:mock()})});
   const body=(await e.get(`/api/cloudflare/workers?accountId=${OTHER}`)).body;
-  const gemini=body.workers.find(x=>x.name==='falco-gallinas-gemini');
+  const gemini=body.workers.find(x=>x.name==='falco-example-workspace');
   assert.equal(gemini.source,'account-mismatch');assert.equal(gemini.editable,false);
 });
 
@@ -105,10 +114,10 @@ test('linking a remote Worker refuses a source with wrong Worker name or account
   const dest=await fs.mkdtemp(path.join(os.tmpdir(),'falco-cloud-import-'));
   t.after(()=>fs.rm(dest,{recursive:true,force:true}));
   const {importLocalProject}=await import('../lib/projects.mjs');
-  const source=path.join(e.root,'.generated','falco-gallinas-gemini');
-  await assert.rejects(importLocalProject(dest,source,{expectedName:'falco-gallinas',expectedAccountId:ID}),/does not match/);
-  await assert.rejects(importLocalProject(dest,source,{expectedName:'falco-gallinas-gemini',expectedAccountId:OTHER}),/different Cloudflare account/);
-  await assert.rejects(fs.stat(path.join(dest,'.generated','falco-gallinas-gemini')),/ENOENT/);
+  const source=path.join(e.root,'.generated','falco-example-workspace');
+  await assert.rejects(importLocalProject(dest,source,{expectedName:'falco-example',expectedAccountId:ID}),/does not match/);
+  await assert.rejects(importLocalProject(dest,source,{expectedName:'falco-example-workspace',expectedAccountId:OTHER}),/different Cloudflare account/);
+  await assert.rejects(fs.stat(path.join(dest,'.generated','falco-example-workspace')),/ENOENT/);
   assert.equal((await fs.readFile(path.join(source,'wrangler.json'),'utf8')).includes(ID),true);
 });
 

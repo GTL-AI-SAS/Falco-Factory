@@ -178,7 +178,7 @@ export default {
       if (err instanceof ProviderError) {
         status = err.code;
         console.warn(JSON.stringify({ event:'falco_provider_failure', requestId,
-          provider:['mock','gemini','openai'].includes(env.PROVIDER) ? env.PROVIDER : 'unknown',
+          provider:['mock','gemini','openai','anthropic'].includes(env.PROVIDER) ? env.PROVIDER : 'unknown',
           code:err.code, upstreamStatus:err.upstreamStatus, reason:err.reason }));
         return responseJson(providerFailurePayload(err, requestId), err.status, {
           ...diagnosticHeaders, ...(err.retryAfter ? { 'Retry-After':String(err.retryAfter) } : {})

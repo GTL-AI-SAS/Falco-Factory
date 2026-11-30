@@ -54,6 +54,6 @@ If the host site has a Content Security Policy, ensure `connect-src` permits the
 See `LEER_PRIMERO_AGENTE.md`, `AGENT_GUIDE.md`, and `API_CONTRACT.md` before changing anything.
 
 
-## Client Actions v1.1
+## Actions and API integration
 
-Read `ACTIONS_MANIFEST.json` and `ACTION_INTEGRATION_GUIDE.md`. Client actions are optional; with `actions: []`, Falco remains chat-only. The site integrator must explicitly register local handlers.
+Read `ACTIONS_MANIFEST.json` and `ACTION_INTEGRATION_GUIDE.md`. Actions are optional; with `actions: []`, Falco remains chat-only. The site integrator must explicitly register fixed handlers. The included `integration/api-actions.example.js` demonstrates read-only GET and confirmed POST/PATCH/archive patterns through the host application’s trusted API client. The model cannot choose arbitrary URLs, methods, headers or credentials.

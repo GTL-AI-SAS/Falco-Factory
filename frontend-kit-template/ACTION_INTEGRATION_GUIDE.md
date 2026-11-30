@@ -1,63 +1,69 @@
-# Falco Client Actions v1.1 — Mandatory integration guide
+# Falco Actions — Website and API Integration Guide
 
-> Client actions are **UI navigation hints**, not agent tools or administrative powers. The browser executes **only functions expressly registered by the website developer**. Actions never execute inside the Cloudflare Worker, never call arbitrary URLs and never receive user credentials.
+Falco actions let the model propose a specific capability declared in `ACTIONS_MANIFEST.json`. A proposal is not an execution result. The website validates the proposal and invokes only a handler explicitly registered by the website developer.
 
-## 1. Examine `ACTIONS_MANIFEST.json`
+## 1. Keep the manifest authoritative
 
-This file is verified against Cloudflare's **deployed** `CLIENT_ACTIONS_JSON` plain-text binding during export. `actions: []` means chat-only. Never invent client-side actions that aren't declared.
+The manifest is verified against the deployed Worker's `CLIENT_ACTIONS_JSON` binding during export. An empty `actions: []` means chat-only. Each action has a fixed ID, a bounded parameter schema, optional confirmation requirements and a public result-field allowlist.
 
-A proposed chat result may include `action`:
+The model cannot provide an endpoint URL, HTTP method, headers, credentials, JavaScript, CSS selectors or executable code. Do not add those fields to the manifest.
 
-```json
-{"reply":"Te llevo a la opción 02.","action":{"id":"demo.open","params":{"option":"02"}}}
-```
-
-`action` is OPTIONAL. Older clients still work by ignoring it. It is a suggestion, not proof that navigation occurred.
-
-## 2. Register only functions already supported by the website
+## 2. Register handlers in the host website
 
 ```js
 import { createActionController } from './actions/action-controller.js';
 import { falcoActions } from './actions/actions.manifest.js';
-const controller = createActionController(falcoActions, {
-  'demo.open': ({ option }) => {
-    const tab = document.getElementById('tab-' + option);
-    if (!tab) return { ok: false };
-    tab.click(); // Reuses existing tab handler.
-    return { ok: true };
-  }
-});
-// After receiving an actual Falco response:
-if (result.action) await controller.dispatch(result.action);
+import { workspaceApiHandlers } from './integration/api-actions.example.js';
+
+// This must be the host application's existing, trusted API client.
+const apiHandlers = workspaceApiHandlers(appApi);
+const controller = createActionController(falcoActions, apiHandlers);
+
+// After receiving a validated Falco response:
+if (result.action) {
+  const outcome = await controller.dispatch(result.action, {
+    requestId: result.actionRequestId,
+    confirmed: userConfirmed,
+    signal: abortController.signal
+  });
+  // Display outcome.result; never treat the proposal itself as proof of success.
+}
 ```
 
-Adjust the example to the real page. For Gallinas with three iframe previews, **mount one global Falco in the parent page**, and register the action handler in the parent page so the chat history persists. See `integration/gallinas-actions.example.js`.
+`integration/api-actions.example.js` demonstrates fixed handlers for:
 
-The neutral widget accepts `actionHandlers`:
+| Action | API pattern | Confirmation |
+|---|---|---|
+| `api.records.get` | GET a known record | No; read-only |
+| `api.tickets.create` | POST a ticket | Required |
+| `api.tickets.update` | PATCH a ticket | Required |
+| `api.records.archive` | Archive a record using a DELETE-style operation | Required |
 
-```js
-mountFalcoWidget('#falco-root', {
-  actionHandlers: { 'demo.open': ({option}) => { /* actual existing tab logic */ } }
-});
-```
+The example expects the host API client to expose `getRecord`, `createTicket`, `updateTicket` and `archiveRecord`. Adapt those four calls to the application's existing API layer. Keep authentication, CSRF checks, authorization and business validation in the host application or its backend. Never put provider API keys, Cloudflare secrets or privileged credentials in browser code.
 
-Without a handler, Falco can explain the options but **does not navigate**; the widget displays a non-destructive status. The model does not receive permission to choose a selector, run JavaScript or execute a URL.
+## 3. Confirmation, idempotency and safe results
 
-## 3. Mandatory checks before delivery
+- Read-only GET handlers may run without confirmation.
+- Every write should require confirmation and use the controller's `idempotencyKey` to prevent accidental duplicate submissions.
+- Pass the provided `AbortSignal` to the API client where supported.
+- Return only `{ ok:true, data:{...}, message:'...' }` with fields declared in `resultFields`.
+- Do not return raw response bodies, headers, credentials, internal stack traces or private customer data.
+- On failure, return a bounded public error code and safe message. Never claim success before the API confirms it.
+- Archive is not permanent deletion in this example. Add any destructive operation only with explicit product authorization, confirmation and backend enforcement.
 
-- [ ] Action ID and parameter enums match `ACTIONS_MANIFEST.json`.
-- [ ] Invalid IDs, unknown options and extra fields are rejected (no effect).
-- [ ] Page navigation uses the same tab/button behavior as manual clicks.
-- [ ] Chat persists across all three Gallinas options; no per-iframe copies.
-- [ ] Asking an unrelated question does NOT change tabs.
-- [ ] Missing handler fails safely; do not silently claim successful navigation.
-- [ ] The result uses the established accessible widget conventions.
-- [ ] `ABRIR_DEMO.cmd` works from the FINAL website root over `http://localhost:3000/`.
-- [ ] Production origin is listed in `ALLOWED_ORIGINS.json`.
-- [ ] No API key, Worker secret, eval(), arbitrary URL, injected HTML, or privileged delete/booking action.
+## 4. Mandatory checks before delivery
 
-## Architecture constraints
+- [ ] The deployed manifest and local handler IDs match exactly.
+- [ ] Invalid IDs, extra fields and invalid parameter values are rejected.
+- [ ] The model cannot choose a URL, method, header, credential or arbitrary code.
+- [ ] Every write requires a user confirmation and carries an idempotency key.
+- [ ] The backend independently authenticates and authorizes every API request.
+- [ ] Only explicitly allowed public result fields are returned to the model and chat.
+- [ ] A failed, cancelled or uncertain operation is never described as successful.
+- [ ] Asking an unrelated question does not execute an action.
+- [ ] Missing handlers fail safely and do not silently claim completion.
+- [ ] The website's real API validation remains authoritative.
 
-For v1.1, only client-side, *low-risk*, reversible operations with **closed string enum parameters** are supported. Any action that writes records, books a table, cancels a booking, charges money or authenticates a user is **out of scope**. Implement separately later with explicit authorization, confirmation and idempotency.
+## Architecture boundary
 
-The Worker does not verify whether the site actually performed the operation. Client-side UI state remains the source of truth; the agent's text must not promise execution as a fact.
+The Cloudflare Worker validates and proposes an action. The website controller validates it again and calls only the registered handler. The handler delegates to the host application's existing API client. Falco does not provide a general-purpose HTTP proxy and never lets model output select arbitrary network destinations.

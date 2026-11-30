@@ -34,7 +34,7 @@ Esta versión consolida la auditoría de v1.3 y el trabajo propuesto para v1.3.1
 | F06–F07 | Presupuesto transaccional de llamadas, mantenimiento, Turnstile, circuito por cuota, Workers Logs muestreados y métricas agregadas. |
 | F08–F10 | Staging con Version URLs, promoción explícita, rollback de versiones verificadas, respaldo exportable, timeout/cancelación de Wrangler y rollback KV independiente. |
 | F11–F12 | Lockfile y Wrangler fijado, navegador y staging ejecutables, pipeline Linux/Windows y persistencia del historial por Worker. |
-| F13–F18 | Advisor por tamaño del contexto, panel de consumo, editor de acciones, presets de restaurante/artista/atleta, clonación y test de compatibilidad. |
+| F13–F18 | Advisor por tamaño del contexto, panel de consumo, editor de acciones, plantillas de soporte/proyectos/conocimiento, clonación y test de compatibilidad. |
 | F19–F23 | Dominio custom verificado, secciones de conocimiento, suite conversacional de staging, estados accesibles de acción y plantilla de privacidad. |
 | F24–F26 | Indicadores de umbral consultables en Studio, inventario por cuenta y búsqueda, guía de integración con QA para agentes. |
 

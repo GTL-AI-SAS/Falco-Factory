@@ -17,10 +17,10 @@ It does **not** implement Stage C selective retrieval or Stage D RAG.
 
 ## How to use on Windows
 
-1. Keep your v1.2 folder and the original `falco-gallinas-gemini` project. Extract v1.3 to a **different** folder.
+1. Keep your v1.2 folder and the original `falco-example-workspace` project. Extract v1.3 to a **different** folder.
 2. Double-click `ABRIR_FALCO_STUDIO.cmd`.
-3. Open **Manage Existing** and click **Load Worker** for `falco-gallinas-gemini`.
-4. If the embedded KB is still small, **do nothing** — embedded is still recommended for restaurants.
+3. Open **Manage Existing** and click **Load Worker** for `falco-example-workspace`.
+4. If the embedded KB is still small, **do nothing** — embedded is still recommended for small, stable knowledgebases.
 5. When the ADR-001 Stage B criteria apply, click **Enable KV knowledge**, review the warning and confirm. Check its deployment console and test `/chat`.
 6. Edit FAQ/instructions and click **Save & Deploy Changes**. KV-only edits won't redeploy Worker code. Changes may take time to propagate globally.
 
@@ -29,17 +29,17 @@ For a *new* Worker, choose **Cloudflare KV** in the Create New form. Other CLI f
 ```powershell
 npm.cmd run falco:new -- `
   --name falco-example-kv `
-  --business "Example Restaurant" `
+  --business "Example Workspace" `
   --provider mock `
   --knowledge-mode kv `
-  --faq .\examples\gallinas\faq.md `
+  --faq .\examples\example\faq.md `
   --deploy
 ```
 
 ## Constraints and security
 
 - Embedded limits: FAQ **24 KB** and instructions **12 KB** (UTF-8). KV MVP: FAQ **96 KB** and instructions **24 KB**, a deliberately bounded input size that is *not* a Cloudflare KV storage limit.
-- KV is eventually consistent. New information may take around a minute or longer to propagate to every edge location; don't use KV for live inventory, payments or reservation state.
+- KV is eventually consistent. New information may take around a minute or longer to propagate to every edge location; don't use KV for rapidly changing operational state or transactional records.
 - The Worker reads **one KV key on each `/chat` call**, creating KV reads and sending *all loaded knowledge* to Gemini/OpenAI. This does not decrease model tokens. For a large corpus, ADR-001 Stage C selective retrieval is required before scaling further.
 - KV Free limits apply to the whole Cloudflare account, not individually to each Worker. Confirm your current Cloudflare plan and quotas.
 - The local editable `.falco-knowledge.json` file is gitignored. It holds business text, **not passwords or API keys**. Keep your local project backups secure; do not publish sensitive instructions to a frontend repository.

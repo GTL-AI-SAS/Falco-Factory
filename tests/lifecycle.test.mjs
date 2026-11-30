@@ -11,8 +11,8 @@ import { readProject } from '../lib/projects.mjs';
 
 const ACCOUNT = '0a5220fa1002c5f33c00f358bf5085b2';
 const OTHER = 'abcdefabcdefabcdefabcdefabcdefab';
-const GEMINI = 'falco-gallinas-gemini';
-const MOCK = 'falco-gallinas';
+const GEMINI = 'falco-example-workspace';
+const MOCK = 'falco-example';
 const workers = [{name:MOCK},{name:GEMINI}];
 const discovery = async ({accountId}) => ({accountId, workers});
 async function fixture(t) {
@@ -21,7 +21,7 @@ async function fixture(t) {
   const old = path.join(parent, 'GTL_AI_Falco_Factory_v0.2_UN_CLIC');
   const root = path.join(parent, 'Falco-v0.5');
   await fs.mkdir(old,{recursive:true}); await fs.mkdir(root,{recursive:true});
-  const c = normalizeConfig({name:GEMINI,business:'Gallinas y Valientes',provider:'gemini',model:'gemini-2.5-flash',origin:'https://example.com','account-id':ACCOUNT},old);
+  const c = normalizeConfig({name:GEMINI,business:'Example Workspace',provider:'gemini',model:'gemini-2.5-flash',origin:'https://example.com','account-id':ACCOUNT},old);
   c.faq = 'Original knowledge verified'; c.instructions = 'Speak Spanish, do not invent prices';
   await generate(c);
   return {parent,old,root};

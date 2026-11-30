@@ -1,0 +1,4 @@
+Delete these obsolete, domain-specific integration examples after extracting the patch:
+
+frontend-kit-template/integration/gallinas-actions.example.js
+frontend-kit-template/integration/reservation-actions.example.js

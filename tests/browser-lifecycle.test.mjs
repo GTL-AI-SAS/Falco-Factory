@@ -56,7 +56,7 @@ test('closing the last Studio tab lets the ongoing operation complete before sto
   const e = await fixture(t, { runner: { generate: async config => { await pending; return { files: [], config }; } } });
   const disconnect = await e.connect();
   const response = await fetch(e.url + '/api/jobs', { method: 'POST', headers: e.headers,
-    body: JSON.stringify({ mode: 'generate', name: 'falco-lifetime', business: 'Lifecycle test', provider: 'mock', faq: '', instructions: '' }) });
+    body: JSON.stringify({ mode: 'generate', name: 'falco-lifetime', business: 'Lifecycle test', provider: 'anthropic', model:'claude-sonnet-5-5', faq: '', instructions: '' }) });
   assert.equal(response.status, 202);
   const { job } = await response.json();
   const closed = once(e.app.server, 'close');

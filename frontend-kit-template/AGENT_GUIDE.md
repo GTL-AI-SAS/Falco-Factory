@@ -8,7 +8,7 @@ You are receiving Falco's **neutral transport + example presentation**, not a vi
 
 ## Client Actions v1.1 — IMPORTANT
 
-**READ `ACTION_INTEGRATION_GUIDE.md` and `ACTIONS_MANIFEST.json` BEFORE CODING.** A client action is a suggestion, never a permission to execute arbitrary JavaScript. Register only local handlers for capabilities the host page already exposes. Gallinas: `demo.open` changes between 01/02/03 using its existing tabs, with one global Falco in the parent page; never duplicate Falco inside the three iframes. A successful chat reply does not guarantee navigation occurred.
+**READ `ACTION_INTEGRATION_GUIDE.md` and `ACTIONS_MANIFEST.json` BEFORE CODING.** An action is a proposal, never permission to execute arbitrary code. Register fixed handlers for capabilities the host application explicitly exposes. API handlers must call the host application’s trusted API client; never let model output select URLs, methods, headers or credentials. Writes require confirmation, idempotency and backend authorization. A successful chat reply does not guarantee an action occurred.
 
 ## Ownership boundaries
 

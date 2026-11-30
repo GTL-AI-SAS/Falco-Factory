@@ -1,8 +1,30 @@
-# Falco Factory v1.7.0
+# Falco Factory v1.9.1
 
-Manage Workers includes **Open Test Lab** for disposable, authenticated Worker Previews with Gemini/OpenAI chat, Client Actions, a fictional Toy API, API Inspector, confirmed cleanup and restart recovery. Production stays unchanged. See [Test Lab setup, isolation, recovery and validation](docs/TEST_LAB.md).
+Manage Workers includes **Open Test Lab** for disposable, authenticated Worker Previews with Anthropic, Gemini and OpenAI chat, API-backed actions, a fictional session-local Demo API (GET, POST, PATCH and archive), API Inspector, confirmed cleanup and restart recovery. Production stays unchanged. See [Test Lab setup, isolation, recovery and validation](docs/TEST_LAB.md).
 
-## v1.7.0 ? Cloudflare connections
+
+## v1.9.1 — Generic starter and API action workflows
+
+- Provider model discovery now has a complete visible lifecycle in Create, Manage and Test Lab: loading indicator, accessible live status, compatible-model count, ready-to-select dropdown, success/error/warning states, and audible success/failure cues that respect the Studio sound setting.
+- Replaces the legacy first-project sample with **Example Workspace**, an industry-neutral starter containing concise instructions, reference knowledge and four API action definitions.
+- The starter demonstrates read-only GET, confirmed POST, confirmed PATCH and confirmed archive/DELETE-style operations. The model proposes only fixed action IDs and bounded parameters; the website integration owns trusted API methods, authentication, authorization, confirmation, idempotency and result projection.
+- Test Lab's fictional API and Inspector now demonstrate the same GET/POST/PATCH/archive patterns with session-local records, explicit write confirmations, request idempotency and redacted request/response logs.
+- Replaces vertical-specific knowledge starters with Customer support, Project operations and Knowledge assistant templates. Removes the legacy example controls and integration sample files.
+
+See [v1.9.1 release notes](docs/releases/RELEASE_NOTES_v1.9.1.md) and [upgrade guide](docs/upgrades/UPGRADE_v1.9.1.md).
+
+## v1.9.0 — Anthropic and live model catalogs
+
+- Replaces Mock as the new-Worker default with **Anthropic Claude**. OpenAI and Gemini remain available. Mock is no longer offered for new Workers; its runtime adapter remains only so older Mock projects can still be opened and migrated safely.
+- Adds Anthropic Messages API support for chat, usage reporting, provider preflight, secret upload/rotation, Test Lab Previews and constrained Client Action proposals.
+- Replaces model-ID textboxes with provider-backed dropdowns in Create, Manage Workers and Test Lab. **Fetch models** queries the selected provider using the supplied API key; the catalog is not hardcoded.
+- Model lookup is performed by the local Studio backend. The key is sent only for the request and is never saved to project files, browser storage, or the model-list response.
+- OpenAI's model catalog is filtered to GPT/o-series text and reasoning models compatible with Falco's Responses API. Gemini models are filtered by `generateContent`; Anthropic models are filtered to active Claude models.
+- Existing projects keep their saved model and provider settings. Anthropic's runtime module is added through the guarded runtime upgrade path for older projects.
+
+See [v1.9.0 upgrade guide](docs/upgrades/UPGRADE_v1.9.0.md) and [release notes](docs/releases/RELEASE_NOTES_v1.9.0.md).
+
+## v1.7.0 — Cloudflare connections
 
 Open **Authentication & permissions ? Manage Cloudflare connections** to add identities through browser OAuth, verify secure storage, and reauthenticate without logging out. Choose a connection and an explicit account for each project. Manage Workers keeps the selected identity for remote operations.
 
@@ -12,7 +34,7 @@ Named connections require encrypted OS storage. Environment API tokens remain su
 - [Release notes](docs/releases/RELEASE_NOTES_v1.7.0.md) ? [Upgrade guide](docs/upgrades/UPGRADE_v1.7.0.md) ? [Validation](docs/releases/VALIDATION_v1.7.0.md)
 
 
-Falco Factory crea y administra un Worker Cloudflare por negocio. Studio incluye gestión de versiones locales y remotas, controles de consumo y exportación de kits de integración.
+Falco Factory crea y administra Workers Cloudflare para organizaciones y proyectos. Studio incluye gestión de versiones locales y remotas, controles de consumo y exportación de kits de integración.
 
 Studio uses the supplied [`FALCO_Option_04_Assets`](./assets/brand/FALCO_Option_04_Assets/) identity: official logo and emblem, Mint `#68E2C3`, Near Black `#090B0F`, and Off White `#F3F4F6`. The sidebar, footer and cinematic poster use the current wordmark with its aquamarine **C**. The deployed UI assets are bundled under `ui/assets`. On Windows, use `Falco Studio.exe`: it embeds the official icon and has no shortcut arrow. It opens `main.cmd` from the same folder (or the legacy `ABRIR_FALCO_STUDIO.cmd`), so the complete Factory folder can be moved together. Build it with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-studio-launcher.ps1`; running the CMD also creates it if missing. This uses the Windows .NET Framework compiler and does not change file associations or shortcut overlays.
 
@@ -71,8 +93,8 @@ Local validation: `node --test ./tests/*.test.mjs` — **129 tests passed**. The
 - Health and CORS checks remain automatic. Paid provider requests are never made unless the user explicitly authorizes a chat check or a Client Action proposal check.
 - **Create New:** `Authorize one live chat request after deployment` runs one `/chat` request after deploy. The optional Client Action check can use that same single request to verify both the chat response and the first configured action.
 - **Manage Workers:** the same optional checks are available for Save & Deploy and Check live Worker.
-- A Client Action test requires Gemini or OpenAI, a configured action, and a user-supplied test message. It checks the proposed `{ id, params }` response only; it never invokes the website's registered action handler.
-- If an action is configured but not tested, Studio reports `not_authorized`. If no actions exist, it reports `not_configured`. Mock can verify health, CORS and its fixed chat response without cost, but does not generate Client Action proposals.
+- A Client Action test requires OpenAI, Gemini or Anthropic, a configured action, and a user-supplied test message. It checks the proposed `{ id, params }` response only; it never invokes the website's registered action handler.
+- If an action is configured but not tested, Studio reports `not_authorized`. If no actions exist, it reports `not_configured`. Older Mock projects can still verify health, CORS and their fixed chat response without cost, but Mock is no longer offered for new Workers and cannot generate Client Action proposals.
 - If a test is attempted and the provider fails or proposes the wrong action, Studio reports `failed` and marks verification incomplete. The deployment itself is not rolled back automatically.
 
 
@@ -91,11 +113,11 @@ Las instrucciones a continuación se conservan como referencia histórica. Para 
 
 **GTL AI baseline:** the previously released v0.8 is called v1.0; v1.1 introduced Client Actions. This release adds safer error handling without changing action IDs, the `/chat` success contract, or the Worker URL.
 
-## Upgrade Gallinas y Valientes (existing Gemini Worker)
+## Upgrade an existing Worker (historical v1.2 procedure)
 
-1. Keep your **v1.1 Factory folder** and its generated `.generated/falco-gallinas-gemini` project. Do not delete your existing project source.
+1. Keep your **v1.1 Factory folder** and its generated `.generated/falco-example-workspace` project. Do not delete your existing project source.
 2. Extract v1.2 into a **new folder**, double-click `ABRIR_FALCO_STUDIO.cmd`, and authenticate with Wrangler if needed.
-3. **Manage Workers** → `falco-gallinas-gemini` → **Load Worker**. Studio should auto-link the v1.1 local source.
+3. **Manage Workers** → `falco-example-workspace` → **Load Worker**. Studio should auto-link the v1.1 local source.
 4. Review the **Runtime diagnostics v1.2** panel. Click **Upgrade runtime & deploy** and explicitly confirm. This operation only supports official v1.1 source fingerprints. A customized file requires manual review.
 5. Factory creates a local `.falco-history/<ID>.runtime-source` backup of every replaced runtime module, checks the existing Cloudflare Worker, redeploys in place and verifies `/health` including `runtimeVersion: "1.2.0"`. If a cloud deploy was partial, the button permits redeploying the already-updated local source.
 6. Use **Test /chat**: ask “Muéstrame la opción 03”. If Gemini returns an error, Studio now displays `providerStatus`, a stable error code and a non-secret diagnostic request ID. The same ID appears in safe `wrangler tail` logs.
@@ -169,8 +191,8 @@ The local launcher is for preview; GitHub Pages/Cloudflare Pages require their p
 
 1. Open **Manage existing Falco**.
 2. Wait for the Cloudflare Worker list (or click **Refresh Workers**).
-3. On `falco-gallinas-gemini` click **Export frontend kit ↓**.
-4. Your browser downloads `falco-gallinas-gemini-frontend-kit.zip`.
+3. On `falco-example-workspace` click **Export frontend kit ↓**.
+4. Your browser downloads `falco-example-workspace-frontend-kit.zip`.
 5. Give this ZIP to the agent designing the website, along with its own site source. The ZIP includes the **public /chat Worker URL**, not your provider API key.
 
 **You do not need to Load Worker, import local folders, change the knowledge base or redeploy anything to export the kit.** Cloudflare Workers and secrets are left unchanged. The export does read the selected account's `workers.dev` subdomain using Cloudflare's API. Workers using only a custom domain may need a later custom-endpoint export option; this release targets standard active `workers.dev` Worker URLs.
@@ -234,7 +256,7 @@ The exporter reads `ALLOWED_ORIGINS` (or the old `ALLOWED_ORIGIN`) directly from
 
 ## Existing operations retained from v0.5
 
-- Create independent Mock/Gemini/OpenAI Workers with a repeatable project generator.
+- Create independent Anthropic/Gemini/OpenAI Workers with a repeatable project generator. Legacy Mock projects remain loadable for compatibility.
 - Deploy using authenticated Wrangler with existing-name collision protection.
 - Find remote Workers in the Cloudflare account; one-click load if source exists in an old local Factory installation.
 - Edit FAQ and instructions, save a local version snapshot and redeploy while preserving URL and Worker secrets.
@@ -273,12 +295,12 @@ GTL AI · Falco Factory Studio v0.8 · November 2026
 
 ## v0.7 — Allow multiple websites (without touching provider secrets)
 
-Example allowlist for **Gallinas y Valientes** (replace sample Cloudflare Pages subdomain with the one actually deployed):
+Example allowlist for **Example Workspace** (replace sample Cloudflare Pages subdomain with the one actually deployed):
 
 ```text
 http://localhost:3000
 https://gtl-ai-sas.github.io
-https://gallinas-valientes.pages.dev
+https://example-workspace.pages.dev
 ```
 
 Do NOT include the GitHub Pages repository path; the browser's Origin contains only scheme + host + optional port. Studio rejects `file://`, `null`, `*`, wildcards, remote HTTP, duplicate entries and paths. Exact HTTPS origins only for hosted sites. Maximum 20.
@@ -294,22 +316,22 @@ Do NOT include the GitHub Pages repository path; the browser's Origin contains o
 
 ## NEW in v1.1 — Client Actions MVP
 
-Use **Manage Workers → Load Worker → Client actions** to add the Gallinas preset `demo.open` with options 01 / 02 / 03. Click **Save & Deploy Changes** to upgrade your existing Worker without changing its URL or Gemini secret. Then export a fresh frontend ZIP; the action manifest is verified against the deployed Worker binding. The agent must implement the handler in the **website parent page**; see `ACTION_INTEGRATION_GUIDE.md`. Old chat-only clients continue to work. No action is executed without a local handler.
+Use **Manage Workers → Load Worker → Actions** and choose **Use API actions example** to load the generic `api.records.get`, `api.tickets.create`, `api.tickets.update` and `api.records.archive` manifest. Click **Save & Deploy Changes** to update the Worker without changing its URL or provider secret. Then export a fresh frontend kit; the action manifest is verified against the deployed Worker binding. The website must register the fixed API handlers through its own trusted API client; see `frontend-kit-template/integration/api-actions.example.js` and `ACTION_INTEGRATION_GUIDE.md`. Old chat-only clients continue to work. A proposal is never treated as proof that an API operation executed.
 
-For CLI, add `--actions ./examples/gallinas/actions.json` to the normal `falco:new` command. Use `[]` (default) for chat-only Workers. This release DOES NOT allow bookings, cancellations, user auth, payments, arbitrary URLs or agent-controlled JavaScript.
+For CLI, add `--actions ./examples/workspace-assistant/actions.json` to the normal `falco:new` command. The starter manifest demonstrates read-only GET, confirmed POST, confirmed PATCH and confirmed archive operations. The website must register fixed handlers that call its own trusted API client; the model cannot choose URLs, methods, headers, credentials or executable code. Writes should use confirmation, idempotency and backend authorization.
 
 ### Manual Windows diagnostic (no credentials in commands)
 
 ```powershell
 $body = '{"message":"Quiero ver la tercera opción","history":[]}'
-$body | curl.exe -i -X POST "https://falco-gallinas-gemini.gtl-ai.workers.dev/chat" `
+$body | curl.exe -i -X POST "https://falco-example-workspace.gtl-ai.workers.dev/chat" `
   -H "Content-Type: application/json" --data-binary "@-"
 ```
 
 A v1.2 failure includes a safe `requestId` plus `providerStatus`, so you can distinguish Gemini HTTP 400 from 404 or 429. To correlate with the Worker logs, in a terminal authenticated with the target Cloudflare account run:
 
 ```powershell
-npx.cmd wrangler tail falco-gallinas-gemini --format pretty
+npx.cmd wrangler tail falco-example-workspace --format pretty
 ```
 
-**Share only the error code, provider HTTP status and requestId with a developer.** Never publish `GEMINI_API_KEY`, Cloudflare tokens, prompts, booking data, or full provider error bodies. If a Worker returns a valid `/health` but `/chat` still fails, it is not yet functionally validated.
+**Share only the error code, provider HTTP status and requestId with a developer.** Never publish provider API keys, Cloudflare tokens, private prompts, customer data or full provider error bodies. If a Worker returns a valid `/health` but `/chat` still fails, it is not yet functionally validated.

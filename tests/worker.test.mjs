@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../templates/worker/src/index.mjs';
 
-const baseEnv = () => ({ BUSINESS_NAME:'Gallinas y Valientes', ALLOWED_ORIGIN:'https://restaurant.example', PROVIDER:'mock',
-  MOCK_REPLY:'¡Hola! Bienvenido a Gallinas y Valientes.', MODEL:'mock-v1',
+const baseEnv = () => ({ BUSINESS_NAME:'Example Workspace', ALLOWED_ORIGIN:'https://workspace.example', PROVIDER:'mock',
+  MOCK_REPLY:'¡Hola! Bienvenido a Example Workspace.', MODEL:'mock-v1',
   CHAT_RATE_LIMITER: { limit: async () => ({ success:true }) } });
 function req(path, { method='GET', origin, body, contentType = 'application/json', headers = {} } = {}) {
   return new Request(`https://falco.example.workers.dev${path}`, { method,
@@ -19,20 +19,20 @@ const good = { message:'Hola, ¿qué ofrecen?', history:[] };
 test('health works independently from provider', async () => {
   const env = { ...baseEnv(), PROVIDER:'openai' };
   const got = await invoke(req('/health'), env);
-  assert.deepEqual(got.body, { status:'ok', service:'falco', business:'Gallinas y Valientes', runtimeVersion:'1.8.0' });
+  assert.deepEqual(got.body, { status:'ok', service:'falco', business:'Example Workspace', runtimeVersion:'1.8.0' });
 });
 test('mock /chat normalizes output', async () => {
-  const got = await invoke(req('/chat', { method:'POST', origin:'https://restaurant.example', body:good }));
+  const got = await invoke(req('/chat', { method:'POST', origin:'https://workspace.example', body:good }));
   assert.equal(got.status,200);
-  assert.deepEqual(got.body,{ reply:'¡Hola! Bienvenido a Gallinas y Valientes.' });
-  assert.equal(got.headers.get('Access-Control-Allow-Origin'),'https://restaurant.example');
+  assert.deepEqual(got.body,{ reply:'¡Hola! Bienvenido a Example Workspace.' });
+  assert.equal(got.headers.get('Access-Control-Allow-Origin'),'https://workspace.example');
   assert.equal(got.headers.get('Cache-Control'),'no-store');
 });
 test('CORS only approved origin and preflight', async () => {
   assert.equal((await invoke(req('/chat', { method:'POST', origin:'https://evil.example', body:good }))).status,403);
   const denied = await invoke(req('/health', { origin:'https://evil.example' }));
   assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null);
-  const preflight = await invoke(req('/chat', { method:'OPTIONS', origin:'https://restaurant.example' }));
+  const preflight = await invoke(req('/chat', { method:'OPTIONS', origin:'https://workspace.example' }));
   assert.equal(preflight.status,204);
   assert.equal(preflight.headers.get('Access-Control-Allow-Methods'),'GET, POST, OPTIONS');
 });
@@ -70,8 +70,8 @@ test('missing API key returns 503 without sensitive material', async () => {
 
 
 test('new JSON CORS allowlist accepts two websites, rejects null/wildcard, and fails closed on malformed data',async()=>{
-  const env={...baseEnv(),ALLOWED_ORIGINS:JSON.stringify(['https://restaurant.example','https://gtl-ai-sas.github.io'])};
-  for (const origin of ['https://restaurant.example','https://gtl-ai-sas.github.io']) {
+  const env={...baseEnv(),ALLOWED_ORIGINS:JSON.stringify(['https://workspace.example','https://gtl-ai-sas.github.io'])};
+  for (const origin of ['https://workspace.example','https://gtl-ai-sas.github.io']) {
     const preflight=await invoke(req('/chat',{method:'OPTIONS',origin}),env);
     assert.equal(preflight.status,204);
     assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin);
@@ -79,11 +79,11 @@ test('new JSON CORS allowlist accepts two websites, rejects null/wildcard, and f
     assert.equal(actual.status,200);
     assert.equal(actual.headers.get('Access-Control-Allow-Origin'),origin);
   }
-  for (const origin of ['null','https://evil.example','https://restaurant.example.evil.com']) {
+  for (const origin of ['null','https://evil.example','https://workspace.example.evil.com']) {
     assert.equal((await invoke(req('/chat',{method:'OPTIONS',origin}),env)).status,403);
   }
   env.ALLOWED_ORIGINS='[\"null\"]';
   assert.equal((await invoke(req('/chat',{method:'OPTIONS',origin:'null'}),env)).status,403);
   env.ALLOWED_ORIGINS='malformed';
-  assert.equal((await invoke(req('/chat',{method:'OPTIONS',origin:'https://restaurant.example'}),env)).status,403);
+  assert.equal((await invoke(req('/chat',{method:'OPTIONS',origin:'https://workspace.example'}),env)).status,403);
 });

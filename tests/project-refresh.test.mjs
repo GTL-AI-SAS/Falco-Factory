@@ -15,8 +15,8 @@ const accountId = 'a'.repeat(32);
 const name = 'falco-refresh-test';
 const id = '11111111-1111-1111-1111-111111111111';
 const remote = { fingerprint: 'live-fingerprint', detail: { deployment: id, versions: [{ id, percentage: 100 }] } };
-const actions = [{ id: 'demo.open', description: 'Open a page', parameters: { option: { type: 'string', enum: ['01', '02'] } } }];
-const knowledge = { faq: 'Current menu: café ☕, "quoted" prices.\nOpen Fridays.', instructions: 'Answer in Spanish.\nNever invent prices.' };
+const actions = [{ id: 'workspace.open_view', description: 'Open a workspace view', parameters: { view: { type: 'string', enum: ['overview', 'projects', 'support'] } } }];
+const knowledge = { faq: 'Current workspace policy: café ☕, "quoted" prices.\nOpen Fridays.', instructions: 'Answer in Spanish.\nNever invent prices.' };
 const session = { accountId, token: 'private-test-token' };
 
 async function fixture(t) {

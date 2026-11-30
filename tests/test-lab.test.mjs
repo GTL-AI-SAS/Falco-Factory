@@ -9,7 +9,7 @@ import { prepareTestSource, createTestWorkspace, testEntry } from '../lib/test-l
 import { configureBudget } from '../lib/generate.mjs';
 import { parsePreview, previewUrl } from '../lib/preview-deploy.mjs';
 import { TEST_ACTIONS, TEST_MARKERS, templateFields, validateTestTemplates } from '../lib/test-lab-templates.mjs';
-import { createToyApi, redactLab } from '../lib/test-lab-api.mjs';
+import { createDemoApi, redactLab } from '../lib/test-lab-api.mjs';
 import { createActionController } from '../frontend-kit-template/actions/action-controller.js';
 import { withProjectLock } from '../lib/project-files.mjs';
 import { planRuntimeUpgrade } from '../lib/runtime-upgrades.mjs';
@@ -161,57 +161,61 @@ test('test-only wrapper rejects absent/invalid tokens, disabled flag and forward
   assert.equal((await module.default.fetch(req(),env)).status,200);assert.equal(calls,1);
 });
 
-test('actual action-controller pipeline executes all seven actions, confirms writes, reports errors and returns results through chat',async t => {
+test('actual action-controller pipeline executes UI and API actions, confirms writes and returns results through chat',async t => {
   const f=await labFixture(t);const session=await f.lab.start(f.input);
   const controller=createActionController(TEST_ACTIONS,{
     ...Object.fromEntries(['celebrate','cry','sing'].map(effect=>['ui.'+effect,async()=>({ok:true,data:{effect}})])),
     'ui.write_text':async ({text})=>({ok:true,data:{text}}),
-    'toy.read_record':async(params,ctx)=>(await f.lab.toy(session.id,{method:'GET',query:params,actionId:'toy.read_record',requestId:ctx.requestId})).body,
-    'toy.create_record':async(params,ctx)=>(await f.lab.toy(session.id,{method:'POST',payload:params,actionId:'toy.create_record',requestId:ctx.requestId})).body,
-    'toy.create_reservation':async(params,ctx)=>(await f.lab.toy(session.id,{resource:'reservations',method:'POST',payload:params,actionId:'toy.create_reservation',requestId:ctx.requestId})).body
+    'api.records.get':async(params,ctx)=>(await f.lab.demoApi(session.id,{method:'GET',resource:'records',query:params,actionId:'api.records.get',requestId:ctx.requestId})).body,
+    'api.tickets.create':async(params,ctx)=>(await f.lab.demoApi(session.id,{method:'POST',resource:'tickets',payload:params,actionId:'api.tickets.create',requestId:ctx.requestId})).body,
+    'api.tickets.update':async(params,ctx)=>(await f.lab.demoApi(session.id,{method:'PATCH',resource:'tickets',recordId:params.ticketId,payload:{status:params.status},actionId:'api.tickets.update',requestId:ctx.requestId})).body,
+    'api.records.archive':async(params,ctx)=>(await f.lab.demoApi(session.id,{method:'DELETE',resource:'records',recordId:params.recordId,actionId:'api.records.archive',requestId:ctx.requestId})).body
   });
   for(const spec of TEST_ACTIONS) {
-    const params=spec.id === 'toy.read_record' ? {entity:'product'} : spec.id === 'toy.create_record' ? {type:'customer',name:'Test Person'} : spec.id === 'toy.create_reservation' ? {name:'Ana Torres',date:'2027-01-15'} : spec.id === 'ui.write_text' ? {text:'Falco'} : {};
+    const params = spec.id === 'api.records.get' ? {recordId:'REC-1001'}
+      : spec.id === 'api.tickets.create' ? {title:'Browser test ticket',priority:'normal'}
+      : spec.id === 'api.tickets.update' ? {ticketId:'TKT-3001',status:'in_progress'}
+      : spec.id === 'api.records.archive' ? {recordId:'PRJ-204'}
+      : spec.id === 'ui.write_text' ? {text:'Falco'} : {};
     const action={id:spec.id,params},requestId=randomUUID();
     if(spec.requiresConfirmation) assert.equal((await controller.dispatch(action,{requestId})).reason,'confirmation_required');
-    const result=await controller.dispatch(action,{requestId,confirmed:true});assert.equal(result.executed,true);
+    const result=await controller.dispatch(action,{requestId,confirmed:true});assert.equal(result.executed,true, spec.id);
     assert.equal((await controller.dispatch(action,{requestId,confirmed:true})).result.requestId,requestId);
     await f.lab.chat(session.id,{message:'Acknowledge action result.',actionResult:result.result});
     assert.deepEqual(f.messages.at(-1).actionResult,result.result);
   }
   const missing=createActionController(TEST_ACTIONS,{});
   assert.equal((await missing.dispatch({id:'ui.sing',params:{}},{requestId:randomUUID()})).result.status,'error');
-  assert.equal((await controller.dispatch({id:'toy.read_record',params:{entity:'https://evil'}},{requestId:randomUUID()})).reason,'not_allowed');
-  assert.equal((await f.lab.inspector(session.id)).length,3);
+  assert.equal((await controller.dispatch({id:'api.records.get',params:{recordId:'REC-1001',url:'https://evil'}},{requestId:randomUUID()})).reason,'not_allowed');
+  assert.equal((await f.lab.inspector(session.id)).length,4);
   await f.lab.end(session.id);
 });
 
-test('reservation Toy API rejects incomplete data and logs confirmed, idempotent POST responses',async t=>{
-  const f=await labFixture(t),toy=createToyApi(f.root),requestId=randomUUID();
-  const post=(payload,id=requestId)=>toy.request({method:'POST',resource:'reservations',actionId:'toy.create_reservation',requestId:id,payload});
-  for(const payload of [{},{name:'Ana Torres'},{date:'2027-01-15'},{name:'Ana Torres',date:'2027-02-30'}]) assert.equal((await post(payload)).status,400);
-  const payload={name:'Ana Torres',date:'2027-01-15'};
-  const first=await post(payload),second=await post(payload);
-  assert.equal(first.status,201);assert.deepEqual(first,second);assert.match(first.body.data.reservationId,/^TEST-R-/);
-  assert.equal((await post({...payload,date:'2027-01-16'})).status,409);
-  const log=toy.records().at(-2);assert.equal(log.method,'POST');assert.match(log.endpoint,/\/toy-db\/reservations$/);assert.deepEqual(log.requestPayload,payload);assert.equal(log.responseStatus,201);assert.equal(log.idempotencyKey,requestId);
-});
-
-test('Toy API logs real GET/POST errors, validates payloads, bounds logs, redacts secrets and enforces idempotency',async t => {
-  const f=await labFixture(t);const toy=createToyApi(f.root,{maxRecords:4,secrets:['dedicated-key']});
-  const request=(method,data={},requestId=randomUUID())=>toy.request({method,actionId:method === 'GET' ? 'toy.read_record' : 'toy.create_record',requestId,...data});
-  const get=await request('GET',{query:{entity:'weekly_expenses'}});assert.equal(get.body.data.total,1245.80);
-  assert.equal((await request('GET',{query:{entity:'unknown'}})).status,404);
-  assert.equal((await request('GET',{query:{entity:'customer',url:'https://evil'}})).status,400);
-  assert.equal((await request('POST',{payload:{type:'SQL',name:'bad'}})).status,400);
-  const id=randomUUID(),payload={type:'expense',name:'Lunch',date:'2027-01-15',amount:12.9};
-  const a=await request('POST',{payload},id),b=await request('POST',{payload},id);assert.equal(a.status,201);assert.deepEqual(a,b);
-  assert.equal((await request('POST',{payload:{...payload,name:'Changed'}},id)).status,409);
-  await request('POST',{payload:{...payload,name:'dedicated-key'}},randomUUID());
-  const logs=toy.records();assert.equal(logs.length,4);assert.equal(logs[0].idempotencyKey,id);
-  assert.equal(logs[0].responseStatus,201);assert.equal(logs[0].method,'POST');assert.equal(logs[0].success,true);
-  assert.equal(logs[0].requestPayload.name,'Lunch');assert.ok(logs[0].durationMs>=0);
-  const disk=await fs.readFile(path.join(f.root,'api-calls.jsonl'),'utf8');assert.equal(disk.trim().split('\n').length,4);assert.doesNotMatch(disk,/dedicated-key/);
+test('demo API enforces GET, POST, PATCH and archive semantics, confirmation, idempotency and redaction',async t=>{
+  const f=await labFixture(t);const demo=createDemoApi(f.root,{maxRecords:20,secrets:['dedicated-key']});
+  const id=randomUUID();
+  const get=(recordId,requestId=randomUUID())=>demo.request({method:'GET',resource:'records',query:{recordId},actionId:'api.records.get',requestId});
+  const create=(payload,requestId=randomUUID())=>demo.request({method:'POST',resource:'tickets',payload,actionId:'api.tickets.create',requestId});
+  const update=(ticketId,payload,requestId=randomUUID())=>demo.request({method:'PATCH',resource:'tickets',recordId:ticketId,payload,actionId:'api.tickets.update',requestId});
+  const archive=(recordId,requestId=randomUUID())=>demo.request({method:'DELETE',resource:'records',recordId,actionId:'api.records.archive',requestId});
+  assert.equal((await get('REC-1001',id)).body.data.name,'Alex Morgan');
+  assert.equal((await get('UNKNOWN')).status,404);
+  assert.equal((await demo.request({method:'GET',resource:'records',query:{recordId:'REC-1001',url:'https://evil'},actionId:'api.records.get',requestId:randomUUID()})).status,400);
+  const payload={title:'API access issue',priority:'high',details:'The integration endpoint returns errors.'};
+  const created=await create(payload,id),replayed=await create(payload,id);
+  assert.equal(created.status,201);assert.deepEqual(created,replayed);assert.match(created.body.data.ticketId,/^TKT-9/);
+  assert.equal((await create({...payload,title:'Changed title'},id)).status,409);
+  const ticketId=created.body.data.ticketId;
+  assert.equal((await update(ticketId,{status:'resolved'})).status,200);
+  assert.equal((await get(ticketId)).body.data.status,'resolved');
+  assert.equal((await update(ticketId,{status:'unknown'})).status,400);
+  assert.equal((await archive('PRJ-204')).body.data.status,'archived');
+  assert.equal((await get('PRJ-204')).body.data.status,'archived');
+  assert.equal((await archive('MISSING')).status,404);
+  const logs=demo.records();assert.equal(logs.length,12);assert.equal(logs[0].method,'GET');assert.equal(logs[1].method,'GET');
+  assert.equal(logs[3].method,'POST');assert.equal(logs[3].idempotencyKey,id);assert.equal(logs[6].method,'PATCH');assert.equal(logs[9].method,'DELETE');
+  assert.match(logs[9].endpoint,/demo-api\/records\/PRJ-204$/);
+  assert.doesNotMatch(JSON.stringify(logs),/dedicated-key/);
   assert.deepEqual(redactLab({Authorization:'Bearer abc',cookie:'x',apiKey:'x',text:'dedicated-key'},['dedicated-key']),
     {Authorization:'[REDACTED]',cookie:'[REDACTED]',apiKey:'[REDACTED]',text:'[REDACTED]'});
 });
@@ -224,6 +228,17 @@ test('OpenAI from Mock requires explicit real provider and uses only the dedicat
   assert.equal(secrets.OPENAI_API_KEY,'environment-dedicated-key');assert.equal(secrets.GEMINI_API_KEY,undefined);
   assert.equal((await lab.status()).hasEnvironmentKey,true);
   assert.doesNotMatch(JSON.stringify(await lab.status()),/environment-dedicated-key/);
+  await lab.end(session.id);
+});
+
+test('Anthropic Test Lab uploads only the dedicated Anthropic secret',async t=>{
+  const f=await labFixture(t,{provider:'mock'});
+  const lab=createTestLab({...f.dependencies,env:{}});
+  const session=await lab.start({...f.input,provider:'anthropic',model:'claude-sonnet-5-5',apiKey:'anthropic-test-key'});
+  const secrets=[...f.cloud.values()][0].secrets;
+  assert.equal(secrets.ANTHROPIC_API_KEY,'anthropic-test-key');
+  assert.equal(secrets.OPENAI_API_KEY,undefined);
+  assert.equal(secrets.GEMINI_API_KEY,undefined);
   await lab.end(session.id);
 });
 
@@ -242,7 +257,7 @@ test('successful CLI deletion without API-confirmed absence keeps cleanup_requir
 
 test('restart scrubs abandoned protected secret files and retains redacted Inspector records',async t => {
   const f=await labFixture(t);const session=await f.lab.start(f.input);
-  await f.lab.toy(session.id,{method:'GET',query:{entity:'customer'},requestId:randomUUID(),actionId:'toy.read_record'});
+  await f.lab.demoApi(session.id,{method:'GET',resource:'records',query:{recordId:'REC-1001'},requestId:randomUUID(),actionId:'api.records.get'});
   const file=path.join(f.root,'.falco-test-lab/sessions',session.id,randomUUID()+'.secrets.json');
   await fs.writeFile(file,JSON.stringify({FALCO_TEST_TOKEN:'abandoned-secret'}),{mode:0o600});
   const recovered=createTestLab(f.dependencies);await recovered.initialize();
@@ -261,7 +276,7 @@ test('source directory junctions are refused without following their target',asy
 });
 
 test('malformed provider chat contract prevents readiness and cleans up the Preview',async t => {
-  const f=await labFixture(t,{chat:async()=>Response.json({reply:'',action:{id:'toy.run_sql',params:{}}})});
+  const f=await labFixture(t,{chat:async()=>Response.json({reply:'',action:{id:'api.records.get',params:{recordId:'REC-1001'}}})});
   await assert.rejects(f.lab.start(f.input),/chat contract/);assert.equal(f.cloud.size,0);assert.equal((await f.lab.status()).sessions.length,0);
 });
 

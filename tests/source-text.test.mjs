@@ -9,7 +9,7 @@ import { runtimeFiles, sha256 } from '../lib/runtime-manifest.mjs';
 import { normalizeConfig } from '../lib/args.mjs';
 import { generate } from '../lib/generate.mjs';
 import { readProject } from '../lib/projects.mjs';
-import { GALLINAS_ACTIONS } from '../lib/client-actions.mjs';
+import { WORKSPACE_ACTIONS } from '../lib/client-actions.mjs';
 import { prepareActionUpgrade } from '../lib/action-updates.mjs';
 import { planRuntimeUpgrade, applyRuntimeUpgrade } from '../lib/runtime-upgrades.mjs';
 import { planProviderSharedRepair, applyProviderSharedRepair } from '../lib/provider-runtime-compat.mjs';
@@ -42,11 +42,11 @@ test('current CRLF runtimes are recognized for action, runtime and KV updates; r
     const target = path.join(project.output, file);
     await fs.writeFile(target, crlf(await fs.readFile(target, 'utf8')));
   }
-  assert.equal((await prepareActionUpgrade(project, GALLINAS_ACTIONS)).upgrade, false);
+  assert.equal((await prepareActionUpgrade(project, WORKSPACE_ACTIONS)).upgrade, false);
   assert.equal((await planRuntimeUpgrade(project)).needed, false);
   assert.equal((await planKvMigration(project)).needsRuntime, false);
   await fs.appendFile(path.join(project.output, 'src/index.mjs'), '\r\n// customized handler\r\n');
-  await assert.rejects(prepareActionUpgrade(project, GALLINAS_ACTIONS), /customized\/unknown/);
+  await assert.rejects(prepareActionUpgrade(project, WORKSPACE_ACTIONS), /customized\/unknown/);
   await assert.rejects(planRuntimeUpgrade(project), /Customized or unknown/);
   await assert.rejects(planKvMigration(project), /Unknown or customized/);
 });
@@ -55,7 +55,7 @@ test('legacy CRLF action and provider sources are recognized and provider backup
   const project = await fixture(t);
   const legacyIndex = crlf(await fs.readFile('tests/fixtures/v1.0-worker-index.mjs.txt', 'utf8'));
   await fs.writeFile(path.join(project.output, 'src/index.mjs'), legacyIndex);
-  const actionPlan = await prepareActionUpgrade(project, GALLINAS_ACTIONS);
+  const actionPlan = await prepareActionUpgrade(project, WORKSPACE_ACTIONS);
   assert.equal(actionPlan.upgrade, true);
   assert.equal(actionPlan.oldSource, legacyIndex);
   // The planned action runtime imports helpers absent from the legacy shared module.

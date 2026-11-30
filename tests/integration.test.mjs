@@ -11,7 +11,7 @@ test('two independently generated Workers serve distinct businesses and mock res
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-integration-'));
   t.after(() => fs.rm(tmp, { recursive:true, force:true }));
   for (const [name, business] of [['falco-alpha', 'Alpha Bakery'], ['falco-beta', 'Beta Studio']]) {
-    const c = normalizeConfig({ name, business, output:path.join(tmp,name), provider:'mock', origin:'http://localhost:3000' });
+    const c = normalizeConfig({ name, business, output:path.join(tmp,name), provider:'mock', allowLegacyMock:true, origin:'http://localhost:3000' });
     await generate(c);
     const mod = await import(pathToFileURL(path.join(c.output,'src/index.mjs')).href);
     const cfg = JSON.parse(await fs.readFile(path.join(c.output,'wrangler.json')));
@@ -29,7 +29,7 @@ test('two independently generated Workers serve distinct businesses and mock res
 test('long FAQ stays outside 5KB Wrangler var limit and is safely quoted as source text', async t => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-faq-'));
   t.after(() => fs.rm(tmp, { recursive:true, force:true }));
-  const faq = 'Special characters: ` ${process.env.PRIVATE} </script> " \u2028\n' + 'Restaurant information.\n'.repeat(500);
+  const faq = 'Special characters: ` ${process.env.PRIVATE} </script> " \u2028\n' + 'Workspace reference information.\n'.repeat(500);
   await fs.writeFile(path.join(tmp,'faq.md'), faq);
   const c = normalizeConfig({ name:'falco-faq-test', business:'FAQ Test', faq:'faq.md', output:'project' }, tmp);
   await generate(c);

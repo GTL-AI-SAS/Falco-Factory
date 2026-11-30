@@ -6,7 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { createUiServer, configFromForm } from '../lib/ui-server.mjs';
 
-const baseline = { name: 'falco-ui-test', business: 'UI Test Business', provider: 'mock', origin: 'http://localhost:3000', faq: 'Opening hours: 9 to 5', instructions: 'Only answer documented facts.' };
+const baseline = { name: 'falco-ui-test', business: 'UI Test Business', provider: 'anthropic', model:'claude-sonnet-5-5', origin: 'http://localhost:3000', faq: 'Opening hours: 9 to 5', instructions: 'Only answer documented facts.' };
 
 async function withServer(t, options = {}) {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-ui-test-'));
@@ -32,6 +32,15 @@ async function waitForJob(env, id) {
   throw new Error('Job did not finish');
 }
 
+test('Falco creation always canonicalizes one mandatory falco- prefix', () => {
+  const suffix = configFromForm({ ...baseline, name: 'example-workspace' });
+  const full = configFromForm({ ...baseline, name: 'falco-example-workspace' });
+  const repeated = configFromForm({ ...baseline, name: 'falco-falco-example-workspace' });
+  assert.equal(suffix.name, 'falco-example-workspace');
+  assert.equal(full.name, 'falco-example-workspace');
+  assert.equal(repeated.name, 'falco-example-workspace');
+});
+
 test('form validation: accepts plain business instructions; rejects path traversal and oversized FAQ', () => {
   const good = configFromForm({ ...baseline, outputFolder: 'falco-unique', faq: 'x'.repeat(1500) });
   assert.ok(good.output.endsWith(path.join('.generated', 'falco-unique')));
@@ -43,6 +52,73 @@ test('form validation: accepts plain business instructions; rejects path travers
 test('replacement requires typed exact worker name', () => {
   assert.throws(() => configFromForm({ ...baseline, force: true, confirmName: 'wrong' }), /type its exact name/);
   assert.equal(configFromForm({ ...baseline, force: true, confirmName: baseline.name }).force, true);
+});
+
+test('create form renders falco- as a fixed prefix before a suffix-only input', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /<span class=\"prefix-name\">falco-<\/span>/);
+  assert.match(html, /id=\"name\"[^>]*placeholder=\"example-workspace\"[^>]*maxlength=\"57\"/);
+  assert.match(html, /The <code>falco-<\/code> prefix is fixed/);
+});
+
+test('generic starter example loads neutral knowledge and GET/POST/PATCH/archive API actions', async t => {
+  const env = await withServer(t);
+  const response = await fetch(env.url + '/api/example/workspace');
+  assert.equal(response.status, 200);
+  const example = await response.json();
+  assert.equal(example.name, 'falco-example-workspace');
+  assert.equal(example.business, 'Example Workspace');
+  assert.deepEqual(example.actions.map(action => action.id), [
+    'api.records.get','api.tickets.create','api.tickets.update','api.records.archive'
+  ]);
+  assert.equal(example.actions[0].requiresConfirmation, false);
+  assert.ok(example.actions.slice(1).every(action => action.requiresConfirmation === true));
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /Load generic example/);
+  assert.match(html, /Use API actions example/);
+  assert.doesNotMatch(html, /Gallinas|Valientes|Make a reservation|restaurant/i);
+});
+
+test('Create UI replaces Mock with Anthropic and uses a live model dropdown', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /data-provider="anthropic"/);
+  assert.match(html, /value="anthropic" checked/);
+  assert.match(html, /id="model" name="model" class="styled-select"/);
+  assert.match(html, /id="loadModels"/);
+  assert.match(html, /Fetch models/);
+  assert.doesNotMatch(html, /data-provider="mock"/);
+  assert.match(html, /id="managedModelEdit" class="styled-select"/);
+  assert.match(html, /id="labModel" class="styled-select"/);
+});
+
+test('provider model catalog endpoint is local-token protected and proxies the selected provider securely', async t => {
+  const env = await withServer(t);
+  const originalFetch = globalThis.fetch;
+  let upstream;
+  globalThis.fetch = async (url, options) => {
+    upstream = { url:String(url), headers:options.headers };
+    return Response.json({ data:[{id:'gpt-5.4-mini'},{id:'text-embedding-3-large'}] });
+  };
+  const request = (headers = {}) => new Promise((resolve,reject) => {
+    const target = new URL('/api/provider-models',env.url);
+    const body = JSON.stringify({provider:'openai',apiKey:'provider-secret'});
+    const req = http.request(target,{method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),Origin:env.url,...headers}},res => {
+      const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>resolve({code:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString())}));
+    });
+    req.on('error',reject);req.end(body);
+  });
+  try {
+    const rejected = await request();
+    assert.equal(rejected.code,403);
+    const response = await request({'X-Falco-Local-Token':env.token});
+    assert.equal(response.code,200);
+    assert.deepEqual(response.body.models.map(model=>model.id),['gpt-5.4-mini']);
+    assert.equal(upstream.url,'https://api.openai.com/v1/models');
+    assert.equal(upstream.headers.Authorization,'Bearer provider-secret');
+    assert.equal(JSON.stringify(response.body).includes('provider-secret'),false);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test('Studio serves the official Falco identity assets and favicon with the correct media types', async t => {
@@ -74,13 +150,13 @@ test('existing Worker chat works without a deployment job or local source and us
   const env = await withServer(t, { runner: {
     cloudWorkers: async input => { assert.equal(input.accountId, accountId); return { accountId, workers: [{ name: baseline.name }] }; },
     workerEndpoint: async input => { assert.deepEqual(input, { accountId, name: baseline.name }); return 'https://falco-ui-test.demo.workers.dev/chat'; },
-    chatFetch: async (endpoint, options) => { called = { endpoint, options }; return Response.json({ reply: 'Hello from the existing Falco', action: { id: 'demo.open', params: {} } }); },
+    chatFetch: async (endpoint, options) => { called = { endpoint, options }; return Response.json({ reply: 'Hello from the existing Falco', action: { id: 'workspace.open_view', params: { view:'overview' } } }); },
     deploy: async () => { throw new Error('Chat must not deploy'); }
   } });
   const result = await env.post('/api/cloudflare/workers/chat', { accountId, name: baseline.name, message: 'Hola' });
   assert.equal(result.code, 200);
   assert.equal(result.body.reply, 'Hello from the existing Falco');
-  assert.equal(result.body.action.id, 'demo.open');
+  assert.equal(result.body.action.id, 'workspace.open_view');
   assert.equal(called.endpoint, 'https://falco-ui-test.demo.workers.dev/chat');
   assert.deepEqual(JSON.parse(called.options.body), { message: 'Hola', history: [], actionProtocol:2 });
   assert.equal(called.options.headers.Authorization, undefined, 'Cloudflare management credentials are not sent to chat');
@@ -228,7 +304,7 @@ test('deployment partial failure reports status correctly; no false success', as
   const env = await withServer(t, { runner: {
     deploy: async () => ({ status: 'deployed_without_secret', url: 'https://falco-ui-test.gtl-ai.workers.dev', secret: 'not configured', secretError: 'Secure secret configuration is incomplete.' }),
   } });
-  const started = await env.post('/api/jobs', { ...baseline, mode: 'deploy' });
+  const started = await env.post('/api/jobs', { ...baseline, apiKey:'test-provider-key', mode: 'deploy' });
   const job = await waitForJob(env, started.body.job.id);
   assert.equal(job.status, 'partial');
   assert.equal(job.partial, true);
@@ -237,39 +313,39 @@ test('deployment partial failure reports status correctly; no false success', as
 
 
 test('action verification configuration requires an existing action and an explicit test message', () => {
-  const action = [{ id:'demo.open', description:'Open one of the demo options when requested.', parameters:{ option:{ type:'string', enum:['01','02','03'] } } }];
-  const config = configFromForm({ ...baseline, provider:'gemini', actions:action, checkAction:true, actionMessage:'Please open option 01.' });
+  const action = [{ id:'workspace.open_view', description:'Open a workspace view when requested.', parameters:{ view:{ type:'string', enum:['overview','projects','support'] } } }];
+  const config = configFromForm({ ...baseline, provider:'gemini', actions:action, checkAction:true, actionMessage:'Please open the overview.' });
   assert.equal(config.checkAction, true);
-  assert.equal(config.actionMessage, 'Please open option 01.');
-  assert.throws(() => configFromForm({ ...baseline, provider:'gemini', checkAction:true, actionMessage:'Please open option 01.' }), /configure at least one action/);
+  assert.equal(config.actionMessage, 'Please open the overview.');
+  assert.throws(() => configFromForm({ ...baseline, provider:'gemini', checkAction:true, actionMessage:'Please open the overview.' }), /configure at least one action/);
   assert.throws(() => configFromForm({ ...baseline, provider:'gemini', actions:action, checkAction:true, actionMessage:'' }), /test message/);
-  assert.throws(() => configFromForm({ ...baseline, actions:action, checkAction:true, actionMessage:'Please open option 01.' }), /require Gemini or OpenAI/);
+  assert.throws(() => configFromForm({ ...baseline, provider:'mock', actions:action, checkAction:true, actionMessage:'Please open the overview.' }), /Mock is available only/);
 });
 
 test('action verification after deployment is opt-in and uses one request to check chat plus proposal', async t => {
   let captured;
-  const action = [{ id:'demo.open', description:'Open one of the demo options when requested.', parameters:{ option:{ type:'string', enum:['01','02','03'] } } }];
+  const action = [{ id:'workspace.open_view', description:'Open a workspace view when requested.', parameters:{ view:{ type:'string', enum:['overview','projects','support'] } } }];
   const env = await withServer(t, { runner: {
     deploy: async () => ({ status:'deployed', url:'https://falco-ui-ai.gtl-ai.workers.dev', secret:'preserved (not changed)' }),
     smoke: async (url, options) => {
       captured = { url, options };
       return { health:{status:'ok'}, chat:{reply:'Opening option 01'}, verification:{
-        health:true,cors:true,chat:true,action:true,actionId:'demo.open',
+        health:true,cors:true,chat:true,action:true,actionId:'workspace.open_view',
         healthStatus:'pass',corsStatus:'pass',chatStatus:'pass',actionStatus:'pass'
       }};
     }
   }});
   const request = { ...baseline, name:'falco-ui-ai', provider:'gemini', model:'gemini-2.5-flash',
-    apiKey:'test-provider-key', actions:action, checkAction:true, actionMessage:'Please open option 01.', mode:'deploy' };
+    apiKey:'test-provider-key', actions:action, checkAction:true, actionMessage:'Please open the overview.', mode:'deploy' };
   const started = await env.post('/api/jobs', request);
   assert.equal(started.code, 202);
   const job = await waitForJob(env, started.body.job.id);
   assert.equal(job.status, 'deployed');
   assert.equal(job.readiness, 'ready');
   assert.equal(captured.options.chat, true);
-  assert.equal(captured.options.action.id, 'demo.open');
-  assert.deepEqual(captured.options.action.params, { option:'01' });
-  assert.equal(captured.options.action.message, 'Please open option 01.');
+  assert.equal(captured.options.action.id, 'workspace.open_view');
+  assert.deepEqual(captured.options.action.params, { view:'overview' });
+  assert.equal(captured.options.action.message, 'Please open the overview.');
 });
 
 test('Studio explains untested provider and action checks with explicit statuses', async t => {

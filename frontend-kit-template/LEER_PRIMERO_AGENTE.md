@@ -39,14 +39,14 @@ Debes **crear/adaptar `ABRIR_DEMO.cmd` en la raíz del proyecto** para iniciar s
 ## CORS y hosting: lo que NO puedes hacer
 
 - **PROHIBIDO usar `file://`** para probar un widget que hace `fetch('/chat')` en Cloudflare; los navegadores suelen mandar `Origin: null` y el Worker responde 403.
-- **PROHIBIDO habilitar `Origin: null`, `Access-Control-Allow-Origin: *`, desactivar seguridad del navegador o introducir una API key Gemini/OpenAI en el frontend.**
+- **PROHIBIDO habilitar `Origin: null`, `Access-Control-Allow-Origin: *`, desactivar seguridad del navegador o introducir una API key del proveedor en el frontend.**
 - Lee `ALLOWED_ORIGINS.json`: `http://localhost:3000` debe figurar si quieres que funcione durante el desarrollo. Si falta, solicita configurarlo en Falco Factory → Manage Existing → Allowed website origins → Save & Deploy Changes.
 - En **GitHub Pages o Cloudflare Pages**, el hosting sirve la web por HTTPS sin necesitar `.cmd` en producción. Se debe autorizar el origen HTTPS real del sitio, **no** una ruta de repositorio ni el nombre de un proyecto.
 - El `.cmd` es solo para ejecución local en Windows. No es requisito para que GitHub Pages o Cloudflare Pages funcionen.
 
-## Acciones opcionales (Falco v1.1)
+## Acciones opcionales y API integrations
 
-Lee `ACTIONS_MANIFEST.json` y `ACTION_INTEGRATION_GUIDE.md`. Si el manifest contiene `demo.open`, IMPLEMENTA y prueba la navegacion 01/02/03 con el controlador del kit, reusando la navegacion real de la web y dejando una sola instancia Falco en el parent page (no una por iframe). No uses eval, selectors inventados por IA, ni endpoints arbitrarios. Sin handlers locales, no hay acciones.
+Lee `ACTIONS_MANIFEST.json` y `ACTION_INTEGRATION_GUIDE.md`. Las acciones son propuestas declaradas, no ejecución automática. El ejemplo genérico `integration/api-actions.example.js` muestra cómo conectar GET de solo lectura y escrituras POST/PATCH/archive mediante métodos fijos del API client confiable de la web. Registra únicamente handlers explícitos, requiere confirmación para escrituras, utiliza idempotency keys y devuelve solo los campos públicos declarados. Nunca aceptes URLs, métodos, headers, credenciales ni código arbitrario desde el modelo.
 
 ## Pruebas OBLIGATORIAS antes de entregar
 
@@ -56,7 +56,7 @@ Lee `ACTIONS_MANIFEST.json` y `ACTION_INTEGRATION_GUIDE.md`. Si el manifest cont
 - [ ] Falco abre, envía una pregunta y muestra una respuesta real del Worker.
 - [ ] Verifiqué en la pestaña Network/Red que `OPTIONS /chat` no falla por CORS y que `POST /chat` funciona.
 - [ ] Confirmé que el `Origin` de desarrollo está listado en `ALLOWED_ORIGINS.json`, o señalé que el usuario debe actualizar el Worker.
-- [ ] Probé los cambios de opción/pestaña si la web tiene demos o `iframe`, sin perder el chat cuando debe persistir.
+- [ ] Probé las acciones UI y API registradas, incluida la confirmación de escrituras y el manejo de errores, sin perder el chat cuando debe persistir.
 - [ ] Documenté en el README final: «Para abrir la demo, doble clic en `ABRIR_DEMO.cmd`. Mantén la consola abierta».
 - [ ] No inserté secretos en archivos públicos ni modifiqué CORS para permitir `null`.
 

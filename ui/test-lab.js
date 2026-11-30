@@ -1,9 +1,9 @@
 import { createActionController } from './actions/action-controller.js';
 import { describeLabAction, describeLabResult, EFFECT_MESSAGES, LAB_SUGGESTIONS } from './test-lab-actions.js';
 
-export function createTestLabUi({ api, getToken, getProject, getModels, hasEdits, isBusy, returnToManage, editorChanged }) {
+export function createTestLabUi({ api, sounds, getToken, getProject, hasEdits, isBusy, returnToManage, editorChanged }) {
   const $ = id => document.getElementById(id);
-  let session = null, working = false, launching = false, emergencies = [], controller, eligibility = false;
+  let session = null, working = false, launching = false, emergencies = [], controller, eligibility = false, hasEnvironmentKey = false;
   let controllerSessionId = null, statusSerial = 0;
   let history = [], turn = 0, cancelConfirmation;
   const panel = $('testLabPanel'), banner = $('testLabBanner'), launch = $('testLabLaunch');
@@ -40,7 +40,7 @@ export function createTestLabUi({ api, getToken, getProject, getModels, hasEdits
     $('testLabStatus').textContent=({ready:'Ready to test',preparing:'Preparing Preview',ending:'Ending test',cleanup_required:'Cleanup needed',emergency:'Integrity review',idle:'No active test'})[state];
     $('labWorkerName').textContent=session?.workerName ?? getProject()?.name ?? 'Preparing…';
     $('labPreviewName').textContent=session?.previewName ?? 'Creating a private test space…';
-    $('labProviderName').textContent=({gemini:'Gemini',openai:'OpenAI'})[session?.provider] ?? '';
+    $('labProviderName').textContent=({gemini:'Gemini',openai:'OpenAI',anthropic:'Anthropic'})[session?.provider] ?? '';
     $('labModelName').textContent=session?.model ?? '';
     $('labHealthLabel').textContent=session?.health === 'verified' ? 'Verified and connected' : 'Not checked yet';
     $('labHealthLabel').classList.toggle('verified',session?.health === 'verified');
@@ -81,7 +81,9 @@ export function createTestLabUi({ api, getToken, getProject, getModels, hasEdits
       finally {controls();}
     }
     $('labKey').required = !data.hasEnvironmentKey;
-    $('labKeyArea').hidden = data.hasEnvironmentKey;
+    hasEnvironmentKey = data.hasEnvironmentKey === true;
+    $('labKeyArea').hidden = false;
+    $('labKeyHelp').textContent = hasEnvironmentKey ? 'If left blank, Studio uses FALCO_TEST_LAB_API_KEY from its process environment. This field is never saved.' : 'Used for this Preview only. Never saved in the browser or session manifest.';
     controls();
     return data;
   }
@@ -118,15 +120,15 @@ export function createTestLabUi({ api, getToken, getProject, getModels, hasEdits
   }
   function makeController(active) {
     const effects = Object.fromEntries(['celebrate','cry','sing'].map(effect => ['ui.' + effect,async () => playEffect(effect)]));
-    const toy = async (method,params,context,reservation = false) => {
-      const url = `/api/test-lab/sessions/${active.id}/toy-db/${reservation ? 'reservations' : 'records'}` + (method === 'GET' ? '?entity=' + encodeURIComponent(params.entity) : '');
+    const demoApi = async (method, endpoint, params, context, actionId, body) => {
+      const url = `/api/test-lab/sessions/${active.id}/demo-api/${endpoint}`;
       try {
         const response = await fetch(url,{method,cache:'no-store',signal:context.signal,
           headers:{'Content-Type':'application/json','X-Falco-Local-Token':getToken(),
-            'X-Falco-Action-Request-Id':context.requestId,'X-Falco-Action-Id':reservation ? 'toy.create_reservation' : method === 'GET' ? 'toy.read_record' : 'toy.create_record'},
-          ...(method === 'POST' ? {body:JSON.stringify(params)} : {})});
+            'X-Falco-Action-Request-Id':context.requestId,'X-Falco-Action-Id':actionId},
+          ...(body === undefined ? {} : {body:JSON.stringify(body)})});
         const result = await response.json();
-        return response.ok ? result : {ok:false,code:'toy_request_failed',message:result.error};
+        return response.ok ? result : {ok:false,code:'demo_api_request_failed',message:result.error};
       } finally {await inspector().catch(() => {});}
     };
     return createActionController(active.actions,{...effects,
@@ -135,9 +137,10 @@ export function createTestLabUi({ api, getToken, getProject, getModels, hasEdits
         $('labTargetText').dispatchEvent(new Event('input',{bubbles:true}));
         return {ok:true,data:{text:$('labTargetText').value},message:'The playground text box was updated.'};
       },
-      'toy.read_record':(params,ctx) => toy('GET',params,ctx),
-      'toy.create_reservation':(params,ctx) => toy('POST',params,ctx,true),
-      'toy.create_record':(params,ctx) => toy('POST',params,ctx)});
+      'api.records.get':(params,ctx) => demoApi('GET','records?recordId='+encodeURIComponent(params.recordId),params,ctx,'api.records.get'),
+      'api.tickets.create':(params,ctx) => demoApi('POST','tickets',params,ctx,'api.tickets.create',params),
+      'api.tickets.update':(params,ctx) => demoApi('PATCH','tickets/'+encodeURIComponent(params.ticketId),params,ctx,'api.tickets.update',{status:params.status}),
+      'api.records.archive':(params,ctx) => demoApi('DELETE','records/'+encodeURIComponent(params.recordId),params,ctx,'api.records.archive')});
   }
   async function inspector() {
     if (!session) return;
@@ -200,19 +203,78 @@ export function createTestLabUi({ api, getToken, getProject, getModels, hasEdits
     } catch (error) {if (sequence === turn) message('error',error.message);}
     finally {working=false;controls();await inspector().catch(() => {});}
   }
+  function resetLabModel(preferred = '') {
+    ++modelFetchSerial;
+    const select = $('labModel');
+    select.replaceChildren(new Option(preferred ? `Saved model · ${preferred}` : 'Fetch models to choose a model', preferred));
+    select.value = preferred;
+    select.disabled = !preferred;
+    $('labModelStatus').dataset.state='idle';
+    $('labModelStatus').textContent = preferred
+      ? 'Saved model retained. Enter the Test Lab API key to fetch the current model catalog.'
+      : 'Enter your Test Lab API key, then fetch available models.';
+  }
+  let modelFetchSerial = 0;
+  async function loadLabModels() {
+    const apiKey = $('labKey').value.trim();
+    if (!apiKey && !hasEnvironmentKey) {
+      $('labModelStatus').dataset.state='error';
+      $('labModelStatus').textContent='Enter the dedicated Test Lab API key before fetching models.';
+      sounds?.play('warning');
+      throw Error('Enter the dedicated Test Lab API key before fetching models.');
+    }
+    const serial = ++modelFetchSerial;
+    const button = $('labLoadModels'), select = $('labModel'), status = $('labModelStatus');
+    button.disabled = true; button.dataset.loading='true'; button.setAttribute('aria-busy','true');
+    status.dataset.state='loading'; status.textContent='Contacting the provider and retrieving available models…';
+    try {
+      const result = await api('/api/provider-models',{method:'POST',data:{provider:$('labProvider').value,...(apiKey ? {apiKey} : {useTestLabKey:true})}});
+      if (serial !== modelFetchSerial) return;
+      const rows = result.models ?? [];
+      if (!rows.length) {
+        select.replaceChildren(new Option('No compatible models found',''));
+        select.value=''; select.disabled=true;
+        status.dataset.state='warning'; status.textContent='Provider responded, but no compatible models were returned. Check the key or permissions.';
+        sounds?.play('warning');
+        return;
+      }
+      select.replaceChildren(new Option('Select a model',''),...rows.map(item => new Option(
+        item.label && item.label !== item.id ? `${item.label} · ${item.id}` : item.id,item.id)));
+      select.disabled = false;
+      const project = getProject();
+      select.value = project?.provider === $('labProvider').value && rows.some(item => item.id === project.model)
+        ? project.model : '';
+      status.dataset.state='success';
+      status.textContent=`✓ ${rows.length} compatible models loaded. ${select.value ? 'Saved model selected.' : 'Choose a model to continue.'}`;
+      sounds?.play('success');
+    } catch(error) {
+      if (serial === modelFetchSerial) {
+        status.dataset.state='error'; status.textContent=`Could not load models: ${error.message}`;
+        sounds?.play('error');
+      }
+      throw error;
+    } finally {
+      if (serial === modelFetchSerial) {
+        button.disabled=false; delete button.dataset.loading; button.removeAttribute('aria-busy');
+      }
+    }
+  }
   $('openTestLab').addEventListener('click',() => {
     if (isBusy() || !eligibility) return;
     if (hasEdits() && !window.confirm('You have unsaved editor changes. Start Test Lab from the saved Worker source and keep your editor buffer unchanged? Cancel to return to editing.')) return;
-    const project=getProject(), provider=['gemini','openai'].includes(project.provider) ? project.provider : 'gemini';
-    $('labProvider').value=provider;$('labModel').value=provider === project.provider ? project.model : getModels()[provider];
+    const project=getProject(), provider=['gemini','openai','anthropic'].includes(project.provider) ? project.provider : 'anthropic';
+    $('labProvider').value=provider;resetLabModel(provider === project.provider ? project.model : '');
     $('labKey').value='';$('labLaunchError').textContent='';launch.showModal();
   });
-  $('labProvider').addEventListener('change',() => {$('labModel').value=getModels()[$('labProvider').value];});
+  $('labProvider').addEventListener('change',() => { $('labKey').value='';resetLabModel(); });
+  $('labKey').addEventListener('input',() => resetLabModel());
+  $('labLoadModels').addEventListener('click',() => void loadLabModels().catch(() => {}));
   $('labLaunchCancel').addEventListener('click',() => { $('labKey').value='';launch.close(); });
   launch.addEventListener('close',() => {$('labKey').value='';});
   $('labLaunchForm').addEventListener('submit',async event => {
     event.preventDefault();if (launching) return;
     const project=getProject();
+    if (!$('labModel').value) { $('labLaunchError').textContent='Choose a model before starting the Preview.'; return; }
     const input={folder:project.folder,revision:project.revision,provider:$('labProvider').value,model:$('labModel').value,apiKey:$('labKey').value};
     $('labKey').value='';launching=true;launch.close();returnToManage();controls();
     try {

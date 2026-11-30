@@ -12,25 +12,18 @@ let lastCreateProposal;
 const fixture = await labFixture(null,{chat:async payload => {
   if (payload.actionResult) {feedback.push(payload.actionResult);return Response.json({reply:'Actual action result: '+payload.actionResult.status});}
   if (payload.message === 'Replay the previous creation proposal') return Response.json(lastCreateProposal);
-  const userTurns=[...payload.history.filter(h=>h.role==='user').map(h=>h.content),payload.message];
-  const reservationStart=userTurns.findLastIndex(message=>/\b(make|create)\b.*\breservation\b/i.test(message));
-  if (reservationStart>=0) {
-    const details=userTurns.slice(reservationStart).join('\n');
-    const name=details.includes('Ana Torres') ? 'Ana Torres' : null,date=details.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
-    if (!name || !date) return Response.json({reply:!name && !date ? 'What name and date would you like for the reservation?' : !name ? 'What name should I use for the reservation?' : 'What date would you like for the reservation?'});
-    return Response.json({reply:'I can create that test reservation once you confirm.',action:{id:'toy.create_reservation',params:{name,date}},actionRequestId:randomUUID()});
-  }
   let action;
   if (/celebrate/i.test(payload.message)) action={id:'ui.celebrate',params:{}};
   else if (/cry/i.test(payload.message)) action={id:'ui.cry',params:{}};
   else if (/sing/i.test(payload.message)) action={id:'ui.sing',params:{}};
   else if (/write/i.test(payload.message) && /text box/i.test(payload.message)) action={id:'ui.write_text',params:{text:'Falco'}};
-  else if (/weekly/i.test(payload.message)) action={id:'toy.read_record',params:{entity:'weekly_expenses'}};
-  else if (/expense/i.test(payload.message)) action={id:'toy.create_record',params:{type:'expense',name:'Team Lunch',date:'2026-11-26',amount:35.5}};
-  else if (/create/i.test(payload.message)) action={id:'toy.create_record',params:{type:'customer',name:'Browser Customer'}};
+  else if (/REC-1001/i.test(payload.message)) action={id:'api.records.get',params:{recordId:'REC-1001'}};
+  else if (/create/i.test(payload.message) && /ticket/i.test(payload.message)) action={id:'api.tickets.create',params:{title:'API access issue',priority:'high',details:'The integration endpoint returns errors.'}};
+  else if (/update/i.test(payload.message) && /TKT-3001/i.test(payload.message)) action={id:'api.tickets.update',params:{ticketId:'TKT-3001',status:'in_progress'}};
+  else if (/archive/i.test(payload.message) && /PRJ-204/i.test(payload.message)) action={id:'api.records.archive',params:{recordId:'PRJ-204'}};
   if(action) proposals.push(action.id);
   const result={reply:action ? 'Proposing '+action.id : 'Falco Test Lab online.',...(action ? {action,actionRequestId:randomUUID()} : {})};
-  if (action?.id === 'toy.create_record') lastCreateProposal=result;
+  if (action?.id === 'api.tickets.create') lastCreateProposal=result;
   return Response.json(result);
 }});
 const originalConfig = JSON.parse(await fs.readFile(path.join(fixture.project.output,'wrangler.json')));
@@ -146,26 +139,26 @@ try {
   await page.waitForFunction(()=>document.querySelector('#labTargetText').value==='Falco' && !document.querySelector('#labSend').disabled);
   assert.equal(feedback.at(-1).action.id,'ui.write_text');assert.equal(feedback.at(-1).data.text,'Falco');
   assert.equal(await page.locator('#labTargetText').inputValue(),'Falco');
-  await page.locator('[data-lab-suggestion=expenses]').click();
+  await page.locator('[data-lab-suggestion=record-lookup]').click();
   await page.waitForFunction(()=>document.querySelectorAll('.lab-api-call').length===1);
   await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
-  assert.equal(feedback.at(-1).data.total,1245.80);
   assert.match(await page.locator('#labInspector').textContent(),/GET.*HTTP 200/);
-  const expensePrompt='Create an expense named Team Lunch with an amount of 35.50 and date 2026-11-26';
-  await page.locator('#labMessage').fill(expensePrompt);await page.locator('#labSend').click();
+  assert.match(feedback.at(-1).data.recordId,/REC-1001/);
+  const ticketPrompt='Create a high-priority ticket titled API access issue with details: The integration endpoint returns errors.';
+  await page.locator('#labMessage').fill(ticketPrompt);await page.locator('#labSend').click();
   const card=page.locator('.lab-action-card').last();await card.waitFor({state:'visible'});
   const cardText=await card.innerText();
-  assert.match(cardText,/Create this test expense\?/);assert.match(cardText,/Team Lunch.*35\.50.*November 26, 2026/);
-  assert.doesNotMatch(cardText,/toy\.create_record|"params"/,'Confirmation is natural language with collapsed technical details');
+  assert.match(cardText,/Create this test ticket\?/);assert.match(cardText,/API access issue.*high priority/);
+  assert.doesNotMatch(cardText,/api\.tickets\.create|"params"/,'Confirmation is natural language with collapsed technical details');
   await page.locator('[data-lab-confirm=no]:not([disabled])').click();
   await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);assert.equal(feedback.at(-1).status,'cancelled');
-  assert.equal(await page.locator('.lab-api-call').count(),1,'cancelled writes do not reach Toy API');
-  await page.locator('#labMessage').fill(expensePrompt);await page.locator('#labSend').click();
+  assert.equal(await page.locator('.lab-api-call').count(),1,'cancelled API writes do not reach the demo API');
+  await page.locator('#labMessage').fill(ticketPrompt);await page.locator('#labSend').click();
   await page.locator('[data-lab-confirm=yes]:not([disabled])').click();
   await page.waitForFunction(()=>document.querySelectorAll('.lab-api-call').length===2);
   await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
   assert.match(await page.locator('#labInspector').textContent(),/POST.*HTTP 201/);
-  assert.equal(feedback.at(-1).status,'success');assert.match(feedback.at(-1).data.recordId,/TEST-/);
+  assert.equal(feedback.at(-1).status,'success');assert.match(feedback.at(-1).data.ticketId,/^TKT-/);
   // Readiness polls must preserve the controller's idempotency ledger.
   const previousRequestId=feedback.at(-1).requestId,feedbackCount=feedback.length;
   await page.waitForResponse(response=>new URL(response.url()).pathname === '/api/test-lab/status');
@@ -173,27 +166,19 @@ try {
   await page.locator('[data-lab-confirm=yes]:not([disabled])').click();
   await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
   assert.equal(feedback.length,feedbackCount+1);assert.equal(feedback.at(-1).requestId,previousRequestId);
-  assert.equal(await page.locator('.lab-api-call').count(),2,'Replayed proposal after a poll does not execute the Toy API again');
-  // A suggestion is a chat prompt. Missing reservation details never execute an API call.
-  await page.locator('[data-lab-suggestion=reservation-missing]').click();
-  await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
-  assert.match(await page.locator('.lab-assistant').last().innerText(),/name and date/);
-  assert.equal(await page.locator('.lab-api-call').count(),2);assert.equal(await page.locator('[data-lab-confirm=yes]:not([disabled])').count(),0);
-  await page.locator('#labMessage').fill('My name is Ana Torres.');await page.locator('#labSend').click();
-  await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
-  assert.match(await page.locator('.lab-assistant').last().innerText(),/What date/);
-  assert.equal(await page.locator('.lab-api-call').count(),2);
-  await page.locator('#labMessage').fill('2027-01-15');await page.locator('#labSend').click();
-  await page.locator('[data-lab-confirm=yes]:not([disabled])').waitFor({state:'visible'});
-  assert.match(await page.locator('.lab-action-card').last().innerText(),/Ana Torres.*January 15, 2027/);
-  assert.equal(await page.locator('.lab-api-call').count(),2,'No reservation write before confirmation');
-  await page.locator('[data-lab-confirm=no]:not([disabled])').click();await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
-  assert.equal(feedback.at(-1).status,'cancelled');assert.equal(await page.locator('.lab-api-call').count(),2);
-  await page.locator('[data-lab-suggestion=reservation-complete]').click();
+  assert.equal(await page.locator('.lab-api-call').count(),2,'Replayed proposal after a poll does not execute the demo API again');
+  await page.locator('[data-lab-suggestion=ticket-update]').click();
   await page.locator('[data-lab-confirm=yes]:not([disabled])').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.lab-api-call').length===3);
   await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
-  assert.equal(feedback.at(-1).status,'success');assert.match(feedback.at(-1).data.reservationId,/TEST-R-/);
-  assert.equal(await page.locator('.lab-api-call').count(),3);assert.match(await page.locator('.lab-api-call').last().innerText(),/POST.*201/);
+  assert.equal(feedback.at(-1).status,'success');assert.equal(feedback.at(-1).data.status,'in_progress');
+  assert.match(await page.locator('.lab-api-call').last().innerText(),/PATCH.*HTTP 200/);
+  await page.locator('[data-lab-suggestion=record-archive]').click();
+  await page.locator('[data-lab-confirm=yes]:not([disabled])').click();
+  await page.waitForFunction(()=>document.querySelectorAll('.lab-api-call').length===4);
+  await page.waitForFunction(()=>!document.querySelector('#labSend').disabled);
+  assert.equal(feedback.at(-1).status,'success');assert.equal(feedback.at(-1).data.status,'archived');
+  assert.match(await page.locator('.lab-api-call').last().innerText(),/DELETE.*HTTP 200/);
   if (process.env.FALCO_LAB_SCREENSHOT_DIR) await page.locator('#testLabPanel').screenshot({path:path.join(process.env.FALCO_LAB_SCREENSHOT_DIR,'playground.png')});
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth),true,'Lab fits mobile viewport');
@@ -234,7 +219,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('Test Lab browser checks passed: preparing-to-ready controller initialization, eligibility, unsaved buffer, three real-proxy proposal flows, GET, confirmed/cancelled POST, Inspector, End Test, beforeunload and restart cleanup. Cloudflare/provider adapters were mocked.');
 } catch (error) {
-  console.error('Browser diagnostics:',JSON.stringify({errors,conversation:await page.locator('#labConversation').textContent(),progress:await page.locator('#labProgress').textContent()}));
+  console.error('Browser diagnostics:',JSON.stringify({errors,conversation:await page.locator('#labConversation').count()?await page.locator('#labConversation').textContent():'<missing>',progress:await page.locator('#labProgress').count()?await page.locator('#labProgress').textContent():'<missing>'}));
   throw error;
 } finally {
   releaseCreation();

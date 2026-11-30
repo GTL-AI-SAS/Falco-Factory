@@ -13,8 +13,8 @@ import worker from '../templates/worker/src/index.mjs';
 async function fixture(t, mode='kv') {
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'falco-kv-test-'));
   t.after(()=>fs.rm(tmp,{recursive:true,force:true}));
-  const config=normalizeConfig({name:'falco-kv-test',business:'Test Restaurant',provider:'mock','knowledge-mode':mode,origin:'http://localhost:3000'},tmp);
-  config.faq='The menu has chicken and salads.';
+  const config=normalizeConfig({name:'falco-kv-test',business:'Example Workspace',provider:'mock',allowLegacyMock:true,'knowledge-mode':mode,origin:'http://localhost:3000'},tmp);
+  config.faq='The workspace contains project, contact and ticket records.';
   config.instructions='Answer in Spanish.';
   await generate(config);
   return {tmp,config,p:await readProject(tmp,'falco-kv-test')};
@@ -25,12 +25,12 @@ test('embedded stays default, KV is strictly opt-in and uses only local editable
   const embedded=await fixture(t,'embedded');
   assert.equal(embedded.p.knowledgeMode,'embedded');
   assert.equal(embedded.p.kvNamespaceId,null);
-  assert.match(await fs.readFile(path.join(embedded.p.output,'src/business-context.mjs'),'utf8'),/chicken and salads/);
+  assert.match(await fs.readFile(path.join(embedded.p.output,'src/business-context.mjs'),'utf8'),/workspace contains project, contact and ticket records/);
   const kv=await fixture(t,'kv');
   assert.equal(kv.p.knowledgeMode,'kv');
-  assert.equal(kv.p.faq,'The menu has chicken and salads.');
+  assert.equal(kv.p.faq,'The workspace contains project, contact and ticket records.');
   const source=await fs.readFile(path.join(kv.p.output,'src/business-context.mjs'),'utf8');
-  assert.doesNotMatch(source,/chicken and salads/);
+  assert.doesNotMatch(source,/workspace contains project, contact and ticket records/);
   const local=await readJson(path.join(kv.p.output,'.falco-knowledge.json'));
   assert.equal(local.faq,kv.p.faq);
   assert.match(await fs.readFile(path.join(kv.p.output,'.gitignore'),'utf8'),/\.falco-knowledge\.json/);
@@ -106,7 +106,7 @@ test('official migration uploads KV before switching runtime, keeps URL and prov
   assert.equal(cfg.vars.KNOWLEDGE_MODE,'kv');
   assert.equal(cfg.vars.PROVIDER,'mock');
   assert.equal((await readJson(path.join(config.output,'.falco-knowledge.json'))).faq,p.faq);
-  assert.doesNotMatch(await fs.readFile(path.join(config.output,'src/business-context.mjs'),'utf8'),/chicken and salads/);
+  assert.doesNotMatch(await fs.readFile(path.join(config.output,'src/business-context.mjs'),'utf8'),/workspace contains project, contact and ticket records/);
   assert.equal((await readVersion({...p,knowledgeMode:'kv'},snapshot.id)).config.faq,p.faq);
 });
 
@@ -122,18 +122,18 @@ test('migration failure during KV upload preserves embedded runtime and knowledg
     publish:async()=>{throw Error('simulated KV outage')}
   }),/simulated KV outage/);
   assert.equal((await readJson(path.join(config.output,'wrangler.json'))).vars.KNOWLEDGE_MODE,'embedded');
-  assert.match(await fs.readFile(path.join(config.output,'src/business-context.mjs'),'utf8'),/chicken and salads/);
+  assert.match(await fs.readFile(path.join(config.output,'src/business-context.mjs'),'utf8'),/workspace contains project, contact and ticket records/);
 });
 
 test('KV-mode Worker reads knowledge only for chat; missing/corrupt binding fails closed with safe 503',async()=>{
-  const env={BUSINESS_NAME:'Test Restaurant',PROVIDER:'mock',MODEL:'mock-v1',MOCK_REPLY:'Hello',KNOWLEDGE_MODE:'kv',
+  const env={BUSINESS_NAME:'Example Workspace',PROVIDER:'mock',MODEL:'mock-v1',MOCK_REPLY:'Hello',KNOWLEDGE_MODE:'kv',
     CHAT_RATE_LIMITER:{limit:async()=>({success:true})},ALLOWED_ORIGIN:'http://localhost:3000'};
   const health=await worker.fetch(new Request('https://example.workers.dev/health'),env);
   assert.equal(health.status,200);
   let response=await worker.fetch(new Request('https://example.workers.dev/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'Hola'})}),env);
   assert.equal(response.status,503);assert.equal((await response.json()).error,'knowledge_unavailable');
   let calls=0;
-  env.FALCO_KNOWLEDGE={get:async (key,type)=>{calls++;assert.equal(key,'knowledge:active');assert.equal(type,'json');return {version:1,faq:'El restaurante abre a las 9',instructions:'No inventar precios'};}};
+  env.FALCO_KNOWLEDGE={get:async (key,type)=>{calls++;assert.equal(key,'knowledge:active');assert.equal(type,'json');return {version:1,faq:'The workspace support channel is available during published service hours.',instructions:'No inventar precios'};}};
   response=await worker.fetch(new Request('https://example.workers.dev/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'Hola'})}),env);
   assert.equal(response.status,200);assert.equal(calls,1);
   env.FALCO_KNOWLEDGE.get=async()=>({version:999,faq:'x',instructions:'y'});
@@ -152,7 +152,7 @@ test('Studio publishes changed KV knowledge without redeploying, preserving sett
   const server=createUiServer({root:tmp,port:0,runner:{
     managedPreflight:async()=>{},
     workerEndpoint:async()=> 'https://falco-kv-test.gtl-ai.workers.dev/chat',
-    publishKv:async input=>{publications++;assert.equal(input.faq,'New weekend menu');},
+    publishKv:async input=>{publications++;assert.equal(input.faq,'New workflow notes');},
     deploy:async()=>{deployments++;return {status:'deployed',url:'https://falco-kv-test.gtl-ai.workers.dev',secret:'preserved'}},
     smoke:async()=>({health:true})
   }});
@@ -160,11 +160,11 @@ test('Studio publishes changed KV knowledge without redeploying, preserving sett
   const token=(await (await fetch(origin+'/api/bootstrap')).json()).token;
   const project=await readProject(tmp,'falco-kv-test');
   const r=await fetch(origin+'/api/jobs',{method:'POST',headers:{'Content-Type':'application/json','Origin':origin,'X-Falco-Local-Token':token},
-    body:JSON.stringify({mode:'update',folder:project.folder,revision:project.revision,faq:'New weekend menu',instructions:project.instructions,origins:project.origins,actions:project.actions})});
+    body:JSON.stringify({mode:'update',folder:project.folder,revision:project.revision,faq:'New workflow notes',instructions:project.instructions,origins:project.origins,actions:project.actions})});
   assert.equal(r.status,202);const started=await r.json();let job;
   for(let i=0;i<50;i++){job=(await (await fetch(origin+'/api/jobs/'+started.job.id)).json()).job;if(['updated','failed','partial'].includes(job.status))break;await new Promise(done=>setTimeout(done,15));}
   assert.equal(job.status,'updated');assert.equal(publications,1);assert.equal(deployments,0);
-  const after=await readProject(tmp,'falco-kv-test');assert.equal(after.faq,'New weekend menu');
+  const after=await readProject(tmp,'falco-kv-test');assert.equal(after.faq,'New workflow notes');
   assert.equal((await readJson(file)).vars.PROVIDER,'mock');
 });
 

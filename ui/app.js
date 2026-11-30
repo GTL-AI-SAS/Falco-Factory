@@ -13,7 +13,6 @@ import { createTestLabUi } from './test-lab.js';
   let announcedCloudflareAccount = '';
   let pendingAccountCue = false;
   let cloudCheckSerial = 0;
-  const models = { mock: 'mock-v1', openai: 'gpt-5.4-mini', gemini: 'gemini-3.5-flash-lite' };
   let token = '';
   let lastAutoName = '';
   let userEditedName = false;
@@ -22,7 +21,7 @@ import { createTestLabUi } from './test-lab.js';
   let pollHandle = null;
   let lastEventCount = -1;
   let jobArea = 'create';
-  let activeJobProvider = 'mock';
+  let activeJobProvider = 'anthropic';
   let managed = null;
   let staged = null;
   let remoteReview = null;
@@ -66,7 +65,7 @@ import { createTestLabUi } from './test-lab.js';
     if (!response.ok) throw new Error(result.error || `Request failed (HTTP ${response.status})`);
     return result;
   }
-  const testLabUi = createTestLabUi({api,getToken:() => token,getProject:() => managed,getModels:() => models,
+  const testLabUi = createTestLabUi({api,sounds,getToken:() => token,getProject:() => managed,
     hasEdits:() => currentManageChanges().changed || Boolean(compiledSections),isBusy:() => Boolean(pollHandle || operationPoll),
     returnToManage:() => switchMode('manage'),editorChanged:() => updateManageDiff()});
   const connectionUi = createConnectionsUi({ api, getProject: () => managed,
@@ -94,31 +93,107 @@ import { createTestLabUi } from './test-lab.js';
     return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 53).replace(/-+$/,'');
   }
+  function workerSuffix(value) {
+    return String(value ?? '').trim().replace(/^(?:falco-)+/i, '');
+  }
+  function workerName() {
+    const suffix = workerSuffix($('name').value);
+    return suffix ? `falco-${suffix}` : '';
+  }
   function setError(msg, { notify = true } = {}) {
     if (msg && notify && $('formError').textContent !== msg) sounds.play('error');
     $('formError').hidden = !msg;
     $('formError').textContent = msg || '';
     if (msg) $('formError').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest' });
   }
-  function selectedProviderChanged() {
+  const providerKeyNames = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', gemini: 'GEMINI_API_KEY' };
+  const providerNames = { anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Gemini', mock: 'Mock (legacy)' };
+  const modelFetchSerials = new Map();
+  function resetModelPicker(selectId, placeholder, preferred = '') {
+    const select = $(selectId);
+    select.replaceChildren(new Option(placeholder, ''));
+    if (preferred) {
+      select.add(new Option(`Saved model · ${preferred}`, preferred));
+      select.value = preferred;
+      select.disabled = false;
+    } else {
+      select.value = '';
+      select.disabled = true;
+    }
+  }
+  function modelStatus(status, state, message) {
+    status.dataset.state = state;
+    status.textContent = message;
+  }
+  async function fetchProviderModels({ provider: selected, apiKey, selectId, statusId, buttonId, preferred = '' }) {
+    const button = $(buttonId), select = $(selectId), status = $(statusId);
+    if (!apiKey) {
+      modelStatus(status, 'error', 'Enter the provider API key before fetching models.');
+      sounds.play('warning');
+      throw new Error('Enter the provider API key before fetching models.');
+    }
+    const serial = (modelFetchSerials.get(selectId) ?? 0) + 1;
+    modelFetchSerials.set(selectId, serial);
+    button.disabled = true;
+    button.dataset.loading = 'true';
+    button.setAttribute('aria-busy', 'true');
+    modelStatus(status, 'loading', `Contacting ${providerNames[selected]} and retrieving available models…`);
+    try {
+      const result = await api('/api/provider-models', { method: 'POST', data: { provider: selected, apiKey } });
+      if (modelFetchSerials.get(selectId) !== serial) return;
+      const rows = result.models ?? [];
+      if (!rows.length) {
+        select.replaceChildren(new Option('No compatible models found', ''));
+        select.value = '';
+        select.disabled = true;
+        modelStatus(status, 'warning', `${providerNames[selected]} responded, but no compatible models were returned. Check the key or provider permissions.`);
+        sounds.play('warning');
+        return;
+      }
+      const options = [new Option('Select a model', ''), ...rows.map(item => new Option(
+        item.label && item.label !== item.id ? `${item.label} · ${item.id}` : item.id, item.id))];
+      select.replaceChildren(...options);
+      select.disabled = false;
+      select.value = rows.some(item => item.id === preferred) ? preferred : '';
+      modelStatus(status, 'success', `✓ ${rows.length} compatible models loaded from ${providerNames[selected]}. ${select.value ? 'Saved model selected.' : 'Choose a model from the dropdown to continue.'}`);
+      sounds.play('success');
+      updateSummary();
+    } catch (error) {
+      if (modelFetchSerials.get(selectId) === serial) {
+        modelStatus(status, 'error', `Could not load models: ${error.message}`);
+        sounds.play('error');
+      }
+      throw error;
+    } finally {
+      if (modelFetchSerials.get(selectId) === serial) {
+        button.disabled = false;
+        delete button.dataset.loading;
+        button.removeAttribute('aria-busy');
+      }
+    }
+  }
+  function invalidateModelPicker(selectId, statusId, message) {
+    modelFetchSerials.set(selectId, (modelFetchSerials.get(selectId) ?? 0) + 1);
+    resetModelPicker(selectId, 'Fetch models to choose an AI model');
+    modelStatus($(statusId), 'idle', message);
+  }
+  function selectedProviderChanged({ clearKey = true } = {}) {
     const p = provider();
     document.querySelectorAll('.provider').forEach(card => card.classList.toggle('selected', card.dataset.provider === p));
-    $('apiKeyArea').hidden = p === 'mock';
-    $('mockReplyField').hidden = p !== 'mock';
-    $('apiKeyLabel').textContent = p === 'gemini' ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY';
-    $('modelHelp').textContent = p === 'mock' ? 'Mock mode responds with a predefined greeting. No provider fees.' : 'Use a model identifier available to your provider account.';
-    $('model').value = models[p];
+    if (clearKey) $('apiKey').value = '';
+    $('apiKeyLabel').textContent = providerKeyNames[p];
+    invalidateModelPicker('model', 'modelHelp', 'Enter your API key, then fetch the models available to that key.');
     updateSummary(); updateActionVerificationOptions();
   }
   function updateSummary() {
     const business = $('business').value.trim();
-    const name = $('name').value.trim();
+    const name = workerName();
     const p = provider();
-    $('previewBusiness').textContent = business || 'Your business';
-    $('previewMessage').textContent = p === 'mock' && $('mockReply').value.trim() ? $('mockReply').value.trim() : `¡Hola! Soy Falco${business ? ', el asistente de ' + business : ''}. ¿En qué puedo ayudarte?`;
+    $('previewBusiness').textContent = business || 'Your organization';
+    $('previewMessage').textContent = `¡Hola! Soy Falco${business ? ', el asistente de ' + business : ''}. ¿En qué puedo ayudarte?`;
     $('summaryName').textContent = name || '—';
-    $('summaryProvider').textContent = p === 'mock' ? 'Mock · no costs' : p === 'openai' ? 'OpenAI · usage billed' : 'Gemini · usage billed';
-    $('summaryModel').textContent = $('model').value.trim() || models[p];
+    $('summaryProvider').textContent = p === 'mock' ? 'Mock (legacy)' : `${providerNames[p]} · usage billed`;
+    $('summaryModel').textContent = $('model').value.trim() || 'Choose a model';
     $('summaryOrigin').textContent = `${$('origin').value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean).length} allowed`;
     const n = (byteLength($('faq').value) ? 1 : 0) + (byteLength($('instructions').value) ? 1 : 0);
     $('summaryKnowledge').textContent = n ? `${n} document${n > 1 ? 's' : ''} included` : 'No documents yet';
@@ -131,11 +206,6 @@ import { createTestLabUi } from './test-lab.js';
       el.classList.toggle('over', count > limit);
     }
   }
-  const GALLINAS_ACTION_PRESET = [{
-    id: 'demo.open',
-    description: 'Abrir una de las tres opciones visuales del sitio Gallinas y Valientes cuando el visitante lo solicite.',
-    parameters: { option: { type:'string', enum:['01','02','03'] } }
-  }];
   function readActionEditor(id) {
     const value = $(id).value.trim() || '[]';
     let parsed;
@@ -143,6 +213,10 @@ import { createTestLabUi } from './test-lab.js';
     if (!Array.isArray(parsed) || parsed.length > 8) throw Error('Use an array with at most 8 client actions.');
     if (byteLength(JSON.stringify(parsed)) > 3900) throw Error('Client actions exceed the Cloudflare binding limit (3.9 KB).');
     return normalizeActions(parsed);
+  }
+  function updateRotateKeyAvailability() {
+    const button = $('rotateProviderKey');
+    if (button) button.disabled = !managed || managed.provider === 'mock' || $('managedProviderEdit').value !== managed.provider;
   }
   function updateActionVerificationOptions() {
     const update = (manifestId, areaId, checkId, helpId, supported) => {
@@ -156,11 +230,11 @@ import { createTestLabUi } from './test-lab.js';
       area.hidden = !configured;
       checkbox.disabled = !configured || !supported;
       if (!configured || !supported) checkbox.checked = false;
-      if (help && !supported) help.textContent = 'Action proposal tests require Gemini or OpenAI. Mock can still verify health, CORS and its fixed chat reply without provider charges.';
+      if (help && !supported) help.textContent = 'Client Action proposal checks require a live provider: OpenAI, Gemini or Anthropic.';
       else if (help) help.textContent = 'This authorizes one live AI request and also verifies the chat response. The first configured action and its first allowed parameter values are tested. Falco only returns the proposal; the website handler is never executed.';
     };
     update('actions', 'createActionCheckArea', 'createActionCheck', 'createActionCheckHelp', provider() !== 'mock');
-    const managedProvider = $('managedProviderEdit')?.value ?? managed?.provider ?? 'mock';
+    const managedProvider = $('managedProviderEdit')?.value ?? managed?.provider ?? 'anthropic';
     update('manageActions', 'manageActionCheckArea', 'manageActionCheck', 'manageActionCheckHelp', managedProvider !== 'mock');
   }
   function verificationSummary(verification = {}) {
@@ -179,10 +253,9 @@ import { createTestLabUi } from './test-lab.js';
     const actions = readActionEditor('actions');
     const checkAction = $('createActionCheck').checked;
     return {
-      business: $('business').value.trim(), name: $('name').value.trim(),
+      business: $('business').value.trim(), name: workerName(),
       provider: provider(), model: $('model').value.trim(), origins: $('origin').value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean),
       instructions: $('instructions').value, faq: $('faq').value, knowledgeMode: knowledgeMode(), actions,
-      mockReply: $('mockReply').value.trim(),
       rateLimit: $('rateLimit').value.trim(), outputFolder: $('outputFolder').value.trim(),
       accountId: $('accountId').value.trim(), authProfile: $('createAuthProfile').value, force: $('force').checked,
       confirmName: $('confirmName').value.trim(),
@@ -195,7 +268,8 @@ import { createTestLabUi } from './test-lab.js';
   }
   function assertLocalConfig() {
     const d = config();
-    if (!d.business || d.business.length < 2) throw new Error('Enter a business name (at least 2 characters).');
+    if (!d.business || d.business.length < 2) throw new Error('Enter an organization or project name (at least 2 characters).');
+    if (!d.model) throw new Error('Fetch the provider model list and choose an AI model before continuing.');
     if (!/^[a-z][a-z0-9-]{1,61}[a-z0-9]$/.test(d.name)) throw new Error('Worker name must be 3–63 characters, lowercase letters, numbers or hyphens.');
     if (d.force && d.confirmName !== d.name) throw new Error('To allow replacement, type the exact Worker name in Advanced configuration.');
     if (byteLength(d.faq) > (d.knowledgeMode==='kv'?96000:24000) || byteLength(d.instructions) > (d.knowledgeMode==='kv'?24000:12000)) throw new Error('A knowledge document exceeds its size limit.');
@@ -707,7 +781,7 @@ import { createTestLabUi } from './test-lab.js';
       $('manageStorageCard').dataset.storage = project.knowledgeMode;
       $('manageKnowledgeInfo').textContent = project.knowledgeMode === 'kv'
         ? 'Knowledge changes publish to KV without redeploying the Worker. Cloudflare propagation is eventual; existing AI secrets remain unchanged.'
-        : 'Business knowledge is bundled with the Worker. Enable KV only if you need independently published knowledge; this migration creates an isolated Cloudflare namespace.';
+        : 'Reference knowledge is bundled with the Worker. Enable KV only if you need independently published knowledge; this migration creates an isolated Cloudflare namespace.';
       $('enableKvKnowledge').hidden = project.knowledgeMode === 'kv';
       $('republishKvKnowledge').hidden = project.knowledgeMode !== 'kv';
       $('managedBusiness').textContent = project.business;
@@ -851,8 +925,15 @@ import { createTestLabUi } from './test-lab.js';
   }
 
   function initializeOperations(project) {
-    $('managedProviderEdit').value = project.provider;
-    $('managedModelEdit').value = project.model;
+    const providerSelect = $('managedProviderEdit');
+    providerSelect.querySelector('option[value="mock"]')?.remove();
+    if (project.provider === 'mock') { const legacy = new Option('Mock (legacy — migrate to a live provider)', 'mock'); legacy.disabled = true; providerSelect.add(legacy); }
+    providerSelect.value = project.provider;
+    $('managedKeyEdit').value = '';
+    resetModelPicker('managedModelEdit', 'Saved model · ' + project.model, project.model);
+    $('managedModelStatus').dataset.state='idle';
+    $('managedModelStatus').textContent = 'Saved model retained. Enter the provider API key to fetch its current model catalog.';
+    updateRotateKeyAvailability();
     $('managedKeyEdit').value = '';
     $('manageActionCheck').checked = false;
     $('manageActionMessage').value = '';
@@ -875,8 +956,8 @@ import { createTestLabUi } from './test-lab.js';
     remoteReview = null; kvState = null; staged = null; compiledSections = undefined;
     $('sectionRows').replaceChildren();
     for (const section of project.sections ?? []) addSection(section);
-    if (!project.sections && project.faq) addSection({ title: 'Business FAQ', type: 'faq', text: project.faq });
-    if (!project.sections && project.instructions) addSection({ title: 'Business instructions', type: 'instructions', text: project.instructions });
+    if (!project.sections && project.faq) addSection({ title: 'Reference knowledge', type: 'faq', text: project.faq });
+    if (!project.sections && project.instructions) addSection({ title: 'Assistant instructions', type: 'instructions', text: project.instructions });
     void api(projectRoute('architecture')).then(info => {
       if (managed !== project) return;
       $('architecture').textContent = `${info.mode} · ${info.faqBytes + info.instructionsBytes} bytes · ~${info.approximateContextTokens} context tokens · ${info.kvReadsPerChat} KV reads/chat. ${info.recommendation}`;
@@ -944,7 +1025,7 @@ import { createTestLabUi } from './test-lab.js';
       if (period === 'month' && cost !== null && costThreshold > 0 && cost >= costThreshold) alerts.push(`Cost alert · estimated spend reached $${costThreshold}.`);
       if (failureThreshold > 0 && failureRate >= failureThreshold) alerts.push(`Failure alert · ${failureRate.toFixed(0)}% of observed calls.`);
       return [
-        `${period} · ${stat.calls}/${limit} reservations · ${stat.failures} failures · ${stat.quota} quota events · ${timing}`,
+        `${period} · ${stat.calls}/${limit} request slots · ${stat.failures} failures · ${stat.quota} quota events · ${timing}`,
         `${stat.inputTokens} input / ${stat.outputTokens} output tokens across ${stat.meteredCalls} measured calls · ${stat.kvReads} KV reads`,
         ...(cost === null ? [] : [`Estimated provider cost · $${cost.toFixed(4)}`]),
         ...alerts
@@ -1218,21 +1299,32 @@ import { createTestLabUi } from './test-lab.js';
       renderAuthDiagnostics({ recommendation: error.message });
     }
   }
-  async function loadExample() {
-    switchMode('create');
+  async function loadExample({ actionsOnly = false, target = 'create' } = {}) {
+    if (!actionsOnly) switchMode('create');
     try {
-      const example = await api('/api/example/gallinas');
-      for (const key of ['business','name','origin','faq','instructions']) $(key).value = example[key];
+      const example = await api('/api/example/workspace');
+      if (actionsOnly) {
+        const field = target === 'manage' ? 'manageActions' : 'actions';
+        $(field).value = JSON.stringify(example.actions ?? [], null, 2);
+        if (target === 'manage') updateManageDiff(); else updateSummary();
+        updateActionVerificationOptions();
+        return;
+      }
+      for (const key of ['business','origin','faq','instructions']) $(key).value = example[key];
+      $('name').value = workerSuffix(example.name);
       userEditedName = true;
       $('actions').value = JSON.stringify(example.actions ?? [], null, 2);
       form.querySelector('input[name="knowledgeMode"][value="embedded"]').checked = true;
-      lastAutoName = example.name;
-      form.querySelector('input[name="provider"][value="mock"]').checked = true;
+      lastAutoName = $('name').value;
+      form.querySelector('input[name="provider"][value="anthropic"]').checked = true;
       selectedProviderChanged();
       updateSummary(); updateActionVerificationOptions();
       setError('');
       $('sectionIdentity').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
-    } catch (err) { setError(err.message); }
+    } catch (err) {
+      if (actionsOnly && target === 'manage') setManageError(err.message);
+      else setError(err.message);
+    }
   }
   async function importText(key, input) {
     const file = input.files?.[0];
@@ -1366,17 +1458,25 @@ import { createTestLabUi } from './test-lab.js';
       });
     }
     $('business').addEventListener('input', () => {
-      const workerName = 'falco-' + slug($('business').value);
+      const suggestedSuffix = slug($('business').value);
       if (!userEditedName || $('name').value === lastAutoName) {
-        $('name').value = workerName.length > 6 ? workerName : '';
-        lastAutoName = $('name').value;
+        $('name').value = suggestedSuffix;
+        lastAutoName = suggestedSuffix;
       }
       updateSummary();
     });
-    $('name').addEventListener('input', () => { userEditedName = true; updateSummary(); });
-    for (const key of ['origin','model','faq','instructions','mockReply']) $(key).addEventListener('input', updateSummary);
+    $('name').addEventListener('input', () => {
+      const suffix = workerSuffix($('name').value);
+      if (suffix !== $('name').value) $('name').value = suffix;
+      userEditedName = true;
+      updateSummary();
+    });
+    for (const key of ['origin','faq','instructions']) $(key).addEventListener('input', updateSummary);
+    $('model').addEventListener('change', updateSummary);
+    $('apiKey').addEventListener('input', () => invalidateModelPicker('model', 'modelHelp', 'API key changed. Fetch models again to refresh the list.'));
+    $('loadModels').addEventListener('click', () => void fetchProviderModels({ provider: provider(), apiKey: $('apiKey').value.trim(), selectId: 'model', statusId: 'modelHelp', buttonId: 'loadModels' }).catch(() => {}));
     $('actions').addEventListener('input', () => { updateSummary(); updateActionVerificationOptions(); });
-    for (const r of form.querySelectorAll('input[name="provider"]')) r.addEventListener('change', selectedProviderChanged);
+    for (const r of form.querySelectorAll('input[name="provider"]')) r.addEventListener('change', () => selectedProviderChanged());
     $('force').addEventListener('change', () => { $('confirmationArea').hidden = !$('force').checked; });
     $('toggleKey').addEventListener('click', () => {
       const show = $('apiKey').type === 'password';
@@ -1403,8 +1503,8 @@ import { createTestLabUi } from './test-lab.js';
     $('manageOrigins').addEventListener('input', updateManageDiff);
     $('manageActions').addEventListener('input', () => { updateManageDiff(); updateActionVerificationOptions(); });
     $('clearActions').addEventListener('click', () => { $('actions').value='[]'; updateSummary(); updateActionVerificationOptions(); });
-    $('useGallinasActions').addEventListener('click', () => { $('actions').value=JSON.stringify(GALLINAS_ACTION_PRESET,null,2); updateSummary(); updateActionVerificationOptions(); });
-    $('manageGallinasPreset').addEventListener('click', () => { $('manageActions').value=JSON.stringify(GALLINAS_ACTION_PRESET,null,2); updateManageDiff(); updateActionVerificationOptions(); });
+    $('useApiActions').addEventListener('click', () => void loadExample({ actionsOnly:true }));
+    $('manageApiActionsPreset').addEventListener('click', () => void loadExample({ actionsOnly:true, target:'manage' }));
     $('saveDeploy').addEventListener('click', () => void startManageJob('update'));
     $('knowledgeMode').addEventListener('change', updateSummary);
     $('upgradeDiagnostics').addEventListener('click', () => void startManageJob('upgrade-runtime'));
@@ -1436,7 +1536,7 @@ import { createTestLabUi } from './test-lab.js';
     }, setError);
     bind('preflightProvider', async () => {
       const d = config();
-      if (d.provider !== 'mock' && !window.confirm('Authorize one direct provider call with a short test prompt?')) return;
+      if (!window.confirm('Authorize one direct provider call with a short test prompt? This may incur provider usage charges.')) return;
       const result = await api('/api/provider-check', { method: 'POST', data: { provider: d.provider, model: d.model,
         apiKey: $('apiKey').value.trim(), actionMode: d.actions.length > 0, authorize: true } });
       logLine(result.provider + ' accepted ' + result.model + (result.actionMode ? ' and returned valid action JSON.' : ' and returned valid text.'), 'success');
@@ -1464,23 +1564,41 @@ import { createTestLabUi } from './test-lab.js';
     bind('exportHistory', () => operationsHistory(true));
     bind('readUsage', readUsage);
     bind('cloneProject', async () => {
-      const business = window.prompt('Cloned project business name');
+      const business = window.prompt('Cloned project organization name');
       if (!business) return;
-      const name = window.prompt('New Worker name', 'falco-' + slug(business));
-      if (!name) return;
+      const suffix = window.prompt('New Worker name suffix (falco- is added automatically)', slug(business));
+      if (!suffix) return;
+      const name = `falco-${workerSuffix(suffix)}`;
       const origins = window.prompt('Allowed website origins, separated by commas', managed.origins.join(', '));
       if (!origins) return;
       await api(projectRoute('clone'), { method: 'POST', data: { name, business, origins } });
       await loadProjects(); await loadManagedProject(name);
     });
-    $('managedProviderEdit').addEventListener('change', () => { $('managedModelEdit').value = models[$('managedProviderEdit').value]; updateActionVerificationOptions(); });
+    $('managedProviderEdit').addEventListener('change', () => {
+      const selected = $('managedProviderEdit').value;
+      $('managedKeyEdit').value = '';
+      invalidateModelPicker('managedModelEdit', 'managedModelStatus', 'Enter the selected provider API key, then fetch its available models.');
+      updateRotateKeyAvailability();
+      updateActionVerificationOptions();
+    });
+    $('managedKeyEdit').addEventListener('input', () => invalidateModelPicker('managedModelEdit', 'managedModelStatus', 'API key changed. Fetch models again to refresh the list.'));
+    $('managedModelEdit').addEventListener('change', updateManageDiff);
+    $('loadManagedModels').addEventListener('click', () => void fetchProviderModels({ provider: $('managedProviderEdit').value,
+      apiKey: $('managedKeyEdit').value.trim(), selectId: 'managedModelEdit', statusId: 'managedModelStatus', buttonId: 'loadManagedModels',
+      preferred: managed?.provider === $('managedProviderEdit').value ? managed.model : '' }).catch(() => {}));
     bind('updateProviderSettings', () => {
       const selected = $('managedProviderEdit').value;
       const apiKey = $('managedKeyEdit').value.trim();
+      const providerChanged = selected !== managed.provider;
+      const modelChanged = $('managedModelEdit').value !== managed.model;
+      if (providerChanged && !apiKey) throw new Error('Enter the new provider API key before switching providers.');
+      if (modelChanged && !providerChanged && !$('manageProviderCheck').checked && !$('manageActionCheck').checked) {
+        throw new Error('Enable a provider chat check or Client Action check before changing the model.');
+      }
       const precheck = Boolean(apiKey) && selected !== 'mock';
       if (precheck && !window.confirm('Authorize one direct compatibility check for this credential and model?')) return;
       return startManageJob('settings', '', { provider: selected, model: $('managedModelEdit').value.trim(), apiKey, precheck,
-        checkProvider: selected === 'mock' || $('manageProviderCheck').checked,
+        checkProvider: providerChanged || selected === 'mock' || $('manageProviderCheck').checked,
         observability: $('manageObservability').checked, budget: $('manageBudget').checked ? {
           day: Number($('budgetDay').value), month: Number($('budgetMonth').value), breakerSeconds: Number($('budgetBreaker').value),
           maintenance: $('budgetMaintenance').checked, turnstile: $('budgetTurnstile').checked, turnstileHostname: $('turnstileHost').value.trim()
@@ -1523,6 +1641,7 @@ import { createTestLabUi } from './test-lab.js';
   async function init() {
     listen();
     intro.start();
+    selectedProviderChanged({ clearKey: false });
     updateSummary();
     updateActionVerificationOptions();
     try {
@@ -1530,7 +1649,6 @@ import { createTestLabUi } from './test-lab.js';
       token = boot.token;
       browserManaged = boot.exitOnBrowserClose === true;
       void connectStudioSession();
-      Object.assign(models, boot.defaultModels);
       await testLabUi.status();
       await loadProjects();
       await connectionUi.refresh().catch(error => { $('connectionNotice').textContent = error.message; });

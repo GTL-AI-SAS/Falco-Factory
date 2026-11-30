@@ -19,6 +19,7 @@ const remote = { fingerprint: 'browser-live', detail: { deployment: versionId, v
 let deployedConfig;
 const chatRequests = [];
 let chatShouldFail = false;
+const nativeFetch = globalThis.fetch;
 const noCost = async config => { deployedConfig = config; return { status:'deployed', url:status, secret:'not required' }; };
 const studio = createUiServer({ root: projectRoot, port: 0, runner: {
   managedPreflight: async () => {},
@@ -29,7 +30,7 @@ const studio = createUiServer({ root: projectRoot, port: 0, runner: {
   workerEndpoint: async worker => `https://${worker.name}.demo.workers.dev/chat`,
   chatFetch: async (url, options) => { chatRequests.push({ url, options }); return chatShouldFail
     ? Response.json({ error: 'provider_rate_limited', message: 'Provider quota reached.' }, { status: 503 })
-    : Response.json({ reply: 'Existing Falco chat works.', action: { id: 'demo.open', params: {} } }); },
+    : Response.json({ reply: 'Existing Falco chat works.', action: { id: 'workspace.open_view', params: { view:'overview' } } }); },
   readDeployedProject: async () => ({ vars: { BUSINESS_NAME: deployedConfig.business, PROVIDER: deployedConfig.provider,
     MODEL: deployedConfig.model, MOCK_REPLY: deployedConfig.mockReply }, origins: deployedConfig.origins,
     actions: deployedConfig.actions, knowledgeMode: 'embedded', knowledge: deployedConfig,
@@ -41,7 +42,7 @@ const config = normalizeConfig({ name, business:'Browser Studio', origin:'https:
 config.faq = 'Friday: 18:00–22:00.';
 await generate(config);
 deployedConfig = { ...config, faq: 'Live knowledge from Cloudflare.', instructions: 'Keep the live instructions.',
-  actions: [{ id: 'demo.open', description: 'Open a live page', parameters: {} }] };
+  actions: [{ id: 'workspace.open_view', description: 'Open a workspace view', parameters: { view: { type:'string', enum:['overview','projects','support'] } } }] };
 const ui = await studio.listen();
 
 const testServer = http.createServer(async (request, response) => {
@@ -54,14 +55,14 @@ const testServer = http.createServer(async (request, response) => {
       import {mountFalcoWidget} from '/widget/falco-widget.js';
       window.actions = 0;
       await mountFalcoWidget('#demo', {endpoint: location.origin + '/chat', privacy: {url:'https://privacy.example/policy',notice:'Demo notice'},
-       actionHandlers: {'demo.navigate': async () => { window.actions++; return true; }}});
+       actionHandlers: {'workspace.open_view': async () => { window.actions++; return true; }}});
       </script>`);
     return;
   }
   if (url.pathname === '/chat' && request.method === 'POST') {
     const raw = Array.fromAsync(request).then(chunks => JSON.parse(Buffer.concat(chunks).toString()));
     const data = await raw;
-    const id = data.message === 'Missing handler' ? 'demo.missing' : 'demo.navigate';
+    const id = data.message === 'Missing handler' ? 'workspace.missing' : 'workspace.open_view';
     response.writeHead(200, { 'Content-Type':'application/json' });
     response.end(JSON.stringify({ reply:'The action is completed', action: { id, params: {} } }));
     return;
@@ -71,7 +72,7 @@ const testServer = http.createServer(async (request, response) => {
   let data = await fs.readFile(new URL('frontend-kit-template/' + relative, toolRoot), 'utf8');
   if (relative === 'config/falco.config.js') data = data.replace('__FALCO_CONFIG__', '{}');
   if (relative === 'actions/actions.manifest.js') data = data.replace('__FALCO_ACTIONS__',
-    JSON.stringify(['demo.navigate','demo.missing'].map(id => ({ id, description:'Test action', parameters:{} }))));
+    JSON.stringify(['workspace.open_view','workspace.missing'].map(id => ({ id, description:'Test action', parameters:{} }))));
   const mime = relative.endsWith('.js') ? 'text/javascript' : relative.endsWith('.css') ? 'text/css' : 'text/html';
   response.writeHead(200, { 'Content-Type':mime });
   response.end(data);
@@ -150,8 +151,20 @@ try {
     assert.equal(await panel.evaluate(element => element.open), true);
   }
   await page.locator('#applyVertical').click();
-  await page.waitForFunction(() => document.querySelector('#faq').value.includes('Hours'));
-  await page.locator('#useGallinasActions').click();
+  await page.waitForFunction(() => document.querySelector('#faq').value.includes('support channels'));
+  const notesBeforeModels = await page.evaluate(() => window.__soundStarts);
+  globalThis.fetch = async (target, options) => String(target).startsWith('https://api.anthropic.com/v1/models')
+    ? Response.json({data:[{id:'claude-sonnet-4-6',display_name:'Claude Sonnet 4.6',lifecycle:'active'}],has_more:false})
+    : nativeFetch(target, options);
+  await page.locator('#apiKey').fill('anthropic-test-key');
+  await page.locator('#loadModels').click();
+  await page.waitForFunction(() => document.querySelector('#modelHelp').dataset.state === 'success');
+  assert.match(await page.locator('#modelHelp').textContent(), /1 compatible models loaded/);
+  assert.equal(await page.locator('#model').isEnabled(), true);
+  assert.equal(await page.locator('#model option').nth(1).getAttribute('value'), 'claude-sonnet-4-6');
+  assert.equal(await page.evaluate(() => window.__soundStarts), notesBeforeModels, 'muted model fetch stays silent while the visual success state remains available');
+  await page.locator('#useApiActions').click();
+  await page.waitForFunction(() => document.querySelector('#actions').value.includes('api.records.get'));
   await page.locator('#createVisualActions').click();
   await page.locator('#simulateActions').click();
   await page.getByText(/handler_missing/).waitFor();
@@ -173,6 +186,13 @@ try {
   await page.locator('#toggleSidebar').click();
   await page.locator('#soundToggle').click();
   await page.waitForFunction(() => window.__soundStarts > 0);
+  await page.locator('#sidebarCreate').click();
+  await page.locator('#apiKey').fill('anthropic-test-key');
+  const notesBeforeSuccessCue = await page.evaluate(() => window.__soundStarts);
+  await page.locator('#loadModels').click();
+  await page.waitForFunction(() => document.querySelector('#modelHelp').dataset.state === 'success');
+  await page.waitForFunction(before => window.__soundStarts > before, notesBeforeSuccessCue);
+  await page.locator('#manageNav').click();
   assert.equal(await page.locator('#soundToggle').getAttribute('aria-pressed'), 'true');
   await page.locator('#toggleSidebar').click();
   await page.locator('.remote-worker-card').filter({ hasText: 'falco-remote-chat' }).getByRole('button', { name: 'Test chat' }).click();
@@ -222,7 +242,7 @@ try {
   assert.equal(await page.locator('#manageConsole').evaluate(panel => panel.open), false);
   assert.equal(await page.locator('#manageConsoleStatus').isVisible(), true);
   assert.equal(await page.locator('#manageConsoleBody').isVisible(), false);
-  await page.locator('#manageActions').fill(JSON.stringify([{ id: 'demo.open', description: 'Open the selected live page', parameters: {} }]));
+  await page.locator('#manageActions').fill(JSON.stringify([{ id: 'workspace.open_view', description: 'Open a workspace view', parameters: { view: { type:'string', enum:['overview','projects','support'] } } }]));
   const notesBeforeDeployment = await page.evaluate(() => window.__soundStarts);
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#saveDeploy').click();
@@ -232,7 +252,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('#manageEditorPanel').hidden && document.querySelector('#saveDeploy').disabled);
   assert.equal(await page.locator('#manageFaq').inputValue(), 'Live knowledge from Cloudflare.');
   assert.equal(await page.locator('#manageInstructions').inputValue(), 'Keep the live instructions.');
-  assert.equal(JSON.parse(await page.locator('#manageActions').inputValue())[0].description, 'Open the selected live page');
+  assert.equal(JSON.parse(await page.locator('#manageActions').inputValue())[0].description, 'Open a workspace view');
   await page.locator('#manageFaq').fill('Saturday: 18:00–22:00.');
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#saveDeploy').click();
@@ -297,6 +317,7 @@ try {
   console.log('Browser E2E passed (Studio, keyboard, mobile, action success/failure, privacy, tab lifecycle).');
 } finally {
   await browser.close();
+  globalThis.fetch = nativeFetch;
   await studio.close();
   await new Promise(resolve => testServer.close(resolve));
   await fs.rm(projectRoot, { recursive:true, force:true });

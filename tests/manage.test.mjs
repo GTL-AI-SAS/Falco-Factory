@@ -47,7 +47,7 @@ test('update changes only knowledge, preserves secret and source code, archives 
   const codeBefore=await fs.readFile(path.join(e.c.output,'src/index.mjs'),'utf8');
   const wranglerBefore=await fs.readFile(path.join(e.c.output,'wrangler.json'),'utf8');
   const before=await readProject(e.root,base.name);
-  const started=await e.request('/api/jobs',{mode:'update',folder:base.name,revision:before.revision,faq:'FAQ updated with new menu',instructions:base.instructions});
+  const started=await e.request('/api/jobs',{mode:'update',folder:base.name,revision:before.revision,faq:'FAQ updated with new workflow notes',instructions:base.instructions});
   assert.equal(started.status,202);
   const job=await e.wait(started.body.job.id);
   assert.equal(job.status,'updated');assert.ok(job.backupId);assert.equal(preflightCount,1);
@@ -55,7 +55,7 @@ test('update changes only knowledge, preserves secret and source code, archives 
   assert.equal(deploymentArgs.args.apiKey,undefined);
   assert.equal(await fs.readFile(path.join(e.c.output,'src/index.mjs'),'utf8'),codeBefore);
   assert.equal(await fs.readFile(path.join(e.c.output,'wrangler.json'),'utf8'),wranglerBefore);
-  const changed=await readProject(e.root,base.name);assert.equal(changed.faq,'FAQ updated with new menu');
+  const changed=await readProject(e.root,base.name);assert.equal(changed.faq,'FAQ updated with new workflow notes');
   const versions=await listVersions(changed);assert.equal(versions.length,1);
   assert.equal((await readVersion(changed,job.backupId)).config.faq,base.faq);
   assert.ok(!JSON.stringify(job).includes('sensitive-test-api-key'));

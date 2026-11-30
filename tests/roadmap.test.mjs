@@ -17,7 +17,7 @@ import { publishKv, verifiedKnowledge } from '../lib/knowledge-kv.mjs';
 
 const accountId = 'a'.repeat(32);
 const origin = 'https://site.example';
-const config = { name: 'falco-roadmap', business: 'Roadmap Restaurant', provider: 'mock', origin, 'account-id': accountId };
+const config = { name: 'falco-roadmap', business: 'Example Workspace', provider: 'mock', allowLegacyMock:true, origin, 'account-id': accountId };
 const one = '11111111-1111-1111-1111-111111111111';
 const two = '22222222-2222-2222-2222-222222222222';
 const three = '33333333-3333-3333-3333-333333333333';
@@ -118,13 +118,13 @@ test('operation history preserves safe verification statuses and action ID but e
     verification:{
       health:true,cors:true,chat:true,action:null,
       healthStatus:'pass',corsStatus:'pass',chatStatus:'pass',actionStatus:'not_authorized',
-      actionId:'demo.open',actionMessage:'private prompt',rawProviderResponse:'sensitive'
+      actionId:'workspace.open_view',actionMessage:'private prompt',rawProviderResponse:'sensitive'
     },
     events:[],url:'https://falco-history.gtl-ai.workers.dev'
   });
   assert.equal(record.verification.chatStatus,'pass');
   assert.equal(record.verification.actionStatus,'not_authorized');
-  assert.equal(record.verification.actionId,'demo.open');
+  assert.equal(record.verification.actionId,'workspace.open_view');
   assert.equal(Object.hasOwn(record.verification,'actionMessage'),false);
   assert.equal(Object.hasOwn(record.verification,'rawProviderResponse'),false);
 });
