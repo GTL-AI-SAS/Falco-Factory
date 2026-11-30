@@ -23,7 +23,7 @@ async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-refresh-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const config = normalizeConfig({ name, business: 'Old business', provider: 'gemini', origin: 'https://old.example', 'account-id': accountId }, root);
-  Object.assign(config, { faq: 'Starter FAQ', instructions: 'Starter instructions' });
+  Object.assign(config, { faq: 'Starter FAQ', instructions: 'Starter instructions', historyEnabled: true });
   await generate(config);
   return { root, project: await readProject(root, name) };
 }
@@ -114,8 +114,8 @@ test('load replaces stale settings, actions and embedded knowledge together and 
   assert.equal((await inspectRemote(loaded, session, { remoteReader: async () => remote })).status, 'clean');
   const versions = await listVersions(loaded);
   const backup = await readVersion(loaded, versions[0].id);
-  assert.equal(backup.config.faq, project.faq);
-  assert.deepEqual(backup.config.actions, []);
+  assert.equal(backup.content.faq, project.faq);
+  assert.deepEqual(backup.content.actions, []);
   assert.ok(!(await fs.readFile(path.join(project.output, 'wrangler.json'), 'utf8')).includes('never-copy-a-secret'));
   await refreshProject(root, name, { reader: live.reader });
   assert.equal((await listVersions(loaded)).length, versions.length, 'reloading identical live state does not reset or create extra snapshots');

@@ -47,7 +47,7 @@ test('provider compatibility repair snapshots old shared source and updates the 
   const result=await applyProviderSharedRepair(p,plan,id);
   assert.equal(result.repaired,true);
   assert.equal(await fs.readFile(path.join(p.output,'src/providers/shared.mjs'),'utf8'),CURRENT_SHARED);
-  assert.equal(await fs.readFile(path.join(p.output,'.falco-history',`${id}.provider-runtime`,'src/providers/shared.mjs'),'utf8'),OLD_SHARED);
+  assert.equal(await fs.readFile(path.join(p.output,'.falco-recovery',`${id}.provider-runtime`,'src/providers/shared.mjs'),'utf8'),OLD_SHARED);
   const manifest=JSON.parse(await fs.readFile(path.join(p.output,'.falco-runtime.json'),'utf8'));
   assert.notEqual(manifest.files['src/providers/shared.mjs'],'old-hash');
 });

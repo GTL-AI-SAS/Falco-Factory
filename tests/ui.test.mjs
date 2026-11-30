@@ -80,6 +80,24 @@ test('generic starter example loads neutral knowledge and GET/POST/PATCH/archive
   assert.doesNotMatch(html, /Gallinas|Valientes|Make a reservation|restaurant/i);
 });
 
+
+test('create and edit import .txt/.md into all three text editors and keep history opt-in', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  for (const id of ['instructionsFile','faqFile','actionsFile','manageInstructionsFile','manageFaqFile','manageActionsFile']) {
+    assert.match(html, new RegExp(`id=\"${id}\"[^>]*accept=\"\.md,\.txt`));
+  }
+  assert.match(html, /id=\"historyEnabled\"/);
+  assert.match(html, /id=\"manageHistoryEnabled\"/);
+  assert.match(html, /3 prior content versions for 7 days/);
+  const app = await fs.readFile(new URL('../ui/app.js', import.meta.url), 'utf8');
+  assert.match(app, /new TextDecoder\('utf-8', \{ fatal: true \}\)/);
+  assert.match(app, /api\('\/api\/actions\/validate'/);
+  assert.match(app, /setManagedHistoryEnabled/);
+  assert.equal(configFromForm({ ...baseline }).historyEnabled, undefined, 'new projects keep local history off by default');
+  assert.equal(configFromForm({ ...baseline, historyEnabled: true }).historyEnabled, true);
+});
+
 test('Create UI replaces Mock with Anthropic and uses a live model dropdown', async t => {
   const env = await withServer(t);
   const html = await (await fetch(env.url)).text();
@@ -249,6 +267,8 @@ test('preview leaves disk unchanged and generation writes complete project', asy
   assert.equal(started.code, 202);
   const job = await waitForJob(env, started.body.job.id);
   assert.equal(job.status, 'generated');
+  const marker = JSON.parse(await fs.readFile(path.join(env.tmp, '.generated', baseline.name, '.falco-generated.json'), 'utf8'));
+  assert.equal(marker.historyEnabled, false, 'new projects keep local history off by default');
   assert.equal(job.url, null);
   const context = await fs.readFile(path.join(env.tmp, '.generated', baseline.name, 'src/business-context.mjs'), 'utf8');
   assert.match(context, /Opening hours: 9 to 5/);

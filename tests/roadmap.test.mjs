@@ -26,6 +26,7 @@ async function fixture(t, extra = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-roadmap-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const project = normalizeConfig({ ...config, ...extra }, root);
+  if (typeof extra.historyEnabled === 'boolean') project.historyEnabled = extra.historyEnabled;
   Object.assign(project, { faq: 'Current hours: 18:00–22:00.', instructions: 'Reply in the visitor’s language.' });
   await generate(project);
   return { root, project };
@@ -49,7 +50,10 @@ test('forced regeneration preserves omitted knowledge/settings, previews changes
   assert.equal(restored.rateLimit, 32);
   assert.equal(restored.accountId, accountId);
   assert.equal(await fs.readFile(custom, 'utf8'), 'local notes');
-  assert.deepEqual(await fs.readFile(path.join(project.output, '.falco-history', result.backupId + '.before-regenerate', 'wrangler.json')), original);
+  const recoveryEntries = await fs.readdir(path.join(project.output, '.falco-recovery'));
+  const recoveryDir = recoveryEntries.find(name => name.endsWith('.before-regenerate'));
+  assert.ok(recoveryDir, 'a short-lived local transaction recovery copy is retained');
+  assert.deepEqual(await fs.readFile(path.join(project.output, '.falco-recovery', recoveryDir, 'wrangler.json')), original);
   const empty = path.join(root, 'empty.md');
   await fs.writeFile(empty, '');
   await assert.rejects(generate(normalizeConfig({ ...config, force: true, faq: empty }, root)), /clear-faq/);
@@ -130,7 +134,7 @@ test('operation history preserves safe verification statuses and action ID but e
 });
 
 test('operation history survives restart and excludes user input and credentials', async t => {
-  const { root } = await fixture(t);
+  const { root } = await fixture(t, { historyEnabled: true });
   const server = createUiServer({ root, port: 0, runner: { managedPreflight: async () => { throw new Error('private-test-key'); } } });
   const url = await server.listen();
   const token = (await (await fetch(url+'/api/bootstrap')).json()).token;

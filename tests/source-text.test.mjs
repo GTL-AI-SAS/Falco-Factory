@@ -78,7 +78,7 @@ test('legacy CRLF runtime upgrades preserve backup bytes and reject changes made
   for (const file of files) await fs.writeFile(path.join(project.output, file), crlf(await fs.readFile(path.join('tests/fixtures/v1.1', file), 'utf8')));
   const plan = await planRuntimeUpgrade(project);
   assert.equal(plan.needed, true);
-  await fs.mkdir(path.join(project.output, '.falco-history'), { recursive: true });
+  await fs.mkdir(path.join(project.output, '.falco-recovery'), { recursive: true });
   const result = await applyRuntimeUpgrade(project, plan, randomUUID());
   for (const file of files) {
     const original = crlf(await fs.readFile(path.join('tests/fixtures/v1.1', file), 'utf8'));
@@ -103,7 +103,7 @@ test('CORS patch recognizes CRLF snippets while retaining the original source ba
   assert.match(plan.upgraded, /Preserve other source/);
   assert.match(plan.upgraded, /env\.ALLOWED_ORIGINS/);
   const id = randomUUID();
-  await fs.mkdir(path.join(project.output, '.falco-history'), { recursive: true });
+  await fs.mkdir(path.join(project.output, '.falco-recovery'), { recursive: true });
   await applyOriginChanges(project, ['https://example.com'], plan, id);
-  assert.equal(await fs.readFile(path.join(project.output, '.falco-history', id + '.src-index.mjs'), 'utf8'), source);
+  assert.equal(await fs.readFile(path.join(project.output, '.falco-recovery', id + '.src-index.mjs'), 'utf8'), source);
 });

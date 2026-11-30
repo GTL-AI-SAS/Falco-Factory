@@ -1,7 +1,18 @@
-# Falco Factory v1.9.1
+# Falco Factory v1.9.2
 
 Manage Workers includes **Open Test Lab** for disposable, authenticated Worker Previews with Anthropic, Gemini and OpenAI chat, API-backed actions, a fictional session-local Demo API (GET, POST, PATCH and archive), API Inspector, confirmed cleanup and restart recovery. Production stays unchanged. See [Test Lab setup, isolation, recovery and validation](docs/TEST_LAB.md).
 
+
+## v1.9.2 — Text imports and bounded optional history
+
+- Adds `.txt` and `.md` import controls to the Instructions, Knowledge and Actions editors in both Create and Manage. Imports are decoded as UTF-8 plaintext, size-checked against the current editor limits, and Actions manifests are JSON-validated before replacing the editor contents.
+- Makes local content history optional. New Workers default to history OFF; existing projects preserve their previous setting until changed. When enabled, Falco stores only prior instructions, knowledge and actions: maximum 3 snapshots, 7-day expiry.
+- Removes full-configuration rollback from local history. Restoring a snapshot restores only the previous editable content and action manifest; provider, model, origin and other settings are not part of these snapshots.
+- The same opt-in controls a small redacted operation timeline (maximum 10 entries, 3 days). Turning history off deletes local content snapshots and operation records.
+- Separates temporary source/transaction recovery copies from user history. Only the latest recovery bundle is retained for up to 24 hours; unfinished transactions are protected until recovered.
+- Local history is intentionally not imported when moving a Worker project to another Studio installation. Cloudflare deployment versions remain independent.
+
+See [v1.9.2 release notes](docs/releases/RELEASE_NOTES_v1.9.2.md) and [upgrade guide](docs/upgrades/UPGRADE_v1.9.2.md).
 
 ## v1.9.1 — Generic starter and API action workflows
 

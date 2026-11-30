@@ -118,7 +118,7 @@ test('existing v1.0 Worker can enable actions with code backup, preserve keys an
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-actions-migrate-'));
  t.after(()=>fs.rm(root,{recursive:true,force:true}));
  const conf=normalizeConfig({name:'falco-actions-legacy',business:'Example Workspace',provider:'gemini',origin:'http://localhost:3000','account-id':ACCOUNT},root);
- conf.faq='FAQ'; conf.instructions='instructions';
+ conf.faq='FAQ'; conf.instructions='instructions'; conf.historyEnabled=true;
  await generate(conf);
  const indexFile=path.join(conf.output,'src/index.mjs');
  const original=await fs.readFile('tests/fixtures/v1.0-worker-index.mjs.txt','utf8');
@@ -150,10 +150,9 @@ test('existing v1.0 Worker can enable actions with code backup, preserve keys an
  job=await poll(response.body.job.id);
  assert.equal(job.status,'restored',job.error);
  const restored=await readProject(root,p.folder);
- assert.deepEqual(restored.actions,WORKSPACE_ACTIONS);
+ assert.deepEqual(restored.actions,[],'content history restores the previous action manifest as well as knowledge');
  response=await request({mode:'restore-config',folder:p.folder,revision:restored.revision,versionId:snapshot,confirmName:p.name,acknowledge:'RESTORE CONFIG'});
- job=await poll(response.body.job.id);
- assert.equal(job.status,'restored',job.error);
+ assert.equal(response.status,400,'local history no longer stores or restores full Worker configuration');
  assert.deepEqual((await readProject(root,p.folder)).actions,[]);
 });
 
@@ -192,7 +191,7 @@ test('knowledge-only update repairs a recognized stale provider shared module be
  const repaired=await fs.readFile(sharedFile,'utf8');
  assert.match(repaired,/export function assertUsableOutput/);
  assert.match(repaired,/export function providerFailurePayload/);
- const backups=await fs.readdir(path.join(conf.output,'.falco-history'));
+ const backups=await fs.readdir(path.join(conf.output,'.falco-recovery'));
  assert.ok(backups.some(name=>name.endsWith('.provider-runtime')));
 });
 

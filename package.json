@@ -1,7 +1,7 @@
 {
   "name": "@gtl-ai/falco-factory",
   "private": true,
-  "version": "1.9.1",
+  "version": "1.9.2",
   "description": "Falco Factory Studio with per-project Cloudflare connections and secure named OAuth profiles",
   "type": "module",
   "engines": {

@@ -16,7 +16,7 @@ async function setup(t,{runner={}}={}) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-manage-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const c=normalizeConfig({name:base.name,business:base.business,provider:base.provider,model:base.model,origin:base.origin,'account-id':accountId},root);
-  Object.assign(c,{faq:base.faq,instructions:base.instructions});
+  Object.assign(c,{faq:base.faq,instructions:base.instructions,historyEnabled:true});
   await generate(c);
   // v0.2 deploy persisted account ID in wrangler.json.
   const server=createUiServer({root,port:0,runner:{managedPreflight:async()=>{},deploy:async()=>({status:'deployed',url,secret:'preserved (not changed)'}),smoke:async()=>({health:{status:'ok'}}),...runner}});
@@ -57,7 +57,7 @@ test('update changes only knowledge, preserves secret and source code, archives 
   assert.equal(await fs.readFile(path.join(e.c.output,'wrangler.json'),'utf8'),wranglerBefore);
   const changed=await readProject(e.root,base.name);assert.equal(changed.faq,'FAQ updated with new workflow notes');
   const versions=await listVersions(changed);assert.equal(versions.length,1);
-  assert.equal((await readVersion(changed,job.backupId)).config.faq,base.faq);
+  assert.equal((await readVersion(changed,job.backupId)).content.faq,base.faq);
   assert.ok(!JSON.stringify(job).includes('sensitive-test-api-key'));
 });
 
@@ -72,7 +72,7 @@ test('restore previous version redeploys only prior knowledge and archives repla
   const p=await readProject(e.root,base.name);
   assert.equal(p.faq,base.faq);assert.equal(p.instructions,base.instructions);
   assert.equal((await listVersions(p)).length,2);
-  assert.equal((await readVersion(p,restored.backupId)).config.faq,'Now includes daily dishes');
+  assert.equal((await readVersion(p,restored.backupId)).content.faq,'Now includes daily dishes');
 });
 
 test('stale or unchanged edits rejected before a job is created',async t=>{
@@ -110,13 +110,53 @@ test('import from old v0.2 folder copies managed files without touching the orig
   const source=e.c.output;
   await makeSnapshot(await readProject(e.root,base.name),'before_upgrade');
   const imported=await importLocalProject(dest,source);
-  assert.equal((await listVersions(imported)).length,1, 'old v0.3 version history survives import');
+  assert.equal((await listVersions(imported)).length,0, 'local content history is not imported to another Studio installation');
+  assert.equal(imported.historyEnabled,false);
   assert.equal(imported.name,base.name);
   assert.equal(imported.faq,base.faq);
   assert.equal((await readProject(e.root,base.name)).faq,base.faq);
   await assert.rejects(importLocalProject(dest,source),/already exists/);
   await fs.writeFile(path.join(dest,'.generated','falco-manage-test','src/business-context.mjs'),'tampered');
   assert.equal((await readProject(e.root,base.name)).faq,base.faq);
+});
+
+
+test('local history is opt-in, content-only, capped at three versions and expires after seven days', async t => {
+  const e = await setup(t);
+  const project = await readProject(e.root, base.name);
+  const snapshots = [];
+  for (let i = 0; i < 4; i++) snapshots.push(await makeSnapshot(project, 'test'));
+  const historyDir = path.join(project.output, '.falco-content-history');
+  const versions = await listVersions(project);
+  assert.equal(versions.length, 3);
+  assert.ok(!versions.some(item => item.id === snapshots[0].id));
+  const current = await readVersion(project, versions[0].id);
+  assert.deepEqual(Object.keys(current).sort(), ['content','createdAt','id','schema']);
+  assert.deepEqual(Object.keys(current.content).sort(), ['actions','faq','instructions']);
+  const expiredId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  await fs.writeFile(path.join(historyDir, expiredId + '.json'), JSON.stringify({ schema:2, id:expiredId,
+    createdAt:new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(), content:{faq:'old',instructions:'old',actions:[]} }));
+  assert.equal((await listVersions(project)).length, 3);
+  await assert.rejects(readVersion(project, expiredId), /Snapshot not found|expired/);
+});
+
+test('disabling local history deletes only local history data and stops future snapshot and operation logging', async t => {
+  const e = await setup(t);
+  const project = await readProject(e.root, base.name);
+  await makeSnapshot(project, 'before-disable');
+  const disabled = await e.request('/api/projects/' + project.folder + '/history', { revision:project.revision, enabled:false });
+  assert.equal(disabled.status, 200);
+  assert.equal(disabled.body.project.historyEnabled, false);
+  assert.equal((await listVersions(disabled.body.project)).length, 0);
+  await assert.rejects(fs.stat(path.join(project.output, '.falco-content-history')));
+  await assert.rejects(fs.stat(path.join(e.root, '.falco-operations', project.name)));
+  const started = await e.request('/api/jobs', { mode:'update', folder:project.folder, revision:disabled.body.project.revision,
+    faq:'Changed with history disabled', instructions:project.instructions });
+  const job = await e.wait(started.body.job.id);
+  assert.equal(job.status, 'updated');
+  assert.equal(job.backupId, null);
+  assert.equal((await listVersions(await readProject(e.root, project.folder))).length, 0);
+  await assert.rejects(fs.stat(path.join(e.root, '.falco-operations', project.name)));
 });
 
 test('managed projects reject invalid files, tampering and version traversal',async t=>{
@@ -172,16 +212,12 @@ test('legacy Gemini Worker can add origins without modifying knowledge, credenti
   assert.match(updatedCode,/ALLOWED_ORIGINS/);
   execFileSync(process.execPath,['--check',path.join(changed.output,'src/index.mjs')]);
   assert.ok((await fs.readFile(jsonFile,'utf8')).includes('ALLOWED_ORIGINS'));
-  assert.deepEqual((await readVersion(changed,job.backupId)).config.origins,['https://example.com']);
-  assert.ok((await fs.readFile(path.join(changed.output,'.falco-history',`${job.backupId}.src-index.mjs`),'utf8')).includes('const allowed = env.ALLOWED_ORIGIN'));
-  const knowledge = await e.request('/api/jobs',{mode:'restore',folder:changed.folder,revision:changed.revision,versionId:job.backupId});
-  assert.equal((await e.wait(knowledge.body.job.id)).status, 'restored');
-  assert.deepEqual((await readProject(e.root, base.name)).origins, origins);
-  const fullPreview = await e.request('/api/projects/falco-manage-test/restore-preview',{revision:changed.revision,versionId:job.backupId,full:true});
-  assert.equal(fullPreview.body.diff.originsChanged,true);
-  const blocked = await e.request('/api/jobs',{mode:'restore-config',folder:changed.folder,revision:changed.revision,versionId:job.backupId});
-  assert.equal(blocked.status,400);
-  const restored = await e.request('/api/jobs',{mode:'restore-config',folder:changed.folder,revision:changed.revision,versionId:job.backupId,confirmName:changed.name,acknowledge:'RESTORE CONFIG'});
-  assert.equal((await e.wait(restored.body.job.id)).status,'restored');
-  assert.deepEqual((await readProject(e.root,base.name)).origins,['https://example.com']);
+  assert.equal(job.backupId,null,'origin-only changes are not stored in content history');
+  const recoveryFiles = await fs.readdir(path.join(changed.output,'.falco-recovery'));
+  const sourceBackup = recoveryFiles.find(name => name.endsWith('.src-index.mjs'));
+  assert.ok(sourceBackup);
+  assert.ok((await fs.readFile(path.join(changed.output,'.falco-recovery',sourceBackup),'utf8')).includes('const allowed = env.ALLOWED_ORIGIN'));
+  assert.equal((await listVersions(changed)).length,0,'origin-only changes do not create content snapshots');
+  const blocked = await e.request('/api/jobs',{mode:'restore-config',folder:changed.folder,revision:changed.revision,versionId:'11111111-1111-4111-8111-111111111111'});
+  assert.equal(blocked.status,400,'full configuration rollback is no longer offered by local content history');
 });

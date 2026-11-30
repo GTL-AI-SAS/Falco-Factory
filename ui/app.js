@@ -257,7 +257,7 @@ import { createTestLabUi } from './test-lab.js';
       provider: provider(), model: $('model').value.trim(), origins: $('origin').value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean),
       instructions: $('instructions').value, faq: $('faq').value, knowledgeMode: knowledgeMode(), actions,
       rateLimit: $('rateLimit').value.trim(), outputFolder: $('outputFolder').value.trim(),
-      accountId: $('accountId').value.trim(), authProfile: $('createAuthProfile').value, force: $('force').checked,
+      accountId: $('accountId').value.trim(), authProfile: $('createAuthProfile').value, force: $('force').checked, historyEnabled: $('historyEnabled').checked,
       confirmName: $('confirmName').value.trim(),
       clearFaq: $('force').checked && $('clearFaq').checked,
       clearInstructions: $('force').checked && $('clearInstructions').checked, clearKnowledge: $('clearKnowledge').value.trim(),
@@ -680,7 +680,7 @@ import { createTestLabUi } from './test-lab.js';
     $('saveDeploy').disabled = (!changes.changed && !compiledSections) || invalid || !managed || Boolean(pollHandle) || testLabUi.active;
     testLabUi.controls();
     $('manageChangeHeadline').textContent = invalid ? 'Check origins, JSON and document limits' : changes.changed ? 'Changes ready to review' : 'Everything is up to date';
-    $('manageChangeDetail').textContent = invalid ? 'Correct the invalid origins, client actions JSON or oversized document.' : changes.changed ? 'A version backup will be created before publishing the update.' : 'Make an edit to preview what will be deployed.';
+    $('manageChangeDetail').textContent = invalid ? 'Correct the invalid origins, client actions JSON or oversized document.' : changes.changed ? (managed?.historyEnabled ? 'The previous content will be retained in local history before publishing.' : 'Local history is off. No content snapshot will be retained.') : 'Make an edit to preview what will be deployed.';
     const diff = $('manageDiff');
     diff.replaceChildren();
     diff.hidden = !changes.changed;
@@ -699,28 +699,55 @@ import { createTestLabUi } from './test-lab.js';
     const list = $('historyList'); list.replaceChildren();
     if (!managed) return;
     try {
-      const { versions } = await api(`/api/projects/${encodeURIComponent(managed.folder)}/versions`);
+      const { enabled, versions } = await api(`/api/projects/${encodeURIComponent(managed.folder)}/versions`);
+      $('manageHistoryEnabled').checked = enabled === true;
+      $('showHistory').hidden = !enabled;
+      $('exportHistory').hidden = !enabled;
+      if (!enabled) {
+        const row = document.createElement('div'); row.className = 'history-empty';
+        row.textContent = 'Local content history is off. Turn it on to retain up to 3 previous versions for 7 days.';
+        list.appendChild(row); return;
+      }
       if (!versions.length) {
         const row = document.createElement('div'); row.className = 'history-empty';
-        row.textContent = 'No snapshots yet. Your first update will automatically save the current knowledge.';
+        row.textContent = 'No previous content yet. The next content update will save one snapshot.';
         list.appendChild(row); return;
       }
       for (const entry of versions) {
         const row = document.createElement('div'); row.className = 'history-entry';
         const detail = document.createElement('div'); detail.className = 'history-info';
         const when = document.createElement('strong'); when.textContent = new Date(entry.createdAt).toLocaleString();
-        const meta = document.createElement('small'); meta.textContent = `${entry.reason.replaceAll('_',' ')} · ${entry.id.slice(0,8)}`;
+        const meta = document.createElement('small'); meta.textContent = `${entry.id.slice(0,8)} · expires after 7 days`;
         detail.append(when,meta);
-        const button = document.createElement('button'); button.type='button'; button.className='restore-button'; button.textContent='Restore knowledge';
+        const button = document.createElement('button'); button.type='button'; button.className='restore-button'; button.textContent='Restore previous content';
         button.addEventListener('click', () => void startManageJob('restore',entry.id));
-        const full = document.createElement('button'); full.type = 'button'; full.className = 'restore-button'; full.textContent = 'Restore full configuration';
-        full.addEventListener('click', () => void startManageJob('restore-config', entry.id));
-        const controls = document.createElement('div');
-        controls.className = 'history-controls';
-        controls.append(button, full);
+        const controls = document.createElement('div'); controls.className = 'history-controls'; controls.append(button);
         row.append(detail, controls); list.appendChild(row);
       }
     } catch (err) { const row=document.createElement('div'); row.className='history-empty'; row.textContent=err.message; list.append(row); }
+  }
+  async function setManagedHistoryEnabled() {
+    if (!managed) return;
+    const enabled = $('manageHistoryEnabled').checked;
+    if (!enabled && !window.confirm('Turn off local history and permanently delete this Worker’s saved content snapshots and operation records? The deployed Worker and Cloudflare versions will not be affected.')) {
+      $('manageHistoryEnabled').checked = true; return;
+    }
+    const control = $('manageHistoryEnabled'); control.disabled = true;
+    try {
+      const response = await api(`/api/projects/${encodeURIComponent(managed.folder)}/history`, {
+        method: 'POST', data: { revision: managed.revision, enabled }
+      });
+      managed = response.project;
+      control.checked = managed.historyEnabled === true;
+      $('showHistory').hidden = !control.checked;
+      $('exportHistory').hidden = !control.checked;
+      if (!control.checked) $('operationHistory').replaceChildren();
+      await loadVersions();
+      setManageError('');
+    } catch (error) {
+      control.checked = managed.historyEnabled === true;
+      setManageError(error.message);
+    } finally { control.disabled = false; }
   }
   async function loadManagedProject(folder, { force = false, notify = true, refresh = true } = {}) {
     if (!testLabUi.allowWorkerSwitch()) return;
@@ -876,12 +903,11 @@ import { createTestLabUi } from './test-lab.js';
     try {
       const project = managed;
       const changes = currentManageChanges();
-      const restore = ['restore', 'restore-config'].includes(operation);
-      const full = operation === 'restore-config';
+      const restore = operation === 'restore';
       const editorOperation = operation === 'update' || operation === 'stage';
       if (operation === 'update' && !changes.changed && !compiledSections) return;
       if (!editorOperation && changes.changed && !window.confirm('Continue with the saved project and discard the unsaved editor changes?')) return;
-      const actionCheckAllowed = ['update','check-provider','upgrade-runtime','enable-kv','publish-kv','restore','restore-config','settings','replace-secret'].includes(operation);
+      const actionCheckAllowed = ['update','check-provider','upgrade-runtime','enable-kv','publish-kv','restore','settings','replace-secret'].includes(operation);
       const checkAction = actionCheckAllowed && $('manageActionCheck').checked;
       const actionMessage = checkAction ? $('manageActionMessage').value.trim() : '';
       if (checkAction && actionMessage.length < 3) throw new Error('Enter a test message of at least 3 characters for the first configured Client Action.');
@@ -890,11 +916,10 @@ import { createTestLabUi } from './test-lab.js';
         checkAction, ...(checkAction ? { actionMessage } : {}), ...extra };
       if (editorOperation) Object.assign(payload, manageEdits());
       if (restore) {
-        const { diff } = await api(projectRoute('restore-preview'), { method: 'POST', data: { revision: project.revision, versionId, full } });
-        if (!window.confirm(`Restore ${full ? 'full configuration' : 'knowledge'} for ${project.name}?\n\n${diffText(diff)}`)) return;
-        if (full) payload.acknowledge = 'RESTORE CONFIG';
+        const { diff } = await api(projectRoute('restore-preview'), { method: 'POST', data: { revision: project.revision, versionId } });
+        if (!window.confirm(`Restore previous instructions, knowledge and actions for ${project.name}?\n\n${diffText(diff)}`)) return;
       }
-      if (['restore-config','settings','replace-secret','kv-rollback','stage','promote','rollback'].includes(operation)) {
+      if (['settings','replace-secret','kv-rollback','stage','promote','rollback'].includes(operation)) {
         const scope = operation === 'rollback' ? 'Cloudflare version rollback (KV is separate)' : operation.replaceAll('-', ' ');
         const typed = window.prompt(`Type the exact Worker name to confirm ${scope} for ${project.name}.`);
         if (typed !== project.name) return;
@@ -903,7 +928,7 @@ import { createTestLabUi } from './test-lab.js';
       if (operation === 'enable-kv' && !window.confirm('Provision a separate Cloudflare KV namespace and move this Worker’s current knowledge to it?')) return;
       if (operation === 'upgrade-runtime' && !window.confirm('Back up and deploy the current official Falco runtime?')) return;
       if (operation === 'publish-kv' && !window.confirm('Republish the saved KV knowledge and verify the current Worker deployment?')) return;
-      if (operation === 'update' && !window.confirm('Back up and publish the changes to ' + project.name + '?')) return;
+      if (operation === 'update' && !window.confirm('Publish the changes to ' + project.name + '?')) return;
       if (operation === 'check-provider' && !payload.checkProvider) throw new Error('Authorize one live provider request first.');
       const response = await api('/api/jobs', { method: 'POST', data: payload });
       jobArea = 'manage'; activeJobId = response.job.id; lastEventCount = -1;
@@ -947,6 +972,9 @@ import { createTestLabUi } from './test-lab.js';
     $('budgetTurnstile').checked = project.budget?.turnstile ?? false;
     $('turnstileHost').value = project.budget?.turnstileHostname ?? '';
     $('backupProject').href = projectRoute('backup');
+    $('manageHistoryEnabled').checked = project.historyEnabled === true;
+    $('showHistory').hidden = project.historyEnabled !== true;
+    $('exportHistory').hidden = project.historyEnabled !== true;
     $('reviewKvVersions').hidden = project.knowledgeMode !== 'kv';
     $('kvRollbackGroup').hidden = true;
     $('acceptRemote').hidden = true;
@@ -1326,15 +1354,53 @@ import { createTestLabUi } from './test-lab.js';
       else setError(err.message);
     }
   }
-  async function importText(key, input) {
+  async function importText(key, input, target = 'create') {
     const file = input.files?.[0];
     if (!file) return;
-    const kv = knowledgeMode() === 'kv';
-    const max = key === 'faq' ? (kv?96000:24000) : (kv?24000:12000);
-    if (file.size > max) { setError(`File too large: ${file.name}. Maximum ${max / 1000} KB.`); input.value = ''; return; }
-    try { $(key).value = await file.text(); updateSummary(); setError(''); }
-    catch { setError('Could not read this file. Use a UTF-8 Markdown or text document.'); }
-    input.value = '';
+    const fieldId = target === 'manage' ? `manage${key === 'faq' ? 'Faq' : key === 'instructions' ? 'Instructions' : 'Actions'}` : key;
+    const statusId = fieldId + 'ImportStatus';
+    const status = $(statusId);
+    const report = (message, state = 'success') => {
+      if (status) { status.textContent = message; status.dataset.state = state; }
+      if (state === 'error') (target === 'manage' ? setManageError : setError)(message);
+    };
+    try {
+      if (!/\.(?:md|txt)$/i.test(file.name)) throw new Error('Choose a .txt or .md file.');
+      const mode = target === 'manage' ? managed?.knowledgeMode : knowledgeMode();
+      const max = key === 'actions' ? 3900 : key === 'faq'
+        ? (mode === 'kv' ? 96000 : 24000)
+        : (mode === 'kv' ? 24000 : 12000);
+      if (file.size > max) throw new Error(`File too large: ${file.name}. Maximum ${Math.round(max / 1000)} KB.`);
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      if (text.includes('\0')) throw new Error('The selected file contains a null byte and cannot be imported as plaintext.');
+      let importedText = text;
+      if (key === 'actions') {
+        let manifest;
+        try { manifest = JSON.parse(importedText); }
+        catch {
+          const block = importedText.match(/```(?:json)?\s*([\s\S]*?)```/i);
+          if (!block) throw new Error('The Actions file must contain a JSON array, optionally inside a fenced JSON block in Markdown.');
+          importedText = block[1].trim();
+          try { manifest = JSON.parse(importedText); } catch { throw new Error('The JSON block in the Actions file is not valid JSON.'); }
+        }
+        const validated = await api('/api/actions/validate', { method: 'POST', data: { actions: manifest } });
+        if (!Array.isArray(validated.actions)) throw new Error('The Actions file must contain a JSON array.');
+      }
+      $(fieldId).value = importedText;
+      if (target === 'manage') {
+        if (key === 'actions') updateActionVerificationOptions();
+        else compiledSections = undefined;
+        updateManageDiff();
+      } else {
+        if (key === 'actions') updateActionVerificationOptions();
+        else createSections = undefined;
+        updateSummary();
+      }
+      report(`Imported ${file.name} · ${file.size.toLocaleString()} bytes`);
+      if (target === 'manage') setManageError(''); else setError('');
+    } catch (error) {
+      report(error.message, 'error');
+    } finally { input.value = ''; }
   }
   async function testChat() {
     if (!activeJobId) return;
@@ -1485,6 +1551,11 @@ import { createTestLabUi } from './test-lab.js';
     });
     $('faqFile').addEventListener('change', () => importText('faq', $('faqFile')));
     $('instructionsFile').addEventListener('change', () => importText('instructions', $('instructionsFile')));
+    $('actionsFile').addEventListener('change', () => importText('actions', $('actionsFile')));
+    $('manageFaqFile').addEventListener('change', () => importText('faq', $('manageFaqFile'), 'manage'));
+    $('manageInstructionsFile').addEventListener('change', () => importText('instructions', $('manageInstructionsFile'), 'manage'));
+    $('manageActionsFile').addEventListener('change', () => importText('actions', $('manageActionsFile'), 'manage'));
+    $('manageHistoryEnabled').addEventListener('change', () => void setManagedHistoryEnabled());
     $('previewBtn').addEventListener('click', runPreview);
     $('generateBtn').addEventListener('click', () => runBuild('generate'));
     $('deployBtn').addEventListener('click', () => runBuild('deploy'));

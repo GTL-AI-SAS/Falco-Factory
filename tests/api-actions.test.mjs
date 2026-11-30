@@ -146,7 +146,7 @@ test('published 1.7 projects upgrade safely, keep profile/account, and import th
   for(const[file,source]of Object.entries(legacy))await fs.writeFile(path.join(config.output,file),source);
   await fs.unlink(path.join(config.output,'src/action-contract.mjs'));
   const p=await readProject(root,config.name),plan=await prepareActionUpgrade(p,actions);assert.equal(plan.runtimePlan.needed,true);
-  const backupId=randomUUID();await fs.mkdir(path.join(p.output,'.falco-history'),{recursive:true});
+  const backupId=randomUUID();await fs.mkdir(path.join(p.output,'.falco-recovery'),{recursive:true});
   await applyRuntimeUpgrade(p,plan.runtimePlan,backupId);await applyClientActions(p,actions,plan,backupId);
   const current=await readProject(root,p.folder);assert.equal(current.authProfile,'team-a');assert.equal(current.accountId,'a'.repeat(32));assert.deepEqual(current.actions,actions);
   assert.equal((await planRuntimeUpgrade(current)).needed,false);

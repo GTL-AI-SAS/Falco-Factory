@@ -1203,3 +1203,10 @@ summary:hover { color: var(--mint); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* File imports and optional, tightly bounded local content history. */
+.import-status { display: block; min-height: 0; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.import-status[data-state="error"] { color: var(--danger, #d46b6b); }
+.import-status[data-state="success"] { color: var(--mint); }
+.history-toggle { display: flex; align-items: center; gap: 9px; font-weight: 650; margin: 2px 0 8px; }
+.history-toggle input { accent-color: var(--mint); }

@@ -12,8 +12,8 @@ import { readProjectAt } from '../lib/projects.mjs';
 import { planRuntimeUpgrade, applyRuntimeUpgrade } from '../lib/runtime-upgrades.mjs';
 import { randomUUID } from 'node:crypto';
 
-test('v1.9.1 keeps the Anthropic release baseline while retaining the Wrangler release that supports OS keyring authentication',()=>{
-  assert.equal(VERSION,'1.9.1');
+test('v1.9.2 keeps the Anthropic release baseline while retaining the Wrangler release that supports OS keyring authentication',()=>{
+  assert.equal(VERSION,'1.9.2');
   assert.equal(WRANGLER_VERSION,'4.166.0');
 });
 
@@ -80,7 +80,7 @@ test('v1.8 projects remain readable and gain Anthropic through a guarded runtime
   assert.equal(plan.needed,true);
   assert.ok(plan.changes.some(change=>change.file==='src/providers/anthropic.mjs' && change.oldSource===null));
   const snapshot = randomUUID();
-  await fs.mkdir(path.join(config.output,'.falco-history'),{recursive:true});
+  await fs.mkdir(path.join(config.output,'.falco-recovery'),{recursive:true});
   await applyRuntimeUpgrade(project,plan,snapshot);
   assert.ok((await fs.readFile(path.join(config.output,'src/providers/index.mjs'),'utf8')).includes("import { anthropicProvider }"));
   assert.ok((await fs.readFile(path.join(config.output,'src/providers/anthropic.mjs'),'utf8')).includes('api.anthropic.com'));

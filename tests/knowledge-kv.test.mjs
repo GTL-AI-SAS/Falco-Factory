@@ -16,6 +16,7 @@ async function fixture(t, mode='kv') {
   const config=normalizeConfig({name:'falco-kv-test',business:'Example Workspace',provider:'mock',allowLegacyMock:true,'knowledge-mode':mode,origin:'http://localhost:3000'},tmp);
   config.faq='The workspace contains project, contact and ticket records.';
   config.instructions='Answer in Spanish.';
+  config.historyEnabled=true;
   await generate(config);
   return {tmp,config,p:await readProject(tmp,'falco-kv-test')};
 }
@@ -107,7 +108,7 @@ test('official migration uploads KV before switching runtime, keeps URL and prov
   assert.equal(cfg.vars.PROVIDER,'mock');
   assert.equal((await readJson(path.join(config.output,'.falco-knowledge.json'))).faq,p.faq);
   assert.doesNotMatch(await fs.readFile(path.join(config.output,'src/business-context.mjs'),'utf8'),/workspace contains project, contact and ticket records/);
-  assert.equal((await readVersion({...p,knowledgeMode:'kv'},snapshot.id)).config.faq,p.faq);
+  assert.equal((await readVersion({...p,knowledgeMode:'kv'},snapshot.id)).content.faq,p.faq);
 });
 
 test('migration failure during KV upload preserves embedded runtime and knowledge',async t=>{

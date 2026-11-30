@@ -79,11 +79,11 @@ test('v1.2 runtime upgrade recognizes only known v1.1 managed sources and backs 
   let plan=await planRuntimeUpgrade(p);
   assert.equal(plan.needed,true);
   const snapshotId='00000000-0000-4000-8000-000000000123';
-  await fs.mkdir(path.join(c.output,'.falco-history'),{recursive:true});
+  await fs.mkdir(path.join(c.output,'.falco-recovery'),{recursive:true});
   const result=await applyRuntimeUpgrade(p,plan,snapshotId);
   assert.equal(result.upgraded,true);
   for(const file of runtimeFiles){
-    assert.equal(await fs.readFile(path.join(c.output,'.falco-history',snapshotId+'.runtime-source',file),'utf8'), await fs.readFile(path.join(official,file),'utf8'));
+    assert.equal(await fs.readFile(path.join(c.output,'.falco-recovery',snapshotId+'.runtime-source',file),'utf8'), await fs.readFile(path.join(official,file),'utf8'));
   }
   assert.equal((await planRuntimeUpgrade(p)).needed,false);
   const sourceFile=path.join(c.output,'src/providers/gemini.mjs');

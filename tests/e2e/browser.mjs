@@ -174,7 +174,15 @@ try {
   await existing.getByRole('button', { name: 'Test chat' }).click();
   assert.equal(await page.locator('#workerChatName').textContent(), name);
   await page.locator('#workerChatMessage').fill('Hola, Falco existente');
+  // Remote-only Workers do not carry local provider metadata. Treat an unknown
+  // provider as live (the safe default) and explicitly approve the usage prompt
+  // in this browser test before expecting a chat request to reach Cloudflare.
+  const firstChatConfirmation = page.waitForEvent('dialog');
   await page.locator('#workerChatMessage').press('Enter');
+  const firstChatDialog = await firstChatConfirmation;
+  assert.equal(firstChatDialog.type(), 'confirm');
+  assert.match(firstChatDialog.message(), /REAL AI request/);
+  await firstChatDialog.accept();
   await page.locator('#workerChatReply').getByText(/Existing Falco chat works/).waitFor();
   assert.equal(studio.jobs.size, 0, 'chat is available before any deployment');
   assert.equal(chatRequests[0].url, status + '/chat');
