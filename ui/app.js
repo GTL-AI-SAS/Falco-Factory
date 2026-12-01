@@ -3,6 +3,8 @@ import { createStudioSounds } from './sounds.js';
 import { createStudioIntro } from './intro.js';
 import { createConnectionsUi } from './connections.js';
 import { createTestLabUi } from './test-lab.js';
+import { mountFalcoWidget } from '/copilot/widget/falco-widget.js';
+import { createStudioCopilotHandlers } from './copilot-actions.js';
 
 /* Falco Factory Studio — local-only client. Only the sound preference is stored. */
 (() => {
@@ -14,6 +16,7 @@ import { createTestLabUi } from './test-lab.js';
   let pendingAccountCue = false;
   let cloudCheckSerial = 0;
   let token = '';
+  let copilotWidget = null;
   let lastAutoName = '';
   let userEditedName = false;
   let activeJobId = '';
@@ -63,8 +66,8 @@ import { createTestLabUi } from './test-lab.js';
     done: 'Complete', warning: 'Attention', error: 'Error',
   };
 
-  async function api(url, { method = 'GET', data } = {}) {
-    const response = await fetch(url, { method, cache: 'no-store',
+  async function api(url, { method = 'GET', data, signal } = {}) {
+    const response = await fetch(url, { method, cache: 'no-store', ...(signal ? { signal } : {}),
       headers: method === 'POST' ? { 'Content-Type': 'application/json', 'X-Falco-Local-Token': token } : {},
       ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
     const result = await response.json();
@@ -2226,6 +2229,197 @@ import { createTestLabUi } from './test-lab.js';
     window.addEventListener('scroll', markCurrentStep, { passive: true });
     window.addEventListener('resize', markCurrentStep);
   }
+  function configureCreateForm({ workerName: requestedWorkerName, provider: requestedProvider, business: requestedBusiness, model: requestedModel }) {
+    if (!/^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/.test(requestedWorkerName || '')) {
+      throw new Error('Use the exact Worker name beginning with falco-.');
+    }
+    if (!['anthropic','openai','gemini'].includes(requestedProvider)) {
+      throw new Error('Choose Anthropic, OpenAI, or Gemini.');
+    }
+    if (requestedBusiness !== undefined && (typeof requestedBusiness !== 'string' || !requestedBusiness.trim() || requestedBusiness.length > 100)) {
+      throw new Error('Organization/project name must contain 1–100 characters.');
+    }
+    if (requestedModel !== undefined && (typeof requestedModel !== 'string' || !requestedModel.trim() || requestedModel.length > 100)) {
+      throw new Error('Model must be an exact model ID under 100 characters.');
+    }
+    if (switchMode('create') !== true) throw new Error('Studio could not open Create. Finish the active operation before changing the form.');
+
+    const previousProvider = provider();
+    const suffix = requestedWorkerName.slice('falco-'.length);
+    $('name').value = suffix;
+    userEditedName = true;
+    lastAutoName = suffix;
+    if (requestedBusiness !== undefined) $('business').value = requestedBusiness.trim();
+
+    const providerRadio = form.querySelector(`input[name="provider"][value="${requestedProvider}"]`);
+    if (!providerRadio) throw new Error('The requested AI provider is not available in this Studio build.');
+    providerRadio.checked = true;
+    if (previousProvider !== requestedProvider) {
+      providerRadio.dispatchEvent(new Event('change', { bubbles:true }));
+    }
+
+    if (requestedModel !== undefined) {
+      const modelSelect = $('model');
+      const available = [...modelSelect.options].some(option => option.value === requestedModel);
+      modelSelect.value = available ? requestedModel : '';
+    }
+    updateSummary();
+    updateActionVerificationOptions();
+    setError('');
+    $('sectionIdentity').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block:'start' });
+
+    const selectedModel = $('model').value || '';
+    const selectedBusiness = $('business').value.trim();
+    const fields = ['worker name','provider'];
+    if (requestedBusiness !== undefined) fields.push('organization/project name');
+    if (selectedModel) fields.push('model');
+    return {
+      business:selectedBusiness,
+      model:selectedModel,
+      businessRequired:!selectedBusiness,
+      modelRequired:!selectedModel,
+      providerKeyRequired:!$('apiKey').value.trim(),
+      configuredFields:fields.join(', ')
+    };
+  }
+
+  function currentStudioCopilotContext() {
+    const createParts = [];
+    const manageParts = [];
+    const remoteParts = [];
+    const connectionParts = [];
+    try {
+      const draft = config();
+      if (draft.name) createParts.push(`Create form: Worker ${draft.name}, provider ${draft.provider}, model ${draft.model || 'not selected'}, Cloudflare account ${draft.accountId || 'not selected'}, connection ${connectionUi.label(draft.authProfile)} (Wrangler profile ${draft.authProfile || 'Legacy default'})`);
+    } catch { createParts.push('Create form: configuration is incomplete or currently invalid.'); }
+    if (managed?.name) manageParts.push(`Selected Manage project: Worker ${managed.name}, local folder ${managed.folder}, provider ${managed.provider}, model ${managed.model}, Cloudflare account ${managed.accountId || 'not assigned'}, connection ${connectionUi.label(managed.authProfile)} (Wrangler profile ${managed.authProfile || 'Legacy default'})`);
+    const remoteProfile = $('remoteAuthProfile')?.value || '';
+    const remoteAccount = $('remoteAccountManual')?.value.trim() || $('remoteAccountSelect')?.value || '';
+    remoteParts.push(`Cloudflare Workers panel: connection ${connectionUi.label(remoteProfile)} (Wrangler profile ${remoteProfile || 'Legacy default'}), account ${remoteAccount || 'not selected'}`);
+    if (remoteSelected?.name) remoteParts.push(`Selected remote Worker: ${remoteSelected.name}`);
+    const selectedProfile = $('authConnectionSelect')?.value || '';
+    const selectedAccount = $('authAccountSelect')?.value || '';
+    if (selectedProfile || selectedAccount) connectionParts.push(`Connections diagnostics: ${connectionUi.label(selectedProfile)} (Wrangler profile ${selectedProfile || 'Legacy default'}), account ${selectedAccount || 'not selected'}`);
+
+    const activeWorkspace = !$('connectionsView').hidden ? 'connections' : !$('manageView').hidden ? 'manage' : 'create';
+    const parts = [`Active Studio workspace: ${activeWorkspace}`];
+    if (activeWorkspace === 'create') parts.push(...createParts, ...remoteParts, ...manageParts, ...connectionParts);
+    else if (activeWorkspace === 'manage') parts.push(...remoteParts, ...manageParts, ...connectionParts, ...createParts);
+    else parts.push(...connectionParts, ...remoteParts, ...manageParts, ...createParts);
+    return parts.join(' | ').slice(0,1000);
+  }
+
+  function copilotConfirmationContext(action) {
+    const params = action?.params ?? {};
+    if (action?.id === 'studio.create.configure') {
+      return `Worker: ${params.workerName}\nAI provider: ${params.provider}\n${params.business ? `Organization/project: ${params.business}\n` : ''}This only prefills the local Create form. It does not generate files, deploy, or modify Cloudflare.`;
+    }
+    if (action?.id === 'studio.project.run_current') {
+      if (params.mode === 'deploy') {
+        try {
+          const target = config();
+          const selected = $('createDeploymentTarget').selectedOptions[0];
+          return `Worker: ${target.name}\nCloudflare account: ${selected?.textContent?.trim() || 'No account selected'}\nConnection: ${target.authProfile || 'Legacy default'}\nThis will deploy the current Create configuration.`;
+        } catch { return 'This deploy uses the current Create configuration. Verify its account and settings before confirming.'; }
+      }
+      if (params.mode === 'update') {
+        return `Worker: ${managed?.name || params.workerName}\nAccount: ${managed?.accountId ? managed.accountId.slice(0,6)+'…'+managed.accountId.slice(-4) : 'not assigned'}\nThis publishes the current unsaved Manage editor changes.`;
+      }
+      return `Worker: ${params.workerName}\nThis generates local project files only; it does not deploy to Cloudflare.`;
+    }
+    if (action?.id === 'studio.worker.load') {
+      const account = /^[a-f0-9]{32}$/i.test(params.accountId || '') ? `${params.accountId.slice(0,6)}…${params.accountId.slice(-4)}` : 'resolved from Studio';
+      return `Worker: ${params.workerName}\nAccount: ${account}\nThis creates or links local Factory source. It does not modify the Cloudflare Worker.`;
+    }
+    if (action?.id === 'studio.project.delete_local') {
+      return `Worker: ${params.workerName}\nLOCAL ONLY: this removes the editable local project copy and eligible local history. The deployed Cloudflare Worker remains online and unchanged.`;
+    }
+    if (action?.id === 'studio.test_lab.start') {
+      return `Local project folder: ${params.folder}\nThis creates a temporary Cloudflare Preview and makes real provider requests. It may incur provider usage. Production is not deployed.`;
+    }
+    return '';
+  }
+
+  async function mountStudioCopilot() {
+    if (copilotWidget || !token) return;
+    const handlers = createStudioCopilotHandlers({
+      api,
+      navigate: target => switchMode(target),
+      getSelectedAuthProfile: () => $('authConnectionSelect')?.value || '',
+      getRemoteSelection: () => ({
+        authProfile:$('remoteAuthProfile')?.value || '',
+        accountId:$('remoteAccountManual')?.value.trim() || $('remoteAccountSelect')?.value || '',
+        connectionName:connectionUi.label($('remoteAuthProfile')?.value || ''),
+        workerName:remoteSelected?.name || ''
+      }),
+      getConnectionSelection: () => ({
+        authProfile:$('authConnectionSelect')?.value || '',
+        accountId:$('authAccountSelect')?.value || '',
+        connectionName:connectionUi.label($('authConnectionSelect')?.value || '')
+      }),
+      getManagedProject: () => managed,
+      getCreateConfig: options => assertLocalConfig(options),
+      configureCreateForm,
+      getCreateApiKey: () => $('apiKey').value.trim(),
+      clearCreateApiKey: () => { $('apiKey').value = ''; },
+      getManageChanges: () => currentManageChanges(),
+      getManageEdits: () => manageEdits(),
+      loadManagedProject: folder => loadManagedProject(folder, { force:true, refresh:false, notify:false }),
+      refreshProjects: () => loadProjects(),
+      clearManagedProject: () => loadManagedProject('', { force:true, notify:false })
+    });
+    const localEndpoint = new URL('/api/copilot/chat', location.href).href;
+    const localFetch = (url, options = {}) => {
+      const target = new URL(url, location.href);
+      if (target.origin !== location.origin || target.pathname !== '/api/copilot/chat') {
+        throw new Error('Falco Copilot requests must use the authenticated local Studio proxy.');
+      }
+      const headers = new Headers(options.headers || {});
+      headers.set('X-Falco-Local-Token', token);
+      let body = options.body;
+      if (typeof body === 'string') {
+        try {
+          const payload = JSON.parse(body);
+          if (!payload.actionResult && typeof payload.message === 'string') {
+            const context = currentStudioCopilotContext();
+            const addition = context ? `\n\n[Current Studio UI context, informational only; use registered actions for fresh verification: ${context}]` : '';
+            if (addition && payload.message.length + addition.length <= 2000) {
+              payload.message += addition;
+              body = JSON.stringify(payload);
+            }
+          }
+        } catch { /* The local proxy performs strict JSON validation. */ }
+      }
+      return fetch(target.href, { ...options, body, headers, credentials:'omit', redirect:'error', cache:'no-store' });
+    };
+    copilotWidget = await mountFalcoWidget('#falcoCopilotMount', {
+      endpoint:localEndpoint,
+      assistantName:'Falco Studio Copilot',
+      launcherLabel:'Falco Copilot',
+      welcomeMessage:"I'm Falco Studio Copilot. I can inspect your local Falco projects, Cloudflare connections and deployed falco-* Workers, explain diagnostics, and help with operations that require your confirmation.",
+      placeholder:'Ask about your projects, Workers or Studio…',
+      timeoutMs:22000,
+      actionTimeoutMs:120000,
+      maxHistory:8,
+      fetchImpl:localFetch,
+      actionHandlers:handlers,
+      confirmationContext:copilotConfirmationContext,
+      confirmationTitle:'Confirm Studio operation',
+      confirmLabel:'Confirm operation',
+      cancelLabel:'Cancel',
+      confirmingMessage:'Running in Falco Studio…',
+      cancelledMessage:'Action cancelled; nothing was changed.',
+      actionAttemptMessage:'I am preparing the requested Studio operation.',
+      actionCompletedMessage:'The Studio operation completed.'
+    });
+    $('sidebarCopilot').disabled = false;
+    $('sidebarCopilot').addEventListener('click', () => {
+      setSidebar(false);
+      copilotWidget?.open();
+    });
+    window.addEventListener('pagehide', () => copilotWidget?.destroy(), { once:true });
+  }
+
   async function init() {
     initializeSidePanels();
     listen();
@@ -2238,6 +2432,10 @@ import { createTestLabUi } from './test-lab.js';
       token = boot.token;
       browserManaged = boot.exitOnBrowserClose === true;
       void connectStudioSession();
+      void mountStudioCopilot().catch(() => {
+        $('sidebarCopilot').disabled = true;
+        $('sidebarCopilot').title = 'Falco Copilot could not be loaded. Restart Studio and try again.';
+      });
       await testLabUi.status();
       await loadProjects();
       await connectionUi.refresh({ verifyAll: true, accountCatalog: true }).catch(error => { $('connectionNotice').textContent = error.message; });

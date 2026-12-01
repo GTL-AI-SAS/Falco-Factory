@@ -1358,3 +1358,123 @@ summary:hover { color: var(--mint); }
 .deployment-target-card .label-row label{margin:0;font-weight:700}
 .deployment-target-card .helper{margin:0;line-height:1.5}
 .deployment-target-card select{width:100%;min-width:0}
+
+
+/* Falco Studio Copilot — adapt the neutral frontend kit to Studio's dark/mint UI. */
+.falco {
+  --falco-bg: #111820;
+  --falco-fg: #edf3f5;
+  --falco-muted: #9eacb8;
+  --falco-border: #2c3742;
+  --falco-soft: #202a34;
+  --falco-accent: #68dfbf;
+  --falco-on-accent: #071610;
+  --falco-radius: 14px;
+  --falco-gap: 12px;
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 80;
+  font-family: Inter, system-ui, sans-serif;
+}
+.falco__launcher {
+  border: 1px solid #3e9e89;
+  background: linear-gradient(135deg, #153b35, #102a28);
+  color: #80e9cb;
+  font-weight: 700;
+  letter-spacing: .01em;
+  box-shadow: 0 10px 32px #0008, inset 0 1px #ffffff12;
+}
+.falco__launcher:hover { background: #1b4a41; border-color: #68dfbf; }
+.falco__panel {
+  width: min(420px, calc(100vw - 40px));
+  height: min(590px, calc(100dvh - 112px));
+  border: 1px solid #35414d;
+  background: #111820;
+  box-shadow: 0 24px 80px #000b, 0 2px 8px #0008;
+}
+.falco__header {
+  background: #151d26;
+  border-color: #2b3540;
+  padding: 15px 17px;
+}
+.falco__heading strong { color: #f3f7f8; font-size: 14px; }
+.falco__hint { color: #9aabb7; }
+.falco__close { color: #b9c6ce; border-radius: 8px; }
+.falco__close:hover { background: #26313c; color: #fff; }
+.falco__messages { background: #10161d; }
+.falco__bubble {
+  border: 1px solid #2d3944;
+  background: #1a242e;
+  color: #e8eff2;
+  border-radius: 12px 12px 12px 4px;
+  line-height: 1.55;
+}
+.falco__bubble--user {
+  background: #17483e;
+  border-color: #286c5b;
+  color: #eafff7;
+  border-radius: 12px 12px 4px 12px;
+}
+.falco__status { color: #a8b6c0; }
+.falco__status[data-error="true"] { color: #ff9d9d; }
+.falco__privacy { color: #82929e; padding: 0 15px 8px; }
+.falco__privacy a { color: #77e4c5; }
+.falco__form { background: #151d26; border-color: #2c3742; padding: 13px; }
+.falco__input {
+  background: #0d141b;
+  color: #f0f5f7;
+  border-color: #34414d;
+  border-radius: 9px;
+  min-height: 44px;
+}
+.falco__input::placeholder { color: #81909d; }
+.falco__submit {
+  background: #68dfbf;
+  color: #071610;
+  border-radius: 9px;
+  font-weight: 750;
+  min-width: 68px;
+}
+.falco__submit:hover { background: #86ebd0; }
+.falco__confirmation {
+  border-color: #4a9d88;
+  background: #152923;
+  color: #e9fff7;
+}
+.falco__confirmation > strong { color: #8cebd0; }
+.falco__confirmation p { color: #c1d0d1; }
+.falco__confirmation .falco__context {
+  padding: 10px 11px;
+  border: 1px solid #315c51;
+  border-radius: 8px;
+  background: #10221e;
+  color: #bcebdd;
+  white-space: pre-wrap;
+}
+.falco__confirmation dl { display: grid; grid-template-columns: minmax(90px, .65fr) minmax(0, 1fr); gap: 5px 10px; }
+.falco__confirmation dt { color: #8fa69e; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.falco__confirmation dd { color: #f1f7f5; overflow-wrap: anywhere; }
+.falco__confirmation-buttons button {
+  border-color: #3d7969;
+  background: #173e35;
+  color: #a1f1d9;
+  min-height: 40px;
+}
+.falco__confirmation-buttons button[data-falco-confirm] {
+  background: #68dfbf;
+  border-color: #68dfbf;
+  color: #071610;
+  font-weight: 750;
+}
+.falco__confirmation-buttons button[data-falco-cancel] { background: transparent; color: #c5d0d4; }
+.falco button:focus-visible, .falco input:focus-visible, .falco a:focus-visible {
+  outline-color: #68dfbf;
+}
+.nav-link.copilot-nav:not(:disabled) { color: #8be9cd; }
+.nav-link.copilot-nav:not(:disabled) .icon { color: #68dfbf; }
+.nav-link.copilot-nav:disabled { opacity: .48; cursor: wait; }
+@media (max-width: 520px) {
+  .falco { right: 12px; bottom: 12px; }
+  .falco__panel { width: calc(100vw - 24px); height: min(72dvh, 590px); }
+}

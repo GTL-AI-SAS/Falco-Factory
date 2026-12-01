@@ -1,59 +1,39 @@
-# Falco Factory v1.10.4 — Deployment Success vs Verification State Patch
+# Falco Studio Copilot — Direct Overlay Patch
 
-Direct source overlay for the v1.10.4 repository. This patch includes the previously delivered Account-first Create target and JSON Actions import/CORS diagnostics files, so those changes are preserved.
-
-## What this fixes
-
-### 1. Deployment and verification are now separate outcomes
-
-Falco's deployment pipeline already waits for Wrangler to succeed and Cloudflare to confirm that the expected version is active before returning `status: deployed`.
-
-Previously, if the subsequent HTTP health/CORS smoke check failed, `finishDeployment()` changed the whole job to `partial` and displayed:
-
-> The Worker may be live, but verification failed.
-
-That was misleading when Cloudflare had already confirmed the active version.
-
-Now:
-- Confirmed deployment remains `deployed` (or `updated` / `restored` for those operations).
-- `partial` remains reserved for cases where deployment itself, active-version confirmation, required secret setup, or another deployment-stage operation is incomplete.
-- Failed post-deployment verification is shown separately as `readiness: verification incomplete`.
-- The deployment log retains a warning with the exact failed check.
-- Studio uses the warning sound for incomplete verification, not the deployment-success sound.
-- If Cloudflare confirmed the active version but Studio could not resolve the Worker URL, the deployment remains successful while endpoint verification is marked incomplete.
-
-The patch also applies the same separation to KV publication: if Cloudflare confirms the KV revision but the later endpoint smoke check fails, the publication remains `updated`/`restored` and readiness is separately marked incomplete.
-
-### 2. Better diagnosis for OPTIONS /chat returning 404
-
-When `/health` succeeds but `OPTIONS /chat` returns 404, smoke verification now performs a safe `GET /chat` probe. The Falco runtime returns HTTP 405 with `Allow: POST, OPTIONS` for this request and does not invoke the AI provider.
-
-This distinguishes:
-- `/chat` route exists but its OPTIONS handling differs (GET 405);
-- `/chat` itself is missing or routed elsewhere (GET 404).
-
-The diagnostic also clarifies that `runtimeVersion: 1.10.1` is not a unique source-build identifier. It no longer overstates that the version label proves the exact deployed source revision.
-
-### 3. Preserved previous UI fixes
-
-This patch includes the previous Account-first Create target patch and the JSON Actions import / CORS diagnostics changes:
-- Explicit account/profile target selection in Create.
-- No silent CLOUDFLARE_ACCOUNT_ID fallback for Create deployments.
-- Selected-account identity verification before generation/deployment.
-- JSON imports for Actions, TXT/MD imports for Instructions and Knowledge.
+Applies the Copilot integration to the supplied Falco Factory v1.10.4 repository.
 
 ## Install
+See [INSTALL_CONNECTION_RESOLUTION.md](INSTALL_CONNECTION_RESOLUTION.md) for the complete connection-resolution installation steps.
 
 1. Close Falco Studio.
 2. Back up the repository.
-3. Extract this ZIP into the Falco Factory repository root (the folder containing `package.json`) and allow replacement.
-4. Restart Studio.
+3. Extract this ZIP into the repository root (the folder containing `package.json`).
+4. Allow the included files to be replaced.
+5. Restart Studio with your existing launcher.
 
-No dependency reinstall is required. Installing this patch does not deploy, update, or otherwise modify any Cloudflare Worker.
+No dependency reinstall is required. No Cloudflare Worker deployment or account changes are performed by installing this patch.
+
+## What it adds
+- Dark/mint embedded Falco Studio Copilot widget and left-sidebar shortcut.
+- The exact 13-action manifest exported from the supplied `falco-studio-copilot-frontend-kit.zip`.
+- Deterministic local handlers for all 13 actions.
+- Token-protected same-origin `/api/copilot/chat` proxy to the fixed public Copilot Worker endpoint.
+- Confirmation UI for deployment, update, local deletion, remote Worker load, and Test Lab creation.
+- Current non-secret Studio context supplied to the assistant for better targeting, including the active Create, Cloudflare Workers, and Connections panel targets.
+- A central Cloudflare connection resolver that maps friendly names to existing Wrangler profiles, verifies account access, auto-selects unique matches, and safely asks for disambiguation when needed.
+- Verified account identifiers surfaced by `studio.connections.list` without returning OAuth tokens or API secrets.
+- Copy-ready deployed-Worker instruction update in `copilot/CONNECTION_RESOLUTION_INSTRUCTIONS.md`.
+- Tests and integration documentation.
+
+## Important
+- Browser chat uses the same-origin local proxy, not a direct browser request to the Cloudflare Worker. This avoids the existing `/chat` CORS preflight issue.
+- Stored Wrangler credentials and provider keys are not attached to chat requests.
+- Provider keys entered in Create are sent only to the authenticated local Studio job API and are never included in action results.
+- Remote Worker deletion and arbitrary HTTP/shell/filesystem actions are not exposed.
+- Test Lab Copilot action requires `FALCO_TEST_LAB_API_KEY` to be configured in the Studio process.
 
 ## Validation
-
-- Full `npm test`: 308 tests, 307 passed, 1 skipped, 0 failed.
-- Targeted UI + smoke tests: 34 passed, 0 failed.
-- Syntax checks passed for `lib/ui-server.mjs`, `lib/smoke.mjs`, and `ui/app.js`.
-- Live Cloudflare deployment and Windows browser E2E were not performed in the authoring environment.
+- `npm test`: 332 tests, 331 passed, 1 skipped, 0 failed.
+- Syntax checks passed for the modified app, Copilot handler, and Copilot test modules.
+- Browser E2E was not run in the authoring environment. Run `npm run test:browser` on a machine with the repository's pinned Playwright package and browser binaries installed.
+- The deployed `falco-studio-copilot` Worker's Instructions/Knowledge are not changed by this local patch. Apply the copy-ready block in `copilot/CONNECTION_RESOLUTION_INSTRUCTIONS.md` to complete the model-side instruction update.

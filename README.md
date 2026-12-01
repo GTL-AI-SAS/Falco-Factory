@@ -6,6 +6,18 @@ Storage threshold audio cues, provider-calculated token usage, a four-part token
 
 See [INSTALL.md](INSTALL.md) for the v1.10.4 direct-overlay installation instructions.
 
+## Falco Studio Copilot — embedded operator
+
+- Embeds the exported `falco-studio-copilot` assistant as a dark/mint floating widget with a left-sidebar shortcut.
+- Uses the pinned 13-action manifest from the supplied frontend-kit export and registers deterministic handlers for the existing Studio API.
+- Routes browser chat through a same-origin, local-token-protected proxy to the fixed public Copilot Worker endpoint. The browser does not call the Worker directly, so Studio does not depend on adding its random local port to the Worker CORS allowlist.
+- Keeps Wrangler credentials and provider API keys out of the assistant request. Provider keys are used only by existing local Studio operations.
+- Requires confirmation for deployments, local project deletion, Worker loading, and Test Lab Preview creation. Remote Worker deletion and arbitrary HTTP/shell/filesystem actions are not exposed.
+
+See [Falco Studio Copilot integration](docs/FALCO_STUDIO_COPILOT.md) for architecture, handler mapping, safety boundaries and tests.
+
+Cloudflare remote actions resolve existing Studio Connections automatically, including friendly connection names such as `fox-main`; ambiguous targets fail closed rather than asking for Wrangler profile names. See [connection resolution instructions](copilot/CONNECTION_RESOLUTION_INSTRUCTIONS.md) for the matching deployed-Worker prompt update.
+
 
 ## v1.10.4 — Manual local project deletion
 

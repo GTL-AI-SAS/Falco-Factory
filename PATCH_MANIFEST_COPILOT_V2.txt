@@ -1,0 +1,18 @@
+Falco Factory v1.10.4 — Copilot Bridge v2.0 patch
+
+Files included:
+- INSTALL_COPILOT_V2.md
+- VALIDATION_COPILOT_V2.txt
+- PATCH_MANIFEST_COPILOT_V2.txt
+- ui/app.js
+- ui/copilot-actions.js
+- tests/copilot.test.mjs
+- copilot/ACTIONS.json
+- copilot/ACTIONS_MANIFEST.json
+- copilot/actions.manifest.js
+- copilot/WORKER_INSTRUCTIONS.md
+- copilot/WORKER_KNOWLEDGE.md
+- copilot/README.md
+- docs/FALCO_STUDIO_COPILOT.md
+
+No connection metadata, OAuth credentials, API keys, generated projects, local operation history, or Cloudflare account changes are included.

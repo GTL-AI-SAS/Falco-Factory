@@ -60,7 +60,7 @@ export async function mountFalcoWidget(target, overrides = {}) {
     privacy.hidden = !privacy.textContent.trim();
   }
   input.placeholder = config.placeholder || 'Write a message';
-  const client = createFalcoClient({ endpoint: config.endpoint, timeoutMs: config.timeoutMs, maxHistory: config.maxHistory, actions:falcoActions });
+  const client = createFalcoClient({ endpoint: config.endpoint, timeoutMs: config.timeoutMs, maxHistory: config.maxHistory, actions:falcoActions, fetchImpl:config.fetchImpl });
   const actions = createActionController(falcoActions, overrides.actionHandlers ?? {});
   let destroyed = false;
   let busy = false;
@@ -68,23 +68,26 @@ export async function mountFalcoWidget(target, overrides = {}) {
 
   function confirmAction(action, spec) {
     return new Promise(resolve => {
-      const card = document.createElement('div'); card.className = 'falco__confirmation'; card.setAttribute('role','group'); card.setAttribute('aria-label','Confirmar acción');
-      const title = document.createElement('strong'); title.textContent = 'Confirma antes de enviar';
+      const card = document.createElement('div'); card.className = 'falco__confirmation'; card.setAttribute('role','group'); card.setAttribute('aria-label','Confirm action');
+      const title = document.createElement('strong'); title.textContent = config.confirmationTitle || 'Confirm this operation';
       const description = document.createElement('p'); description.textContent = spec.description;
+      const contextText = typeof config.confirmationContext === 'function' ? config.confirmationContext(action,spec) : '';
+      const context = contextText ? document.createElement('p') : null;
+      if (context) { context.className = 'falco__context'; context.textContent = String(contextText).slice(0,800); }
       const values = document.createElement('dl');
       for (const [key,value] of Object.entries(action.params)) {
         const label = document.createElement('dt'); label.textContent = spec.parameters[key].description || key;
         const text = document.createElement('dd'); text.textContent = String(value); values.append(label,text);
       }
       const controls = document.createElement('div'); controls.className = 'falco__confirmation-buttons';
-      const yes = document.createElement('button'); yes.type='button';yes.textContent='Confirmar';yes.dataset.falcoConfirm='';
-      const no = document.createElement('button'); no.type='button';no.textContent='Cancelar';no.dataset.falcoCancel='';
-      controls.append(yes,no); card.append(title,description,values,controls);messages.append(card);messages.scrollTop=messages.scrollHeight;
+      const yes = document.createElement('button'); yes.type='button';yes.textContent=config.confirmLabel || 'Confirm';yes.dataset.falcoConfirm='';
+      const no = document.createElement('button'); no.type='button';no.textContent=config.cancelLabel || 'Cancel';no.dataset.falcoCancel='';
+      controls.append(yes,no); card.append(title,description); if(context) card.append(context); card.append(values,controls);messages.append(card);messages.scrollTop=messages.scrollHeight;
       let settled=false;
       const done = accepted => {
         if(settled)return;settled=true;yes.disabled=true;no.disabled=true;
         lifecycle.signal.removeEventListener('abort',cancel);cancelConfirmation=null;
-        const outcome=document.createElement('p');outcome.textContent=accepted?'Enviando…':'Acción cancelada; no se envió la solicitud.';card.append(outcome);
+        const outcome=document.createElement('p');outcome.textContent=accepted?(config.confirmingMessage || 'Running…'):(config.cancelledMessage || 'Action cancelled; nothing was changed.');card.append(outcome);
         resolve(accepted);
       };
       const cancel=()=>done(false);cancelConfirmation=cancel;
@@ -96,15 +99,15 @@ export async function mountFalcoWidget(target, overrides = {}) {
 
   async function runInteractiveAction(action, requestId) {
     const spec=actions.definition(action.id);
-    if(!spec){client.abandonActionResult();throw new Error('La acción no está configurada en esta página.');}
+    if(!spec){client.abandonActionResult();throw new Error('This Studio action is not configured in the local application.');}
     const confirmed=spec.requiresConfirmation ? await confirmAction(action,spec) : false;
     if(destroyed)return;
     const execution=spec.requiresConfirmation && !confirmed
       ? {result:{requestId,action,status:'cancelled'}}
       : await actions.dispatch(action,{requestId,confirmed,signal:lifecycle.signal,timeoutMs:config.actionTimeoutMs ?? 30000});
     if(destroyed)return;
-    if(!execution.result){client.abandonActionResult();throw new Error('No se ejecutó la acción: revisa su configuración y los datos.');}
-    status.textContent='Preparando la respuesta…';
+    if(!execution.result){client.abandonActionResult();throw new Error('Studio did not execute the action. Check its configuration and parameters.');}
+    status.textContent='Preparing the result…';
     try {
       const turnstileToken=typeof config.getTurnstileToken==='function'?await config.getTurnstileToken():undefined;
       const result=await client.completeAction(execution.result,{signal:lifecycle.signal,turnstileToken});
@@ -113,9 +116,9 @@ export async function mountFalcoWidget(target, overrides = {}) {
       const result=execution.result;
       client.abandonActionResult(execution.result);
       if(!destroyed){
-        const summary=result.status==='success'?'La página confirmó la operación.':result.status==='cancelled'?'La operación fue cancelada.':result.status==='unknown'?'No se pudo confirmar el resultado. Verifica su estado antes de volver a enviar.':'La página informó que la operación no se completó.';
+        const summary=result.status==='success'?'Studio confirmed the operation.':result.status==='cancelled'?'The operation was cancelled.':result.status==='unknown'?'The outcome could not be confirmed. Check its state before trying again.':'Studio reported that the operation did not complete.';
         message('assistant',summary+(result.message?' '+result.message:'')+(result.data?' '+JSON.stringify(result.data):''));
-        status.dataset.error='true';status.textContent='No se pudo obtener la explicación de Falco; se muestra el resultado reportado por la página.';
+        status.dataset.error='true';status.textContent='Falco could not explain the result; the status reported by Studio is shown above.';
       }
     }
   }
@@ -155,20 +158,20 @@ export async function mountFalcoWidget(target, overrides = {}) {
         if (action && actionRequestId) {
           await runInteractiveAction(action,actionRequestId);
         } else if (action) {
-          message('assistant', config.actionAttemptMessage ?? 'Voy a intentar realizar la acción solicitada.');
+          message('assistant', config.actionAttemptMessage ?? 'I am preparing the requested action.');
           const result = await actions.dispatch(action);
           if (result.executed && !destroyed) {
-            message('assistant', config.actionCompletedMessage ?? 'Acción completada.');
+            message('assistant', config.actionCompletedMessage ?? 'Action completed.');
           } else if (!destroyed) {
             status.dataset.error = 'true';
-            status.textContent = result.reason === 'handler_missing' ? 'Esta página todavía no tiene conectada esa acción.' : 'No se pudo realizar esa acción desde esta página.';
+            status.textContent = result.reason === 'handler_missing' ? 'This page does not have a handler registered for that action.' : 'The action could not be completed in this Studio session.';
           }
         } else message('assistant', reply);
       }
     } catch (err) {
       if (!destroyed) {
         status.dataset.error = 'true';
-        status.textContent = (err.message || 'No se pudo enviar el mensaje.') + (err.requestId ? ` · Diagnóstico: ${err.requestId}` : '');
+        status.textContent = (err.message || 'The message could not be sent.') + (err.requestId ? ` · Diagnostic: ${err.requestId}` : '');
       }
     } finally {
       busy = false;

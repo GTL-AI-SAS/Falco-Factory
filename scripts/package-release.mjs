@@ -6,7 +6,7 @@ import { VERSION, WRANGLER_VERSION } from '../lib/args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const excludes = new Set(['.git','node_modules','.generated','.wrangler','.falco-test-lab','.falco-operations','.falco-connections.json','dist','coverage','test-results']);
-const includes = new Set(['.github','assets','bin','docs','examples','frontend-kit-template','lib','scripts','templates','tests','ui']);
+const includes = new Set(['.github','assets','bin','copilot','docs','examples','frontend-kit-template','lib','scripts','templates','tests','ui']);
 const selected = new Map();
 let packageLockCurrent = false;
 try {

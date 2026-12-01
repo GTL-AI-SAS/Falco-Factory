@@ -1,0 +1,28 @@
+Falco Studio Copilot v2.0 validation
+Date: 2026-12-01
+
+Automated tests:
+- npm test
+- 339 tests total
+- 338 passed
+- 0 failed
+- 1 skipped
+
+Syntax checks:
+- node --check ui/app.js: PASS
+- node --check ui/copilot-actions.js: PASS
+- node --check tests/copilot.test.mjs: PASS
+
+Action contract:
+- 14 actions
+- 4,307 bytes after compact normalization
+- 4,800-byte shared limit: PASS
+- Actions.json, ACTIONS_MANIFEST.json, and actions.manifest.js: identical normalized action definitions
+- Every action has one deterministic local handler: PASS
+
+Browser E2E:
+- Not run. Playwright is not installed in this authoring environment.
+
+Deployment status:
+- Local source patch only; no Cloudflare Worker was deployed or modified.
+- The Actions, Knowledge, and Instructions files are prepared for manual import into falco-studio-copilot.
