@@ -98,13 +98,8 @@ try {
   assert.equal(await introPage.locator('#introVideo').evaluate(video => video.ended), true, 'the complete opening film plays before revealing Studio');
   assert.equal(await introPage.locator('#studioApp').evaluate(app => app.inert), false);
   assert.ok(await introPage.evaluate(() => window.__introFades > 0), 'the opening film fades out');
-  await introPage.locator('#replayIntro').click();
-  assert.equal(await introPage.locator('#studioIntro').isVisible(), true);
-  await introPage.locator('#skipIntro').click();
-  await introPage.waitForFunction(() => document.querySelector('#studioIntro').hidden);
-  assert.equal(await introPage.locator('#studioIntro').isVisible(), false);
-  assert.equal(await introPage.evaluate(() => document.activeElement.id), 'replayIntro');
-  assert.equal(await introPage.locator('#brandFilm').evaluate(video => video.controls), true);
+  assert.equal(await introPage.locator('#assistantPreviewPanel').count(), 0, 'the simulated Create preview is removed');
+  assert.equal(await introPage.locator('details.side-panel[open]').count(), 0, 'all optional side panels start collapsed');
   await introPage.close();
   const fallbackPage = await browser.newPage({ reducedMotion: 'no-preference' });
   await fallbackPage.route('**/falco-brushstroke-cinematic.mp4', route => route.abort());
@@ -141,15 +136,22 @@ try {
   assert.equal(await page.locator('#soundToggle').getAttribute('aria-pressed'), 'false');
   await page.reload();
   assert.equal(await page.locator('#soundToggle').getAttribute('aria-pressed'), 'false', 'mute persists after reload');
-  for (const id of ['buildSummaryPanel', 'assistantPreviewPanel', 'consoleCard']) {
+  assert.equal(await page.locator('#assistantPreviewPanel').count(), 0);
+  for (const id of ['buildSummaryPanel', 'consoleCard']) {
     const panel = page.locator('#' + id);
-    await panel.locator(':scope > summary').click();
-    assert.equal(await panel.evaluate(element => element.open), false);
-    assert.equal(await panel.locator(':scope > :not(summary)').first().isVisible(), false);
+    assert.equal(await panel.evaluate(element => element.open), false, `${id} starts collapsed`);
     await panel.locator(':scope > summary').focus();
     await page.keyboard.press('Enter');
     assert.equal(await panel.evaluate(element => element.open), true);
+    await panel.locator(':scope > summary').click();
+    assert.equal(await panel.evaluate(element => element.open), false);
   }
+  await page.locator('#buildSummaryPanel > summary').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('falco.studio.side-panels.v1') || '{}').buildSummaryPanel === true);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#studioIntro').hidden);
+  assert.equal(await page.locator('#buildSummaryPanel').evaluate(panel => panel.open), true, 'explicit panel preferences survive a Studio reload');
+  await page.locator('#buildSummaryPanel > summary').click();
   await page.locator('#applyVertical').click();
   await page.waitForFunction(() => document.querySelector('#faq').value.includes('support channels'));
   const notesBeforeModels = await page.evaluate(() => window.__soundStarts);
@@ -236,13 +238,16 @@ try {
   await page.locator('#manageTestMessage').press('Enter');
   await page.locator('#manageTestReply').getByText(/Existing Falco chat works/).waitFor();
   assert.equal(studio.jobs.size, 0);
-  for (const id of ['selectedWorkerPanel', 'localSnapshotsPanel', 'manageLiveLinks', 'manageTestChat']) {
+  await page.waitForFunction(() => document.querySelector('#cfWorkerName').textContent === 'falco-browser');
+  assert.equal(await page.locator('#cfHealthBadge').textContent(), 'HEALTHY');
+  assert.equal(await page.locator('#cfDeploymentId').textContent(), versionId);
+  for (const id of ['selectedWorkerPanel', 'cloudflareWorkerPanel', 'localSnapshotsPanel', 'manageLiveLinks', 'manageTestChat']) {
     const panel = page.locator('#' + id);
-    await panel.locator(':scope > summary').click();
-    assert.equal(await panel.evaluate(element => element.open), false);
-    assert.equal(await panel.locator(':scope > :not(summary)').first().isVisible(), false);
+    assert.equal(await panel.evaluate(element => element.open), false, `${id} starts collapsed`);
     await panel.locator(':scope > summary').click();
     assert.equal(await panel.evaluate(element => element.open), true);
+    await panel.locator(':scope > summary').click();
+    assert.equal(await panel.evaluate(element => element.open), false);
   }
   assert.equal(await page.locator('#manageTestMessage').inputValue(), 'Testing the independent chat panel');
   assert.match(await page.locator('#manageTestReply').textContent(), /Existing Falco chat works/);

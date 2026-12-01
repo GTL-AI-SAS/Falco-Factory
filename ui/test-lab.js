@@ -74,6 +74,7 @@ export function createTestLabUi({ api, sounds, getToken, getProject, hasEdits, i
     $('manageView').classList.toggle('lab-view-active',active);
     document.querySelector('#manageView .manage-grid').inert = active || emergencies.length > 0;
     $('createView').inert = active || emergencies.length > 0;
+    $('connectionsView').inert = active || emergencies.length > 0;
   }
   async function status() {
     const serial = ++statusSerial;

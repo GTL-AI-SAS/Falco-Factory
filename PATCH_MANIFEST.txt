@@ -1,6 +1,18 @@
-Falco Factory v1.9.2 browser CI hotfix
+Falco Factory v1.10.4 patch
 
-Included files:
-tests/e2e/browser.mjs
+Files included:
+lib/projects.mjs
+lib/ui-server.mjs
+ui/index.html
+ui/app.js
+ui/styles.css
+tests/cli.test.mjs
+tests/local-project-delete.test.mjs
+package.json
+package-lock.json
+lib/args.mjs
+README.md
+INSTALL.md
 PATCH_README.md
-PATCH_MANIFEST.txt
+docs/releases/RELEASE_NOTES_v1.10.4.md
+docs/upgrades/UPGRADE_v1.10.4.md

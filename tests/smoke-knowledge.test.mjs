@@ -60,3 +60,32 @@ test('knowledge checks are skipped after preflight failure and absent when no re
   assert.equal(result.verification.knowledgeStatus, 'not_configured');
   assert.equal(e.calls.some(call => call.path === '/knowledge-status'), false);
 });
+
+
+test('smoke diagnoses a 404 on the chat preflight separately from the health route', async () => {
+  const calls = [];
+  const fetcher = async (url, options) => {
+    calls.push({ path: url.pathname, method: options.method || 'GET' });
+    if (url.pathname === '/health' && !options.method) return Response.json({ status:'ok', service:'falco', runtimeVersion:'1.10.1' });
+    if (options.method === 'OPTIONS' && url.pathname === '/chat') return Response.json({ error:'not_found' }, { status:404 });
+    if (options.method === 'OPTIONS' && url.pathname === '/health') return new Response(null, { status:204, headers:{
+      'access-control-allow-origin':origin, 'access-control-allow-methods':'GET, POST, OPTIONS', 'access-control-allow-headers':'content-type'
+    } });
+    if (options.method === 'GET' && url.pathname === '/chat') return new Response(null, { status:405, headers:{ Allow:'POST, OPTIONS' } });
+    throw Error('Unexpected provider request.');
+  };
+  await assert.rejects(smoke('https://falco.test.workers.dev', { origins:[origin], fetcher, attempts:1 }), error => {
+    assert.match(error.message, /OPTIONS \/chat/);
+    assert.match(error.message, /OPTIONS \/health returned HTTP 204/);
+    assert.match(error.message, /GET \/chat returned HTTP 405/);
+    assert.match(error.message, /not a unique source-build identifier/);
+    assert.equal(error.verification.corsStatus, 'failed');
+    return true;
+  });
+  assert.deepEqual(calls, [
+    { path:'/health', method:'GET' },
+    { path:'/chat', method:'OPTIONS' },
+    { path:'/health', method:'OPTIONS' },
+    { path:'/chat', method:'GET' }
+  ]);
+});

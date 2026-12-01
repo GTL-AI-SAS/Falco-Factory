@@ -12,9 +12,20 @@ export const CONTENT_LIMITS = Object.freeze({ embedded: 256_000, kv: 1_000_000 }
 export const MAX_ACTION_INPUT_BYTES = 64_000; // editor/file transport, not deployed binding
 export const MAX_ACTIONS = 32;
 export const STORAGE_WARNING_RATIO = 0.8;
-export const TOKEN_WARNING = 8_000;
-export const TOKEN_HIGH_WARNING = 16_000;
 const utf8Bytes = value => new TextEncoder().encode(value).byteLength;
+export function estimateTokens(value) {
+  const chunks = String(value ?? '').match(/[\p{L}\p{M}\p{N}_]+|[^\s]/gu) ?? [];
+  let total = 0;
+  for (const chunk of chunks) {
+    if (/^[\p{L}\p{M}\p{N}_]+$/u.test(chunk)) {
+      const length = [...chunk].length;
+      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(chunk)) total += length;
+      else if (/^\p{N}+$/u.test(chunk)) total += Math.ceil(length / 3);
+      else total += Math.max(1, Math.ceil(Math.max(1,length - 1) / 4));
+    } else total += [...chunk].length;
+  }
+  return total;
+}
 const revisionPlaceholder = '0'.repeat(64);
 
 export function contentUsage(mode, { faq = '', instructions = '', actions = [] } = {}) {
@@ -27,12 +38,12 @@ export function contentUsage(mode, { faq = '', instructions = '', actions = [] }
   const overhead = mode === 'kv' ? utf8Bytes(JSON.stringify({version:1,instructions:'',faq:'',revision:revisionPlaceholder})) : 0;
   const limit = CONTENT_LIMITS[mode], used = faqAllocated + instructionsAllocated + overhead;
   const actionBytes = bytes(actions);
-  const approximateTokens = Math.ceil((faqBytes + instructionsBytes + (actions.length ? actionBytes : 0)) / 4);
+  const tokenBreakdown = { instructions:estimateTokens(instructions), faq:estimateTokens(faq), actions:estimateTokens(actions.length ? JSON.stringify(actions) : '') };
+  const approximateTokens = tokenBreakdown.instructions + tokenBreakdown.faq + tokenBreakdown.actions;
   return { mode, limit, used, remaining: limit - used, overhead, faqBytes, instructionsBytes, faqAllocated, instructionsAllocated,
     faqLimit: Math.max(0, limit - overhead - instructionsAllocated), instructionsLimit: Math.max(0, limit - overhead - faqAllocated),
-    actionBytes, actionLimit: MAX_ACTION_BYTES, actionCount: actions.length, approximateTokens,
-    contentWarning: used >= limit * STORAGE_WARNING_RATIO, actionWarning: actionBytes >= MAX_ACTION_BYTES * STORAGE_WARNING_RATIO,
-    tokenWarning: approximateTokens >= TOKEN_HIGH_WARNING ? 'high' : approximateTokens >= TOKEN_WARNING ? 'elevated' : 'normal' };
+    actionBytes, actionLimit: MAX_ACTION_BYTES, actionCount: actions.length, approximateTokens, tokenBreakdown,
+    contentWarning: used >= limit * STORAGE_WARNING_RATIO, actionWarning: actionBytes >= MAX_ACTION_BYTES * STORAGE_WARNING_RATIO };
 }
 export function assertContentBudget(mode, {faq, instructions}) {
   if (typeof faq !== 'string' || typeof instructions !== 'string' || faq.includes('\0') || instructions.includes('\0')) throw Error('Instructions and knowledge must be valid UTF-8 text without null bytes.');

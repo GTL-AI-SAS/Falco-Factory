@@ -11,7 +11,7 @@ const MAX_MESSAGE = 2000;
 const MAX_HISTORY = 8;
 const MAX_HISTORY_ITEM = 1000;
 const MAX_REPLY = 4000;
-const RUNTIME_VERSION = '1.10.0';
+const RUNTIME_VERSION = '1.10.1';
 
 function responseJson(obj, status = 200, headers = {}) {
   return new Response(JSON.stringify(obj), {

@@ -37,7 +37,10 @@ import { createTestLabUi } from './test-lab.js';
   let remoteFetching = false;
   const staleLocalPrompted = new Set();
   let staleLocalPending = null;
+  let pendingLocalProjectDelete = null;
+  let localProjectDeleteBusy = false;
   let remoteFetchSerial = 0;
+  let workerInspectSerial = 0;
   let manageLoadSerial = 0;
   let chatWorker = null;
   let chatRequestSerial = 0;
@@ -46,6 +49,7 @@ import { createTestLabUi } from './test-lab.js';
   let sessionRetry;
   let pageLeaving = false;
   let browserManaged = false;
+  let lastWorkspaceMode = 'create';
   const enc = new TextEncoder();
   const byteLength = t => enc.encode(t).byteLength;
   const provider = () => form.querySelector('input[name="provider"]:checked').value;
@@ -70,9 +74,10 @@ import { createTestLabUi } from './test-lab.js';
   const testLabUi = createTestLabUi({api,sounds,getToken:() => token,getProject:() => managed,
     hasEdits:() => currentManageChanges().changed || Boolean(compiledSections),isBusy:() => Boolean(pollHandle || operationPoll),
     returnToManage:() => switchMode('manage'),editorChanged:() => updateManageDiff()});
-  const connectionUi = createConnectionsUi({ api, getProject: () => managed,
+  const connectionUi = createConnectionsUi({ api, getProject: () => managed, sounds,
     onAssigned: async project => { await loadProjects(); await loadManagedProject(project.folder, { force: true, refresh: false }); },
-    onRemoteChange: () => void refreshRemoteWorkers(), onDiagnostics: () => void checkCloudflare()
+    onRemoteChange: () => void refreshRemoteWorkers(), onDiagnostics: () => void checkCloudflare(),
+    onOpen: () => switchMode('connections'), onClose: () => switchMode(lastWorkspaceMode)
   });
   async function connectStudioSession() {
     if (!browserManaged || pageLeaving || sessionController) return;
@@ -310,9 +315,9 @@ import { createTestLabUi } from './test-lab.js';
     const previous=tokenThresholdState[target];
     if(!previous)tokenThresholdState[target]=storageState;
     else{
-      const cue=storageState.full&&!previous.full?'storage100':storageState.warning&&!previous.warning?'storage80':null;
       tokenThresholdState[target]=storageState;
-      if(cue)sounds.play(cue);
+      if(storageState.full&&!previous.full)sounds.play('storage100');
+      else if(storageState.warning&&!previous.warning)sounds.play('storage80');
     }
     return u.used>u.limit||Boolean(actionError);
   }
@@ -355,11 +360,14 @@ import { createTestLabUi } from './test-lab.js';
     const business = $('business').value.trim();
     const name = workerName();
     const p = provider();
-    $('previewBusiness').textContent = business || 'Your organization';
-    $('previewMessage').textContent = `¡Hola! Soy Falco${business ? ', el asistente de ' + business : ''}. ¿En qué puedo ayudarte?`;
     $('summaryName').textContent = name || '—';
     $('summaryProvider').textContent = p === 'mock' ? 'Mock (legacy)' : `${providerNames[p]} · usage billed`;
     $('summaryModel').textContent = $('model').value.trim() || 'Choose a model';
+    const targetOption = $('createDeploymentTarget').selectedOptions[0];
+    const targetAccountId = targetOption?.dataset.accountId || '';
+    $('summaryAccount').textContent = targetAccountId
+      ? `${targetOption.textContent}`
+      : 'Select deployment target';
     $('summaryOrigin').textContent = `${$('origin').value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean).length} allowed`;
     const n = (byteLength($('faq').value) ? 1 : 0) + (byteLength($('instructions').value) ? 1 : 0);
     $('summaryKnowledge').textContent = n ? `${n} document${n > 1 ? 's' : ''} included` : 'No documents yet';
@@ -419,7 +427,9 @@ import { createTestLabUi } from './test-lab.js';
       provider: provider(), model: $('model').value.trim(), origins: $('origin').value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean),
       instructions: $('instructions').value, faq: $('faq').value, knowledgeMode: knowledgeMode(), actions,
       rateLimit: $('rateLimit').value.trim(), outputFolder: $('outputFolder').value.trim(),
-      accountId: $('accountId').value.trim(), authProfile: $('createAuthProfile').value, force: $('force').checked, historyEnabled: $('historyEnabled').checked,
+      accountId: $('createDeploymentTarget').selectedOptions[0]?.dataset.accountId || '',
+      authProfile: $('createDeploymentTarget').selectedOptions[0]?.dataset.authProfile || '',
+      force: $('force').checked, historyEnabled: $('historyEnabled').checked,
       confirmName: $('confirmName').value.trim(),
       clearFaq: $('force').checked && $('clearFaq').checked,
       clearInstructions: $('force').checked && $('clearInstructions').checked, clearKnowledge: $('clearKnowledge').value.trim(),
@@ -428,8 +438,9 @@ import { createTestLabUi } from './test-lab.js';
       ...(createSections ? { sections: createSections } : {}),
     };
   }
-  function assertLocalConfig() {
+  function assertLocalConfig({ requireAccount = false } = {}) {
     const d = config();
+    if (requireAccount && !/^[a-f0-9]{32}$/i.test(d.accountId || '')) throw new Error('Choose the exact Cloudflare deployment account in the Create panel before deploying. No default account will be substituted.');
     if (!d.business || d.business.length < 2) throw new Error('Enter an organization or project name (at least 2 characters).');
     if (!d.model) throw new Error('Fetch the provider model list and choose an AI model before continuing.');
     if (!/^[a-z][a-z0-9-]{1,61}[a-z0-9]$/.test(d.name)) throw new Error('Worker name must be 3–63 characters, lowercase letters, numbers or hyphens.');
@@ -515,7 +526,7 @@ import { createTestLabUi } from './test-lab.js';
   async function runBuild(mode) {
     setError('');
     try {
-      const d = assertLocalConfig();
+      const d = assertLocalConfig({ requireAccount: mode === 'deploy' });
       if (mode === 'deploy' && d.provider !== 'mock' && !$('apiKey').value.trim()) {
         const answer = window.confirm('No API key is entered in the Studio. If FALCO_PROVIDER_API_KEY is not configured on this computer, deployment will be blocked. Continue?');
         if (!answer) return;
@@ -555,25 +566,174 @@ import { createTestLabUi } from './test-lab.js';
     $('manageErrorMessage').textContent = message || '';
     if (message) $('manageError').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest' });
   }
+  const sidePanelPreferenceKey = 'falco.studio.side-panels.v1';
+  function initializeSidePanels() {
+    let preferences = {};
+    try {
+      const saved = localStorage.getItem(sidePanelPreferenceKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) preferences = parsed;
+      }
+    } catch { /* Private browsing or invalid preferences should never block Studio. */ }
+    for (const panel of document.querySelectorAll('details.side-panel[id]')) {
+      panel.open = preferences[panel.id] === true;
+      panel.addEventListener('toggle', () => {
+        preferences[panel.id] = panel.open;
+        try { localStorage.setItem(sidePanelPreferenceKey, JSON.stringify(preferences)); } catch { /* UI still works without persistence. */ }
+      });
+    }
+  }
+  function setWorkerPanelValue(id, value) {
+    const element = $(id);
+    if (element) element.textContent = value === null || value === undefined || value === '' ? '—' : String(value);
+  }
+  function setWorkerPanelBadge(id, state, label) {
+    const badge = $(id);
+    badge.dataset.state = state;
+    badge.textContent = label;
+  }
+  function selectedCloudflareWorker() {
+    if (managed?.accountId && managed?.name) return { name:managed.name, accountId:managed.accountId,
+      authProfile:managed.authProfile || '', source:'linked', business:managed.business, provider:managed.provider };
+    return remoteSelected?.accountId && remoteSelected?.name ? { ...remoteSelected } : null;
+  }
+  function clearCloudflareWorkerPanel(message = 'Select a deployed Worker to inspect its live Cloudflare configuration.') {
+    ++workerInspectSerial;
+    setWorkerPanelBadge('cloudflareWorkerBadge','idle','NOT SELECTED');
+    $('cloudflareWorkerStatus').textContent = message;
+    $('refreshCloudflareWorker').disabled = true;
+    for (const id of ['cfWorkerName','cfWorkerAccount','cfWorkerConnection','cfWorkerSource','cfWorkerCreated','cfWorkerModified',
+      'cfDeploymentId','cfDeploymentDate','cfDeploymentSource','cfRemoteState','cfCompatibilityDate','cfUsageModel','cfCompatibilityFlags','cfObservability','cfBindingCount',
+      'cfHealthHttp','cfHealthLatency','cfHealthRuntime','cfHealthService']) setWorkerPanelValue(id,'—');
+    $('cfActiveVersions').replaceChildren(Object.assign(document.createElement('span'),{className:'helper',textContent:'No deployment details loaded.'}));
+    $('cfBindingList').replaceChildren(Object.assign(document.createElement('span'),{className:'helper',textContent:'Binding names and types appear after inspection. Values and secrets are never displayed.'}));
+    setWorkerPanelBadge('cfHealthBadge','idle','NOT CHECKED');
+    setWorkerPanelValue('cfHealthSummary','No health check yet.');
+    $('cfWorkerOpen').hidden = true; $('cfWorkerHealthOpen').hidden = true;
+    $('cfInspectionTimestamp').textContent = 'Inspection has not run. Refresh performs read-only Cloudflare API requests and a GET /health check.';
+  }
+  function renderCloudflareWorkerBase(item) {
+    const row = remoteRows.find(candidate => candidate.name === item.name && candidate.accountId?.toLowerCase() === item.accountId.toLowerCase() &&
+      (candidate.authProfile || '') === (item.authProfile || ''));
+    setWorkerPanelValue('cfWorkerName',item.name);
+    setWorkerPanelValue('cfWorkerAccount',`${item.accountId.slice(0,8)}…${item.accountId.slice(-6)}`);
+    setWorkerPanelValue('cfWorkerConnection',item.authProfile || 'Legacy default');
+    setWorkerPanelValue('cfWorkerSource',row?.source === 'linked' || item.source === 'linked' ? 'Linked local source' : row?.source === 'account-mismatch' || item.source === 'account-mismatch' ? 'Account mismatch' : 'Remote only');
+    setWorkerPanelValue('cfWorkerCreated',formatCloudflareDate(row?.createdOn));
+    setWorkerPanelValue('cfWorkerModified',formatCloudflareDate(row?.modifiedOn));
+  }
+  function formatCloudflareDate(value) {
+    if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return '—';
+    return new Date(value).toLocaleString();
+  }
+  function renderCloudflareWorkerInspection(data) {
+    setWorkerPanelValue('cfDeploymentId',data.deployment?.id || (data.deployment?.status === 'none' ? 'No active deployment' : 'Unavailable'));
+    setWorkerPanelValue('cfDeploymentDate',formatCloudflareDate(data.deployment?.createdOn));
+    setWorkerPanelValue('cfDeploymentSource',data.deployment?.source || '—');
+    const versions = $('cfActiveVersions');
+    versions.replaceChildren();
+    if (data.deployment?.versions?.length) {
+      for (const version of data.deployment.versions) {
+        const row = document.createElement('div'); row.className = 'worker-version-entry';
+        const id = document.createElement('code'); id.textContent = version.id;
+        const traffic = document.createElement('strong'); traffic.textContent = version.percentage === null ? 'Traffic share unknown' : `${version.percentage}% traffic`;
+        row.append(id,traffic); versions.append(row);
+      }
+    } else {
+      const empty = document.createElement('span'); empty.className = 'helper';
+      empty.textContent = data.deployment?.status === 'none' ? 'Cloudflare reports no active deployment.' : 'Deployment details are unavailable to this connection.';
+      versions.append(empty);
+    }
+    const settings = data.settings || {};
+    setWorkerPanelValue('cfCompatibilityDate',settings.compatibilityDate || (settings.status === 'unavailable' ? 'Unavailable' : '—'));
+    setWorkerPanelValue('cfUsageModel',settings.usageModel || (settings.status === 'unavailable' ? 'Unavailable' : '—'));
+    setWorkerPanelValue('cfCompatibilityFlags',settings.compatibilityFlags?.length ? settings.compatibilityFlags.join(', ') : settings.status === 'unavailable' ? 'Unavailable' : 'None');
+    setWorkerPanelValue('cfObservability',settings.observabilityEnabled === true ? 'Enabled' : settings.observabilityEnabled === false ? 'Disabled' : 'Unknown');
+    setWorkerPanelValue('cfBindingCount',settings.status === 'unavailable' ? 'Unavailable' : `${settings.bindings?.length || 0} bindings`);
+    const bindingList = $('cfBindingList'); bindingList.replaceChildren();
+    if (settings.bindings?.length) {
+      for (const binding of settings.bindings) {
+        const chip = document.createElement('span'); chip.className = 'worker-binding-chip';
+        chip.textContent = `${binding.name} · ${binding.type}`; bindingList.append(chip);
+      }
+    } else {
+      const empty = document.createElement('span'); empty.className = 'helper';
+      empty.textContent = settings.status === 'unavailable' ? 'Cloudflare Worker settings could not be read.' : 'No bindings were returned.';
+      bindingList.append(empty);
+    }
+    if (data.endpoint && /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i.test(data.endpoint)) {
+      $('cfWorkerOpen').href = data.endpoint; $('cfWorkerOpen').hidden = false;
+    } else $('cfWorkerOpen').hidden = true;
+    if (data.healthUrl && /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/health$/i.test(data.healthUrl)) {
+      $('cfWorkerHealthOpen').href = data.healthUrl; $('cfWorkerHealthOpen').hidden = false;
+    } else $('cfWorkerHealthOpen').hidden = true;
+    const health = data.health || {};
+    const healthLabels = { healthy:'HEALTHY', unhealthy:'UNHEALTHY', unreachable:'UNREACHABLE', unavailable:'UNAVAILABLE' };
+    setWorkerPanelBadge('cfHealthBadge',health.status || 'unavailable',healthLabels[health.status] || 'UNKNOWN');
+    setWorkerPanelValue('cfHealthSummary',health.message || 'Health status unavailable.');
+    setWorkerPanelValue('cfHealthHttp',health.httpStatus ? `HTTP ${health.httpStatus}` : '—');
+    setWorkerPanelValue('cfHealthLatency',Number.isFinite(health.latencyMs) ? `${health.latencyMs} ms` : '—');
+    setWorkerPanelValue('cfHealthRuntime',health.runtimeVersion || '—');
+    setWorkerPanelValue('cfHealthService',health.service || '—');
+    setWorkerPanelBadge('cloudflareWorkerBadge',health.status || 'unavailable',healthLabels[health.status] || 'INSPECTED');
+    const checked = formatCloudflareDate(data.inspectedAt);
+    $('cfInspectionTimestamp').textContent = `Last inspected: ${checked}. Cloudflare binding values and secrets are intentionally hidden.`;
+    $('cloudflareWorkerStatus').textContent = settings.status === 'unavailable' || data.deployment?.status === 'unavailable'
+      ? 'Inspection completed with partial Cloudflare metadata. Check account permissions and refresh.'
+      : health.message || 'Cloudflare inspection completed.';
+  }
+  async function refreshCloudflareWorkerDetails(item = selectedCloudflareWorker()) {
+    if (!item?.accountId || !item?.name) { clearCloudflareWorkerPanel(); return; }
+    const requestId = ++workerInspectSerial;
+    const selected = { name:item.name, accountId:item.accountId, authProfile:item.authProfile || '' };
+    renderCloudflareWorkerBase(item);
+    setWorkerPanelBadge('cloudflareWorkerBadge','loading','CHECKING');
+    $('cloudflareWorkerStatus').textContent = 'Reading Cloudflare deployment, settings and live health…';
+    $('refreshCloudflareWorker').disabled = true;
+    const query = new URLSearchParams({ accountId:selected.accountId, name:selected.name, authProfile:selected.authProfile });
+    try {
+      const data = await api(`/api/cloudflare/workers/inspect?${query}`);
+      if (requestId !== workerInspectSerial) return;
+      const current = selectedCloudflareWorker();
+      if (!current || current.name !== selected.name || current.accountId.toLowerCase() !== selected.accountId.toLowerCase() ||
+          (current.authProfile || '') !== selected.authProfile) return;
+      renderCloudflareWorkerInspection(data);
+    } catch (error) {
+      if (requestId !== workerInspectSerial) return;
+      setWorkerPanelBadge('cloudflareWorkerBadge','error','INSPECTION FAILED');
+      $('cloudflareWorkerStatus').textContent = error.message;
+      setWorkerPanelBadge('cfHealthBadge','unavailable','NOT VERIFIED');
+      setWorkerPanelValue('cfHealthSummary','The inspection request failed. No deployment changes were made.');
+    } finally {
+      if (requestId === workerInspectSerial) $('refreshCloudflareWorker').disabled = false;
+    }
+  }
+
   function switchMode(target) {
-    if (!testLabUi.allowNavigation(target)) return;
-    const isManage = target === 'manage';
-    $('createView').hidden = isManage;
+    if (!['create','manage','connections'].includes(target) || !testLabUi.allowNavigation(target)) return false;
+    if (target !== 'connections') lastWorkspaceMode = target;
+    const isCreate = target === 'create', isManage = target === 'manage', isConnections = target === 'connections';
+    $('createView').hidden = !isCreate;
     $('manageView').hidden = !isManage;
-    $('createNav').classList.toggle('active', !isManage);
+    $('connectionsView').hidden = !isConnections;
+    $('createNav').classList.toggle('active', isCreate);
     $('manageNav').classList.toggle('active', isManage);
-    $('createNav').setAttribute('aria-selected', String(!isManage));
+    $('createNav').setAttribute('aria-selected', String(isCreate));
     $('manageNav').setAttribute('aria-selected', String(isManage));
-    $('createNav').tabIndex = isManage ? -1 : 0;
+    $('createNav').tabIndex = isCreate ? 0 : -1;
     $('manageNav').tabIndex = isManage ? 0 : -1;
-    $('sidebarCreate').classList.toggle('active', !isManage);
+    $('sidebarCreate').classList.toggle('active', isCreate);
     $('sidebarManage').classList.toggle('active', isManage);
-    $(isManage ? 'sidebarCreate' : 'sidebarManage').removeAttribute('aria-current');
-    $(isManage ? 'sidebarManage' : 'sidebarCreate').setAttribute('aria-current', 'page');
-    $('workspaceMode').textContent = isManage ? 'Manage Workers' : 'Create new';
+    $('sidebarConnections').classList.toggle('active', isConnections);
+    for (const id of ['sidebarCreate','sidebarManage','sidebarConnections']) $(id).removeAttribute('aria-current');
+    $(isConnections ? 'sidebarConnections' : isManage ? 'sidebarManage' : 'sidebarCreate').setAttribute('aria-current', 'page');
+    $('workspaceMode').textContent = isConnections ? 'Cloudflare connections' : isManage ? 'Manage Workers' : 'Create new';
     setSidebar(false);
     window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
     if (isManage && !remoteFetching) void refreshRemoteWorkers();
+    if (isConnections) $('connectionManager').hidden = false;
+    return true;
   }
   function setSidebar(open) {
     $('toggleSidebar').setAttribute('aria-expanded', String(open));
@@ -733,6 +893,7 @@ import { createTestLabUi } from './test-lab.js';
         $('manageIdentitySub').textContent = 'Worker deleted remotely; local source retained.';
       }
       remoteSelected = null;
+      clearCloudflareWorkerPanel('Worker deleted from Cloudflare. Local source files, if any, were retained.');
       $('remoteSelection').hidden = true;
       await refreshRemoteWorkers();
       cloudStatus(`${item.name} deleted from Cloudflare. Local files remain for recovery.`);
@@ -761,7 +922,9 @@ import { createTestLabUi } from './test-lab.js';
     $('manageIdentityName').textContent = item.name;
     $('manageIdentitySub').textContent = 'Cloudflare remote · not linked to this Studio';
     updateManageDiff();
-    remoteSelected = { name: item.name, accountId: item.accountId, authProfile: item.authProfile };
+    remoteSelected = { name: item.name, accountId: item.accountId, authProfile: item.authProfile, source:item.source };
+    void refreshCloudflareWorkerDetails(item);
+    setWorkerPanelValue('cfRemoteState','Not linked to a local deployment baseline');
     $('remoteSelection').hidden = false;
     $('remoteSelectedName').textContent = item.name;
     $('remoteSelectedMessage').textContent = item.source === 'account-mismatch'
@@ -791,6 +954,8 @@ import { createTestLabUi } from './test-lab.js';
       announceCloudflareAccount(data.accountId, { force: notify });
       cloudStatus(`${remoteRows.length} deployed Worker${remoteRows.length===1?'':'s'} found · account ${remoteAccount.slice(0,6)}…${remoteAccount.slice(-4)} · refreshed ${new Date(data.checkedAt).toLocaleTimeString()}`);
       renderRemoteWorkers();
+      const selectedWorker = selectedCloudflareWorker();
+      if (selectedWorker) void refreshCloudflareWorkerDetails(selectedWorker);
       maybePromptStaleLocalProjects(data.staleLocalProjects, data.accountId, { force: notify });
     } catch (err) {
       if (requestId !== remoteFetchSerial) return;
@@ -988,6 +1153,7 @@ import { createTestLabUi } from './test-lab.js';
       ++manageLoadSerial;
       ++manageChatSerial;
       managed = null;
+      clearCloudflareWorkerPanel();
       $('testLabEligibility').textContent = '';
       for (const id of ['manageEditorPanel', 'manageProjectInfo', 'manageEditLink', 'manageOpsLink', 'manageLiveLinks', 'manageTestChat']) $(id).hidden = true;
       $('manageIdentityName').textContent = 'Choose a Falco';
@@ -1005,6 +1171,7 @@ import { createTestLabUi } from './test-lab.js';
     const requestId = ++manageLoadSerial;
     ++manageChatSerial;
     managed = null;
+    clearCloudflareWorkerPanel('Loading selected Worker details…');
     for (const id of ['manageEditorPanel', 'manageProjectInfo', 'manageEditLink', 'manageOpsLink']) $(id).hidden = true;
     updateManageDiff();
     setManageError('');
@@ -1049,6 +1216,8 @@ import { createTestLabUi } from './test-lab.js';
       $('managedAccount').textContent = project.accountId ? project.accountId.slice(0,6)+'…'+project.accountId.slice(-4) : 'Not set';
       $('manageIdentityName').textContent = project.name;
       $('manageIdentitySub').textContent = `${project.business} · ${project.provider}`;
+      if (project.accountId) void refreshCloudflareWorkerDetails(project);
+      else clearCloudflareWorkerPanel('This local project has no Cloudflare account assigned.');
       updateManageDiff();
       if (project.accountId) void reviewRemote().catch(error => { if (managed === project) setManageError(error.message); });
       $('upgradeDiagnostics').disabled = true;
@@ -1096,6 +1265,7 @@ import { createTestLabUi } from './test-lab.js';
       for (const project of projects) {
         const option = document.createElement('option'); option.value=project.folder;
         option.textContent=`${project.business} · ${project.name}`; select.append(option);
+        const row = document.createElement('div'); row.className='project-row';
         const item = document.createElement('button'); item.type='button'; item.className='project-item project-click';
         const icon = document.createElement('img'); icon.className='project-icon'; icon.src='/assets/falco-emblem.svg'; icon.alt=''; icon.width=28; icon.height=28;
         const info = document.createElement('div'); info.className='project-text';
@@ -1103,11 +1273,79 @@ import { createTestLabUi } from './test-lab.js';
         const sub = document.createElement('small'); sub.textContent=project.provider+' · manage →';
         info.append(name,sub); item.append(icon,info);
         item.addEventListener('click', () => { switchMode('manage'); void loadManagedProject(project.folder); });
-        list.append(item);
+        const remove = document.createElement('button'); remove.type='button'; remove.className='project-delete';
+        remove.setAttribute('aria-label', `Delete local copy of ${project.name}`);
+        remove.title = 'Delete local copy only';
+        remove.innerHTML = '<svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5h11M7 5V3.2h4V5m-6.5 0 .7 10h7.6l.7-10M7.5 8v4.5m3-4.5v4.5"/></svg>';
+        remove.addEventListener('click', () => openLocalProjectDelete(project));
+        row.append(item,remove); list.append(row);
       }
       if (projects.some(p=>p.folder===chosen)) select.value=chosen;
       else if (managed && projects.some(p=>p.folder===managed.folder)) select.value=managed.folder;
     } catch { /* UI remains usable without project listing */ }
+  }
+  function openLocalProjectDelete(project) {
+    if (pollHandle || operationPoll) { setManageError('Finish the current operation before deleting a local project.'); return; }
+    const isOpen = managed?.folder === project.folder;
+    pendingLocalProjectDelete = { folder: project.folder, name: project.name, revision: project.revision, isOpen };
+    $('deleteLocalProjectName').textContent = project.name;
+    $('deleteLocalProjectBusiness').textContent = `${project.business} · ${project.provider}`;
+    $('deleteLocalProjectUnsaved').hidden = !isOpen;
+    $('deleteLocalProjectConfirmName').value = '';
+    $('confirmDeleteLocalProject').disabled = true;
+    $('deleteLocalProjectError').hidden = true;
+    $('deleteLocalProjectErrorMessage').textContent = '';
+    $('deleteLocalProjectDialog').showModal();
+    $('deleteLocalProjectConfirmName').focus();
+  }
+  function closeLocalProjectDelete() {
+    if ($('deleteLocalProjectDialog').open) $('deleteLocalProjectDialog').close();
+    pendingLocalProjectDelete = null;
+    $('deleteLocalProjectConfirmName').value = '';
+    $('confirmDeleteLocalProject').disabled = true;
+  }
+  async function deleteLocalProject() {
+    const pending = pendingLocalProjectDelete;
+    if (!pending || $('deleteLocalProjectConfirmName').value !== pending.name) return;
+    if (pollHandle || operationPoll) {
+      $('deleteLocalProjectErrorMessage').textContent = 'Finish the current operation before deleting a local project.';
+      $('deleteLocalProjectError').hidden = false;
+      return;
+    }
+    const button = $('confirmDeleteLocalProject');
+    localProjectDeleteBusy = true;
+    button.disabled = true; button.textContent = 'Deleting local copy…';
+    $('cancelDeleteLocalProject').disabled = true; $('closeDeleteLocalProject').disabled = true; $('deleteLocalProjectConfirmName').disabled = true;
+    $('deleteLocalProjectError').hidden = true;
+    try {
+      const result = await api(`/api/projects/${encodeURIComponent(pending.folder)}/delete-local`, {
+        method: 'POST', data: { name: pending.name, confirmName: pending.name, revision: pending.revision, acknowledge: 'DELETE LOCAL COPY' }
+      });
+      if (result.deleted?.folder !== pending.folder || result.deleted?.name !== pending.name || result.remoteResourcesChanged !== false) {
+        throw new Error('Local deletion could not be verified. Refresh the project list before retrying.');
+      }
+      closeLocalProjectDelete();
+      if (managed?.folder === pending.folder) {
+        compiledSections = null;
+        remoteSelected = null;
+        await loadManagedProject('');
+        $('manageProject').value = '';
+      }
+      await loadProjects();
+      cloudStatus(result.operationHistoryCleanupWarning
+        ? `${pending.name} was deleted locally. Its Cloudflare Worker was not changed, but old operation records could not be cleaned up.`
+        : `${pending.name} removed from this computer. Its Cloudflare Worker was not changed.`);
+      if (sounds.enabled) sounds.play('loaded');
+    } catch (error) {
+      $('deleteLocalProjectErrorMessage').textContent = error.message;
+      $('deleteLocalProjectError').hidden = false;
+      sounds.play('error');
+    } finally {
+      localProjectDeleteBusy = false;
+      $('cancelDeleteLocalProject').disabled = false; $('closeDeleteLocalProject').disabled = false; $('deleteLocalProjectConfirmName').disabled = false;
+      button.textContent = 'Delete local copy';
+      button.disabled = !pendingLocalProjectDelete || $('deleteLocalProjectConfirmName').value !== pendingLocalProjectDelete.name;
+    }
   }
   function projectRoute(suffix) { return '/api/projects/' + encodeURIComponent(managed.folder) + '/' + suffix; }
 
@@ -1238,6 +1476,8 @@ import { createTestLabUi } from './test-lab.js';
     const state = await api(projectRoute('remote-state'));
     if (managed !== worker) return;
     remoteReview = state;
+    const remoteStateLabels = { clean:'Clean · matches saved baseline', changed:'Changed · remote drift detected', untracked:'Untracked · no saved baseline', missing:'Missing · Worker not found' };
+    setWorkerPanelValue('cfRemoteState',remoteStateLabels[state.status] || state.status || 'Unknown');
     $('remoteReview').textContent = [
       'Status: ' + state.status,
       state.current && 'Deployment: ' + state.current.deployment,
@@ -1481,7 +1721,8 @@ import { createTestLabUi } from './test-lab.js';
         if (!soundedJobs.has(job.id)) {
           soundedJobs.add(job.id);
           if (soundedJobs.size > 30) soundedJobs.delete(soundedJobs.values().next().value);
-          const cue = job.status === 'failed' || job.status === 'interrupted' ? 'error' : job.status === 'partial' ? 'warning'
+          const cue = job.status === 'failed' || job.status === 'interrupted' ? 'error'
+            : job.status === 'partial' || (job.readiness && job.readiness !== 'ready') ? 'warning'
             : successfulStatuses.includes(job.status) ? (job.status === 'checked' ? 'loaded' : 'success') : null;
           if (cue) sounds.play(cue);
         }
@@ -1597,7 +1838,10 @@ import { createTestLabUi } from './test-lab.js';
       if (state === 'error') (target === 'manage' ? setManageError : setError)(message);
     };
     try {
-      if (!/\.(?:md|txt)$/i.test(file.name)) throw new Error('Choose a .txt or .md file.');
+      const supportedExtension = key === 'actions' ? /\.(?:json|md|txt)$/i : /\.(?:md|txt)$/i;
+      if (!supportedExtension.test(file.name)) {
+        throw new Error(key === 'actions' ? 'Choose a .json, .txt or .md file.' : 'Choose a .txt or .md file.');
+      }
       const mode = target === 'manage' ? managed?.knowledgeMode ?? 'embedded' : knowledgeMode();
       const max = key === 'actions' ? MAX_ACTION_INPUT_BYTES : CONTENT_LIMITS[mode];
       if (file.size > max) throw new Error(`File too large: ${file.name}. Maximum ${Math.round(max / 1000)} KB.`);
@@ -1726,11 +1970,20 @@ import { createTestLabUi } from './test-lab.js';
       });
     }
     $('dismissRemoteWorkerStatus').addEventListener('click', () => cloudStatus(''));
+    $('createDeploymentTarget').addEventListener('change', updateSummary);
     $('closeStaleLocalDialog').addEventListener('click', closeStaleLocalDialog);
     $('keepStaleLocalProjects').addEventListener('click', closeStaleLocalDialog);
     $('deleteStaleLocalProjects').addEventListener('click', () => void deleteStaleLocalProjects());
     $('staleLocalProjectsDialog').addEventListener('cancel', () => { staleLocalPending = null; });
     $('staleLocalProjectsDialog').addEventListener('close', () => { staleLocalPending = null; });
+    $('closeDeleteLocalProject').addEventListener('click', closeLocalProjectDelete);
+    $('cancelDeleteLocalProject').addEventListener('click', closeLocalProjectDelete);
+    $('deleteLocalProjectDialog').addEventListener('cancel', event => { if (localProjectDeleteBusy) { event.preventDefault(); return; } pendingLocalProjectDelete = null; });
+    $('deleteLocalProjectDialog').addEventListener('close', () => { pendingLocalProjectDelete = null; });
+    $('deleteLocalProjectConfirmName').addEventListener('input', () => {
+      $('confirmDeleteLocalProject').disabled = !pendingLocalProjectDelete || $('deleteLocalProjectConfirmName').value !== pendingLocalProjectDelete.name;
+    });
+    $('confirmDeleteLocalProject').addEventListener('click', () => void deleteLocalProject());
     const unlockAudio = async event => {
       if (!event.isTrusted) return;
       await sounds.unlock();
@@ -1822,10 +2075,12 @@ import { createTestLabUi } from './test-lab.js';
     $('sidebarExample').addEventListener('click', loadExample);
     $('sidebarCreate').addEventListener('click', () => switchMode('create'));
     $('sidebarManage').addEventListener('click', () => switchMode('manage'));
+    $('sidebarConnections').addEventListener('click', () => void connectionUi.open());
     $('createNav').addEventListener('click', () => switchMode('create'));
     $('manageNav').addEventListener('click', () => switchMode('manage'));
     $('manageProject').addEventListener('change', () => void loadManagedProject($('manageProject').value));
     $('refreshCloudWorkers').addEventListener('click', () => void refreshRemoteWorkers({ notify: true }));
+    $('refreshCloudflareWorker').addEventListener('click', () => void refreshCloudflareWorkerDetails());
     $('remoteAccountSelect').addEventListener('change', () => void refreshRemoteWorkers());
     $('remoteAccountManual').addEventListener('change', () => void refreshRemoteWorkers());
     $('remoteLinkButton').addEventListener('click', () => { $('importPanel').open = true; $('importPath').focus(); $('importPanel').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest' }); });
@@ -1972,6 +2227,7 @@ import { createTestLabUi } from './test-lab.js';
     window.addEventListener('resize', markCurrentStep);
   }
   async function init() {
+    initializeSidePanels();
     listen();
     intro.start();
     selectedProviderChanged({ clearKey: false });
@@ -1984,7 +2240,7 @@ import { createTestLabUi } from './test-lab.js';
       void connectStudioSession();
       await testLabUi.status();
       await loadProjects();
-      await connectionUi.refresh().catch(error => { $('connectionNotice').textContent = error.message; });
+      await connectionUi.refresh({ verifyAll: true, accountCatalog: true }).catch(error => { $('connectionNotice').textContent = error.message; });
       void checkCloudflare();
     } catch (err) {
       setError(`Local Studio connection failed: ${err.message}`);

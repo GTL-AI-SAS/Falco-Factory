@@ -32,6 +32,23 @@ async function waitForJob(env, id) {
   throw new Error('Job did not finish');
 }
 
+
+test('Cloudflare Connections is a dedicated workspace with Wrangler diagnostics and FOX-compatible state helpers', async t => {
+  const env = await withServer(t, { runner: { connectionStatus: async () => ({ wranglerReady:true,version:'4.166.0',installedVersion:'4.166.0',cliPresent:true,nodeVersion:'v22.16.0',platform:'win32' }) } });
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /id="sidebarConnections"/);
+  assert.match(html, /id="connectionsView" hidden/);
+  assert.match(html, /id="cfIdentity"/);
+  assert.match(html, /id="connectionProfile"[^>]*maxlength="58"/);
+  assert.match(html, /<span class="prefix-name">falco-<\/span>/);
+  assert.doesNotMatch(html, /Delete connection/);
+  const status = await (await fetch(env.url + '/api/connections/status')).json();
+  assert.equal(status.wranglerReady,true);
+  assert.equal(status.installedVersion,'4.166.0');
+  const stateModule = await (await fetch(env.url + '/connection-state.js')).text();
+  assert.match(stateModule,/summarizeConnections/);
+});
+
 test('Falco creation always canonicalizes one mandatory falco- prefix', () => {
   const suffix = configFromForm({ ...baseline, name: 'example-workspace' });
   const full = configFromForm({ ...baseline, name: 'falco-example-workspace' });
@@ -39,6 +56,22 @@ test('Falco creation always canonicalizes one mandatory falco- prefix', () => {
   assert.equal(suffix.name, 'falco-example-workspace');
   assert.equal(full.name, 'falco-example-workspace');
   assert.equal(repeated.name, 'falco-example-workspace');
+});
+
+test('Create form never inherits CLOUDFLARE_ACCOUNT_ID and deployment requires an explicit account selection', () => {
+  const prior = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const environmentAccount = 'b'.repeat(32), selectedAccount = 'a'.repeat(32);
+  process.env.CLOUDFLARE_ACCOUNT_ID = environmentAccount;
+  try {
+    const localOnly = configFromForm({ ...baseline });
+    assert.equal(localOnly.accountId, '', 'a local generation must not inherit the launcher account');
+    assert.throws(() => configFromForm({ ...baseline }, { deployRequested: true }), /choose the exact Cloudflare account/);
+    const pinned = configFromForm({ ...baseline, accountId: selectedAccount }, { deployRequested: true });
+    assert.equal(pinned.accountId, selectedAccount, 'the selected account must override the environment default');
+  } finally {
+    if (prior === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = prior;
+  }
 });
 
 test('form validation: accepts plain business instructions; rejects path traversal and oversized FAQ', () => {
@@ -53,6 +86,18 @@ test('form validation: accepts plain business instructions; rejects path travers
 test('replacement requires typed exact worker name', () => {
   assert.throws(() => configFromForm({ ...baseline, force: true, confirmName: 'wrong' }), /type its exact name/);
   assert.equal(configFromForm({ ...baseline, force: true, confirmName: baseline.name }).force, true);
+});
+
+test('Create exposes one account-first deployment target selector and no conflicting manual account field', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /id="createDeploymentTarget"[^>]*required/);
+  assert.match(html, /id="refreshCreateAccounts"/);
+  assert.match(html, /Create this Worker in Cloudflare account/);
+  assert.doesNotMatch(html, /id="createAuthProfile"/);
+  assert.doesNotMatch(html, /id="createAccountSelect"/);
+  assert.doesNotMatch(html, /id="accountId"/);
+  assert.match(html, /id="summaryAccount"/);
 });
 
 test('create form renders falco- as a fixed prefix before a suffix-only input', async t => {
@@ -82,17 +127,22 @@ test('generic starter example loads neutral knowledge and GET/POST/PATCH/archive
 });
 
 
-test('create and edit import .txt/.md into all three text editors and keep history opt-in', async t => {
+test('create and edit import .txt/.md into knowledge editors and .json/.txt/.md into action editors', async t => {
   const env = await withServer(t);
   const html = await (await fetch(env.url)).text();
-  for (const id of ['instructionsFile','faqFile','actionsFile','manageInstructionsFile','manageFaqFile','manageActionsFile']) {
+  for (const id of ['instructionsFile','faqFile','manageInstructionsFile','manageFaqFile']) {
     assert.match(html, new RegExp(`id=\"${id}\"[^>]*accept=\"\.md,\.txt`));
+    assert.doesNotMatch(html.match(new RegExp(`<input[^>]*id=\"${id}\"[^>]*>`))?.[0] ?? '', /\.json/);
+  }
+  for (const id of ['actionsFile','manageActionsFile']) {
+    assert.match(html, new RegExp(`id=\"${id}\"[^>]*accept=\"\.json,\.md,\.txt,application\/json`));
   }
   assert.match(html, /id=\"historyEnabled\"/);
   assert.match(html, /id=\"manageHistoryEnabled\"/);
   assert.match(html, /3 prior content versions for 7 days/);
   const app = await fs.readFile(new URL('../ui/app.js', import.meta.url), 'utf8');
   assert.match(app, /new TextDecoder\('utf-8', \{ fatal: true \}\)/);
+  assert.ok(app.includes("key === 'actions' ? /\\.(?:json|md|txt)$/i : /\\.(?:md|txt)$/i"));
   assert.match(app, /api\('\/api\/actions\/validate'/);
   assert.match(app, /setManagedHistoryEnabled/);
   assert.equal(configFromForm({ ...baseline }).historyEnabled, undefined, 'new projects keep local history off by default');
@@ -151,6 +201,22 @@ test('provider model catalog endpoint is local-token protected and proxies the s
     assert.equal(upstream.headers.Authorization,'Bearer provider-secret');
     assert.equal(JSON.stringify(response.body).includes('provider-secret'),false);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test('dashboard side panels start collapsed, remember explicit preferences, and expose live Cloudflare Worker diagnostics', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  const sidePanels = [...html.matchAll(/<details\b[^>]*class="[^"]*\bside-panel\b[^"]*"[^>]*>/g)].map(match => match[0]);
+  assert.ok(sidePanels.length >= 8, 'Create and Manage keep their optional panels');
+  assert.ok(sidePanels.every(tag => !/\sopen(?:\s|>|=)/.test(tag)), 'every optional side panel starts collapsed');
+  assert.doesNotMatch(html, /assistantPreviewPanel|previewBusiness|previewMessage|Assistant preview/);
+  for (const id of ['cloudflareWorkerPanel','cfWorkerName','cfWorkerAccount','cfDeploymentId','cfActiveVersions',
+    'cfCompatibilityDate','cfCompatibilityFlags','cfRemoteState','cfBindingList','cfHealthBadge','refreshCloudflareWorker']) assert.match(html,new RegExp(`id="${id}"`));
+  const app = await fs.readFile(new URL('../ui/app.js', import.meta.url), 'utf8');
+  assert.match(app,/falco\.studio\.side-panels\.v1/);
+  assert.match(app,/localStorage\.setItem\(sidePanelPreferenceKey/);
+  assert.match(app,/api\(`\/api\/cloudflare\/workers\/inspect\?/);
+  assert.doesNotMatch(app,/\$\('previewBusiness'\)|\$\('previewMessage'\)/);
 });
 
 test('Studio exposes confirmed stale-local cleanup and dismissible alerts without a sidebar cinematic widget', async t => {
@@ -320,12 +386,14 @@ test('default mode never overwrites existing generated project', async t => {
 
 test('UI deploy supplies key to Wrangler adapter without including it in job or generated files', async t => {
   let capturedKey = '';
+  const accountId = 'a'.repeat(32);
   const env = await withServer(t, { runner: {
-    deploy: async (c, options) => { capturedKey = options.apiKey; options.logger('Authentication: OK'); return { status: 'deployed', url: 'https://falco-ui-ai.gtl-ai.workers.dev', secret: 'configured' }; },
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
+    deploy: async (c, options) => { capturedKey = options.apiKey; options.logger('Authentication: OK'); assert.equal(c.accountId, accountId); return { status: 'deployed', url: 'https://falco-ui-ai.gtl-ai.workers.dev', secret: 'configured' }; },
     smoke: async () => ({ health: { status: 'ok' }, chat: null }),
   } });
   const key = 'secret-UNIT-TEST-ONLY-do-not-persist';
-  const request = { ...baseline, name: 'falco-ui-ai', provider: 'openai', model: 'gpt-5.4-mini', apiKey: key, mode: 'deploy' };
+  const request = { ...baseline, name: 'falco-ui-ai', provider: 'openai', model: 'gpt-5.4-mini', accountId, apiKey: key, mode: 'deploy' };
   const started = await env.post('/api/jobs', request);
   assert.equal(started.code, 202);
   assert.ok(!JSON.stringify(started.body).includes(key));
@@ -338,9 +406,40 @@ test('UI deploy supplies key to Wrangler adapter without including it in job or 
   assert.ok(!generated.includes(key));
 });
 
+test('Create deployment endpoint rejects a missing account even when the launcher exports a default account', async t => {
+  const prior = process.env.CLOUDFLARE_ACCOUNT_ID;
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'b'.repeat(32);
+  try {
+    const env = await withServer(t);
+    const response = await env.post('/api/jobs', { ...baseline, apiKey:'test-provider-key', mode:'deploy' });
+    assert.equal(response.code, 400);
+    assert.match(response.body.error, /choose the exact Cloudflare account/i);
+  } finally {
+    if (prior === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = prior;
+  }
+});
+
+test('deployment is blocked before generation when Wrangler resolves a different Cloudflare account', async t => {
+  const selectedAccount = 'a'.repeat(32), resolvedAccount = 'b'.repeat(32);
+  let generated = false, deployed = false;
+  const env = await withServer(t, { runner: {
+    session: async () => ({ accountId: resolvedAccount }),
+    generate: async c => { generated = true; return { config:c, files:[] }; },
+    deploy: async () => { deployed = true; return { status:'deployed', url:'https://wrong-account.example.workers.dev' }; }
+  } });
+  const started = await env.post('/api/jobs', { ...baseline, accountId:selectedAccount, apiKey:'test-provider-key', mode:'deploy' });
+  assert.equal(started.code, 202);
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'failed');
+  assert.match(job.error, /account verification mismatch/i);
+  assert.equal(generated, false, 'project generation must not start when the selected account does not match');
+  assert.equal(deployed, false, 'no Cloudflare deployment may occur after an account mismatch');
+});
+
 test('paid provider deployment requires key, but preview and generate-only do not', async t => {
   const env = await withServer(t);
-  const d = { ...baseline, provider: 'gemini', model: 'gemini-2.5-flash' };
+  const d = { ...baseline, provider: 'gemini', model: 'gemini-2.5-flash', accountId: 'a'.repeat(32) };
   assert.equal((await env.post('/api/preview', d)).code, 200);
   const blocked = await env.post('/api/jobs', { ...d, mode: 'deploy' });
   assert.equal(blocked.code, 400);
@@ -350,16 +449,42 @@ test('paid provider deployment requires key, but preview and generate-only do no
 });
 
 test('deployment partial failure reports status correctly; no false success', async t => {
+  const accountId = 'a'.repeat(32);
   const env = await withServer(t, { runner: {
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
     deploy: async () => ({ status: 'deployed_without_secret', url: 'https://falco-ui-test.gtl-ai.workers.dev', secret: 'not configured', secretError: 'Secure secret configuration is incomplete.' }),
   } });
-  const started = await env.post('/api/jobs', { ...baseline, apiKey:'test-provider-key', mode: 'deploy' });
+  const started = await env.post('/api/jobs', { ...baseline, accountId, apiKey:'test-provider-key', mode: 'deploy' });
   const job = await waitForJob(env, started.body.job.id);
   assert.equal(job.status, 'partial');
   assert.equal(job.partial, true);
   assert.match(job.events.map(e => e.message).join(' '), /secret configuration is incomplete/);
 });
 
+
+test('confirmed deployment remains deployed when post-deployment verification fails', async t => {
+  const accountId = 'a'.repeat(32);
+  const verification = {
+    health:true,cors:false,chat:null,action:null,
+    healthStatus:'pass',corsStatus:'failed',chatStatus:'skipped',actionStatus:'not_configured'
+  };
+  const env = await withServer(t, { runner: {
+    session: async c => ({ accountId:c.accountId, authProfile:c.authProfile || '' }),
+    deploy: async () => ({ status:'deployed', url:'https://falco-ui-ai.gtl-ai.workers.dev', secret:'configured' }),
+    smoke: async () => { throw Object.assign(new Error('CORS preflight failed for http://localhost:3000 (HTTP 404).'), { verification }); }
+  }});
+  const started = await env.post('/api/jobs', {
+    ...baseline, name:'falco-ui-ai', accountId, apiKey:'test-provider-key', mode:'deploy'
+  });
+  assert.equal(started.code, 202);
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'deployed', 'a verified active Cloudflare version remains a successful deployment');
+  assert.equal(job.partial, false);
+  assert.equal(job.readiness, 'verification incomplete');
+  assert.match(job.error, /Deployment succeeded, but post-deployment verification is incomplete/);
+  assert.equal(job.verification.corsStatus, 'failed');
+  assert.ok(job.events.some(event => event.stage === 'warning' && /Deployment succeeded/.test(event.message)));
+});
 
 test('action verification configuration requires an existing action and an explicit test message', () => {
   const action = [{ id:'workspace.open_view', description:'Open a workspace view when requested.', parameters:{ view:{ type:'string', enum:['overview','projects','support'] } } }];
@@ -374,7 +499,9 @@ test('action verification configuration requires an existing action and an expli
 test('action verification after deployment is opt-in and uses one request to check chat plus proposal', async t => {
   let captured;
   const action = [{ id:'workspace.open_view', description:'Open a workspace view when requested.', parameters:{ view:{ type:'string', enum:['overview','projects','support'] } } }];
+  const accountId = 'a'.repeat(32);
   const env = await withServer(t, { runner: {
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
     deploy: async () => ({ status:'deployed', url:'https://falco-ui-ai.gtl-ai.workers.dev', secret:'preserved (not changed)' }),
     smoke: async (url, options) => {
       captured = { url, options };
@@ -385,7 +512,7 @@ test('action verification after deployment is opt-in and uses one request to che
     }
   }});
   const request = { ...baseline, name:'falco-ui-ai', provider:'gemini', model:'gemini-2.5-flash',
-    apiKey:'test-provider-key', actions:action, checkAction:true, actionMessage:'Please open the overview.', mode:'deploy' };
+    accountId, apiKey:'test-provider-key', actions:action, checkAction:true, actionMessage:'Please open the overview.', mode:'deploy' };
   const started = await env.post('/api/jobs', request);
   assert.equal(started.code, 202);
   const job = await waitForJob(env, started.body.job.id);
@@ -398,7 +525,9 @@ test('action verification after deployment is opt-in and uses one request to che
 });
 
 test('Studio explains untested provider and action checks with explicit statuses', async t => {
+  const accountId = 'a'.repeat(32);
   const env = await withServer(t, { runner: {
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
     deploy: async () => ({ status:'deployed', url:'https://falco-ui-ai.gtl-ai.workers.dev', secret:'preserved (not changed)' }),
     smoke: async () => ({ health:{status:'ok'}, chat:null, verification:{
       health:true,cors:true,chat:null,action:null,
@@ -406,7 +535,7 @@ test('Studio explains untested provider and action checks with explicit statuses
     }})
   }});
   const request = { ...baseline, name:'falco-ui-ai', provider:'gemini', model:'gemini-2.5-flash',
-    apiKey:'test-provider-key', mode:'deploy' };
+    accountId, apiKey:'test-provider-key', mode:'deploy' };
   const started = await env.post('/api/jobs', request);
   const job = await waitForJob(env, started.body.job.id);
   assert.equal(job.verification.chatStatus, 'not_authorized');

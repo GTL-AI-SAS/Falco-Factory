@@ -15,7 +15,7 @@ import { assignProjectConnection } from '../lib/project-connection.mjs';
 import { normalizeConfig } from '../lib/args.mjs';
 import { generate } from '../lib/generate.mjs';
 import { readProject, asGenerateConfig, importLocalProject } from '../lib/projects.mjs';
-import { createUiServer, configFromForm } from '../lib/ui-server.mjs';
+import { createUiServer, configFromForm, wranglerStatus } from '../lib/ui-server.mjs';
 import { persistedJob } from '../lib/operation-history.mjs';
 import { saveRemote } from '../lib/remote-state.mjs';
 import { stageDeployment, publishVersion, replaceProviderSecret } from '../lib/management.mjs';
@@ -51,6 +51,35 @@ async function project(root, name, authProfile = '', accountId = A, knowledgeMod
   config.faq = 'Public FAQ'; config.instructions = 'Public instructions'; await generate(config);
   return readProject(root, name);
 }
+
+
+
+test('Wrangler status checks the pinned package version and real CLI entry point', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'falco-wrangler-status-'));
+  t.after(() => fs.rm(root,{recursive:true,force:true}));
+  assert.equal((await wranglerStatus(root)).wranglerReady,false);
+  const dir=path.join(root,'node_modules','wrangler');
+  await fs.mkdir(path.join(dir,'bin'),{recursive:true});
+  await fs.writeFile(path.join(dir,'package.json'),JSON.stringify({version:'4.166.0'}));
+  assert.equal((await wranglerStatus(root)).wranglerReady,false,'package without CLI must not be considered installed');
+  await fs.writeFile(path.join(dir,'bin','wrangler.js'),'');
+  const status=await wranglerStatus(root);
+  assert.equal(status.wranglerReady,true); assert.equal(status.installedVersion,'4.166.0'); assert.equal(status.cliPresent,true);
+});
+
+test('Wrangler profile discovery returns useful sanitized diagnostics without leaking credential material', async () => {
+  await assert.rejects(listAuthProfiles({ wrangler:async()=>({code:1,stdout:'',stderr:'Error: CLOUDFLARE_API_TOKEN=top-secret-value\nAuthorization: Bearer abc.def.ghi'}),env:{} }), error => {
+    assert.match(error.message,/Wrangler profile discovery failed \(exit code 1\)/);
+    assert.match(error.message,/REDACTED/);
+    assert.doesNotMatch(error.message,/top-secret-value|abc\.def\.ghi/);
+    return true;
+  });
+  await assert.rejects(listAuthProfiles({ wrangler:async()=>{throw new Error('Bearer xyz.secret.token');},env:{} }), error => {
+    assert.match(error.message,/Could not start Wrangler profile discovery/);
+    assert.doesNotMatch(error.message,/xyz\.secret\.token/);
+    return true;
+  });
+});
 
 test('official profile list adapter enumerates multiple profiles and fails closed on schema drift', () => {
   assert.deepEqual(parseAuthProfiles(table(['team-a','Personal_2'])), ['team-a','Personal_2']);
@@ -283,13 +312,18 @@ test('Studio authenticates asynchronously, rejects unauthenticated operations, s
   assert.equal(status.operation.status,'cancelled'); assert.doesNotMatch(JSON.stringify(status),/RAW_ACCESS_TOKEN/);
 });
 
-test('Studio deletion requires an up-to-date assigned-project warning and never removes local projects or remote resources', async t => {
-  const deleted = []; const e = await server(t, { connections: { list: async () => [], delete: async p => deleted.push(p) } });
-  const p = await project(e.root,'falco-delete-profile','team-a');
-  const input = { authProfile:'team-a',confirmation:'team-a',acknowledge:'DELETE CONNECTION',projects:[] };
-  assert.equal((await e.post('/api/connections/delete',input)).status,400); assert.equal(deleted.length,0);
-  input.projects = [p.name]; assert.equal((await e.post('/api/connections/delete',input)).status,200);
-  assert.deepEqual(deleted,['team-a']); assert.equal((await readProject(e.root,p.folder)).authProfile,'team-a');
+test('Studio does not expose Wrangler profile deletion because credentials are shared with FOX and other applications', async t => {
+  let deleted = false; const e = await server(t, { connections: { list: async () => [], delete: async () => { deleted = true; } } });
+  const p = await project(e.root,'falco-shared-profile','team-a');
+  const response = await e.post('/api/connections/delete',{ authProfile:'team-a',confirmation:'team-a',acknowledge:'DELETE CONNECTION',projects:[p.name] });
+  assert.equal(response.status,404); assert.equal(deleted,false);
+  assert.equal((await readProject(e.root,p.folder)).authProfile,'team-a');
+});
+
+test('new Falco OAuth profiles require the falco- namespace prefix', async t => {
+  const e = await server(t,{connections:{list:async()=>[],authenticate:async()=>({})}});
+  assert.equal((await e.post('/api/connections/authenticate',{authProfile:'team-new',name:'New',newConnection:true})).status,400);
+  assert.equal((await e.post('/api/connections/authenticate',{authProfile:'falco-team-new',name:'New',newConnection:true})).status,202);
 });
 
 test('reauthentication reports account access lost by assigned projects and retains their assignments', async t => {

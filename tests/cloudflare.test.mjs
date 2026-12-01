@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { normalizeCloudflareWorkers, mergeRemoteWithLocal, discoverCloudflareWorkers, findStaleLocalFalcoProjects } from '../lib/cloudflare-workers.mjs';
+import { normalizeCloudflareWorkers, mergeRemoteWithLocal, discoverCloudflareWorkers, findStaleLocalFalcoProjects, inspectCloudflareWorker } from '../lib/cloudflare-workers.mjs';
 import { createUiServer } from '../lib/ui-server.mjs';
 import { normalizeConfig } from '../lib/args.mjs';
 import { generate } from '../lib/generate.mjs';
@@ -14,7 +14,7 @@ const SCRIPTS=[{id:'falco-example',created_on:'2026-11-21T12:00:00Z'},{id:'falco
 
 function mock() { return SCRIPTS.map(x => ({name:x.id,createdOn:x.created_on||null,modifiedOn:x.modified_on||null})); }
 
-async function makeServer(t, { withLocal=false, workerList=mock(), cloudWorks }={}) {
+async function makeServer(t, { withLocal=false, workerList=mock(), cloudWorks, inspectWorker }={}) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-cloud-list-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   if(withLocal){
@@ -23,7 +23,7 @@ async function makeServer(t, { withLocal=false, workerList=mock(), cloudWorks }=
     await generate(c);
   }
   const calls=[];
-  const server=createUiServer({root,port:0,runner:{cloudWorkers: cloudWorks || (async({accountId})=>{calls.push(accountId);return {accountId:accountId||ID,workers:workerList};})}});
+  const server=createUiServer({root,port:0,runner:{cloudWorkers: cloudWorks || (async({accountId})=>{calls.push(accountId);return {accountId:accountId||ID,workers:workerList};}), ...(inspectWorker ? {inspectWorker} : {})}});
   const base=await server.listen();
   const bootstrap=await (await fetch(base+'/api/bootstrap')).json();
   t.after(()=>server.close());
@@ -212,4 +212,54 @@ test('merger isolates Workers from separate accounts',()=>{
   const list=[{name:'falco-one'}];
   assert.equal(mergeRemoteWithLocal(list,[linked],ID)[0].source,'linked');
   assert.equal(mergeRemoteWithLocal(list,[linked],OTHER)[0].source,'account-mismatch');
+});
+
+
+test('Cloudflare Worker inspection returns useful deployment and health metadata without binding values',async()=>{
+  const calls=[];
+  const result=await inspectCloudflareWorker({accountId:ID,name:'falco-example',authProfile:'team',
+    sessionProvider:async input=>{assert.deepEqual(input,{accountId:ID,authProfile:'team'});return {accountId:ID,token:'never-return-this'};},
+    cloudflareGet:async (_session,endpoint)=>{
+      calls.push(endpoint);
+      if(endpoint==='/workers/scripts/falco-example')return {found:true};
+      if(endpoint.endsWith('/deployments'))return {found:true,result:{deployments:[{id:'deployment-123',created_on:'2026-12-01T12:00:00Z',source:'api',versions:[{version_id:'version-abc',percentage:100}]}]}};
+      if(endpoint.endsWith('/settings'))return {found:true,result:{compatibility_date:'2026-11-30',compatibility_flags:['nodejs_compat'],usage_model:'standard',observability:{enabled:true},bindings:[{name:'PROVIDER_API_KEY',type:'secret_text',text:'DO_NOT_LEAK'},{name:'CLIENT_ACTIONS_JSON',type:'plain_text',text:'ALSO_DO_NOT_LEAK'}]}};
+      if(endpoint==='/workers/subdomain')return {found:true,result:{subdomain:'demo-account'}};
+      throw Error('unexpected Cloudflare endpoint '+endpoint);
+    },
+    fetcher:async (url,options)=>{assert.equal(url,'https://falco-example.demo-account.workers.dev/health');assert.equal(options.method,'GET');return Response.json({status:'ok',service:'falco',business:'Example Workspace',runtimeVersion:'1.10.1'});},
+    now:()=>new Date('2026-12-01T12:30:00Z')
+  });
+  assert.deepEqual(calls,['/workers/scripts/falco-example','/workers/scripts/falco-example/deployments','/workers/scripts/falco-example/settings','/workers/subdomain']);
+  assert.equal(result.name,'falco-example');assert.equal(result.accountId,ID);
+  assert.equal(result.endpoint,'https://falco-example.demo-account.workers.dev');
+  assert.equal(result.deployment.id,'deployment-123');assert.deepEqual(result.deployment.versions,[{id:'version-abc',percentage:100}]);
+  assert.equal(result.settings.compatibilityDate,'2026-11-30');assert.equal(result.settings.observabilityEnabled,true);
+  assert.deepEqual(result.settings.bindings,[{name:'PROVIDER_API_KEY',type:'secret_text'},{name:'CLIENT_ACTIONS_JSON',type:'plain_text'}]);
+  assert.equal(result.health.status,'healthy');assert.equal(result.health.runtimeVersion,'1.10.1');
+  assert.equal(result.inspectedAt,'2026-12-01T12:30:00.000Z');
+  assert.ok(!JSON.stringify(result).includes('DO_NOT_LEAK'));assert.ok(!JSON.stringify(result).includes('ALSO_DO_NOT_LEAK'));assert.ok(!JSON.stringify(result).includes('never-return-this'));
+});
+
+test('Cloudflare Worker inspection degrades safely when health or optional metadata is unavailable',async()=>{
+  const result=await inspectCloudflareWorker({accountId:ID,name:'falco-example',
+    sessionProvider:async ({accountId})=>({accountId,token:'secret'}),
+    cloudflareGet:async (_session,endpoint)=>endpoint==='/workers/scripts/falco-example'?{found:true}
+      :endpoint==='/workers/subdomain'?{found:true,result:{subdomain:'demo-account'}}:{found:false},
+    fetcher:async()=>{throw Error('network detail should not be returned');}
+  });
+  assert.equal(result.deployment.status,'unavailable');assert.equal(result.settings.status,'unavailable');
+  assert.equal(result.health.status,'unreachable');assert.doesNotMatch(JSON.stringify(result),/network detail|secret/);
+});
+
+test('Cloudflare Worker inspection refuses invalid names and account mismatches before reading metadata',async()=>{
+  await assert.rejects(inspectCloudflareWorker({accountId:ID,name:'fox-worker'}),/valid Falco Worker/);
+  await assert.rejects(inspectCloudflareWorker({accountId:ID,name:'falco-example',sessionProvider:async()=>({accountId:OTHER,token:'secret'})}),/account mismatch/);
+});
+
+test('read-only Cloudflare Worker inspection route validates identity and returns only inspection data',async t=>{
+  const e=await makeServer(t,{inspectWorker:async input=>({name:input.name,accountId:input.accountId,endpoint:'https://falco-example.demo.workers.dev',health:{status:'healthy'}})});
+  const good=await e.get(`/api/cloudflare/workers/inspect?accountId=${ID}&name=falco-example&authProfile=team`);
+  assert.equal(good.status,200);assert.equal(good.body.health.status,'healthy');
+  assert.equal((await e.get(`/api/cloudflare/workers/inspect?accountId=${ID}&name=fox-worker`)).status,400);
 });

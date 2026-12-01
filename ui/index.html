@@ -31,6 +31,7 @@
       <nav class="nav-group" aria-label="Studio navigation">
         <button type="button" class="nav-link active" id="sidebarCreate" aria-current="page"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg> Create new</button>
         <button type="button" class="nav-link" id="sidebarManage"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="13" height="13" rx="2"/><path d="M2.5 10h13M6 6h.01M6 13h.01"/></svg> Manage Workers</button>
+        <button type="button" class="nav-link" id="sidebarConnections"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 9 3l6 4.5M4.5 7v7.5h9V7M7 14.5v-4h4v4"/><path d="M2 7.5h12"/></svg> Cloudflare connections</button>
         <button type="button" class="nav-link example-link" id="sidebarExample"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h6m-5 0v5l-4 6a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l-4-6V3M5.5 11h7"/></svg> Load generic example</button>
       </nav>
       <div class="project-group">
@@ -58,26 +59,12 @@
           </div>
         </details>
         <button type="button" id="soundToggle" class="auth-small-button sound-toggle" aria-pressed="true" aria-label="Interface sounds" title="Mute interface sounds"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 4.5 7H2v4h2.5L8 14V4Z"/><path class="sound-waves" d="M11 6a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="sound-muted" d="m11 7 4 4m0-4-4 4"/></svg><span id="soundLabel">Sounds on</span></button>
-        <div class="side-footer"><span>127.0.0.1</span><span>v1.10.0</span></div>
+        <div class="side-footer"><span>127.0.0.1</span><span>v1.10.4</span></div>
       </div>
       </div>
     </aside>
 
     <main class="workspace">
-      <section class="panel connections-panel" id="connectionManager" hidden aria-label="Cloudflare connections">
-        <header class="panel-header"><div><h2>Cloudflare connections</h2><p>Connect identities once. Choose a connection and account separately for each project.</p></div><button class="btn ghost" type="button" id="closeConnections">Close</button></header>
-        <div class="action-help-row"><button class="btn outline" type="button" id="addConnection">+ Add Cloudflare connection</button><button class="btn ghost" type="button" id="refreshConnections">Refresh connections</button></div>
-        <p id="connectionNotice" class="helper" role="status" aria-live="polite"></p>
-        <div id="connectionCards" class="connection-cards"></div>
-        <div id="connectionEditor" class="connection-editor" hidden>
-          <h3 id="connectionEditorTitle">Add Cloudflare connection</h3>
-          <div class="form-grid two"><div class="field"><label for="connectionName">Connection name</label><input id="connectionName" maxlength="80" placeholder="GTL AI" /></div><div class="field"><label for="connectionProfile">Wrangler profile name</label><input id="connectionProfile" maxlength="64" placeholder="gtl-ai" pattern="[a-zA-Z0-9_-]+" /></div></div>
-          <p class="helper">Your browser opens Cloudflare authorization. Sign in with the desired identity and select the accounts to authorize. Credentials stay in Wrangler’s encrypted OS storage.</p>
-          <div class="field" id="connectionDefaultField" hidden><label for="connectionDefault">Default account</label><select class="styled-select" id="connectionDefault"></select></div>
-          <div class="action-help-row"><button type="button" class="btn outline" id="authenticateConnection">Connect in browser</button><button type="button" class="btn ghost" id="saveConnection" hidden>Save connection details</button><button type="button" class="btn ghost" id="dismissConnectionEditor">Cancel</button></div>
-        </div>
-        <div id="connectionProgress" hidden><p id="connectionProgressText" role="status" aria-live="polite"></p><button type="button" class="btn ghost" id="cancelConnectionAuth">Cancel authentication</button></div>
-      </section>
       <header class="topbar" id="workspaceHeader">
         <div class="breadcrumb"><span>Studio</span><span class="slash" aria-hidden="true">/</span><strong id="workspaceMode">Create new</strong></div>
         <div class="topbar-right"><span class="local-indicator"><i></i> Local Studio</span></div>
@@ -97,6 +84,15 @@
           <div id="staleLocalError" class="form-error alert-inline" role="alert" hidden><span id="staleLocalErrorMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="staleLocalError" aria-label="Dismiss error">×</button></div>
           <div class="action-help-row stale-local-actions"><button type="button" id="keepStaleLocalProjects" class="btn ghost">Keep local projects</button><button type="button" id="deleteStaleLocalProjects" class="btn danger">Delete local copies</button></div>
         </dialog>
+        <dialog id="deleteLocalProjectDialog" class="lab-dialog local-delete-dialog" aria-labelledby="deleteLocalProjectHeading">
+          <div class="stale-local-heading"><h2 id="deleteLocalProjectHeading">Delete local project?</h2><button type="button" id="closeDeleteLocalProject" class="alert-dismiss" aria-label="Close local deletion dialog">×</button></div>
+          <p>This permanently removes the selected Falco project from this computer, including its source files and local snapshots. It does <strong>not</strong> delete, disable or modify the Cloudflare Worker. The deployed Worker remains online.</p>
+          <div class="local-delete-target"><strong id="deleteLocalProjectName"></strong><small id="deleteLocalProjectBusiness"></small></div>
+          <p id="deleteLocalProjectUnsaved" class="local-delete-unsaved" hidden>Warning: this project is currently open and has unsaved editor changes. Those local edits will be discarded too.</p>
+          <div class="field"><label for="deleteLocalProjectConfirmName">Type the exact project name to confirm</label><input id="deleteLocalProjectConfirmName" autocomplete="off" spellcheck="false" placeholder="falco-project-name" /></div>
+          <div id="deleteLocalProjectError" class="form-error alert-inline" role="alert" hidden><span id="deleteLocalProjectErrorMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="deleteLocalProjectError" aria-label="Dismiss error">×</button></div>
+          <div class="action-help-row stale-local-actions"><button type="button" id="cancelDeleteLocalProject" class="btn ghost">Keep project</button><button type="button" id="confirmDeleteLocalProject" class="btn danger" disabled>Delete local copy</button></div>
+        </dialog>
         <dialog id="testLabLaunch" class="lab-dialog">
           <form id="labLaunchForm">
             <h2>Open Test Lab</h2><p>Create a disposable, authenticated Cloudflare Worker Preview. This runs one real provider verification request and may incur provider charges.</p>
@@ -107,6 +103,27 @@
             <div class="action-help-row"><button class="btn primary" type="submit">Start isolated Preview</button><button id="labLaunchCancel" class="btn ghost" type="button">Cancel</button></div>
           </form>
         </dialog>
+        <section id="connectionsView" hidden aria-label="Cloudflare connections workspace">
+          <header class="connections-hero">
+            <div><span class="hero-kicker">CLOUDFLARE / AUTHENTICATION</span><h1>Connect to Cloudflare.</h1><p>Manage Wrangler OAuth profiles, verify account access, and choose explicit deployment accounts for your Falcos.</p></div>
+            <div class="connections-hero-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 31a9 9 0 0 1 2-17 12 12 0 0 1 23 4 7 7 0 0 1-1 14H12Z"/><path d="M19 25h10m-5-5v10"/></svg></div>
+          </header>
+          <section class="panel connections-panel" id="connectionManager" aria-label="Cloudflare connections">
+            <header class="panel-header"><div><h2>Cloudflare connections</h2><p>One secure identity can access multiple accounts. Assign a profile and account separately to each Falco.</p></div></header>
+            <div class="connection-toolbar"><button class="btn outline" type="button" id="refreshConnections">↻ Refresh &amp; verify accounts</button><button class="btn ghost" type="button" id="closeConnections">Back to workspace</button></div>
+            <p id="connectionNotice" class="helper" role="status" aria-live="polite">Checking Wrangler…</p>
+            <div id="cfIdentity" class="connection-identity" aria-live="polite"><strong>No verified Cloudflare account yet</strong><p>Verify an existing Wrangler profile or connect a new account below.</p></div>
+            <div id="connectionCards" class="connection-cards"></div>
+            <section id="connectionEditor" class="connection-editor connection-new-panel">
+              <header><div><h3>New connection</h3><p class="helper">Authorize an additional Cloudflare identity in your browser.</p></div><button type="button" class="btn ghost compact" id="addConnection">＋ New connection</button></header>
+              <div class="form-grid two"><div class="field"><label for="connectionName">Connection name</label><input id="connectionName" maxlength="80" placeholder="GTL AI" autocomplete="off" /></div><div class="field"><label for="connectionProfile">Wrangler profile</label><div class="input-prefix"><span class="prefix"><span class="prefix-name">falco-</span></span><input id="connectionProfile" maxlength="58" placeholder="team" pattern="[a-zA-Z0-9_-]+" spellcheck="false" /></div></div></div>
+              <p class="helper">New Falco profiles use the <code>falco-</code> prefix. Existing Wrangler profiles remain available. Credentials are stored by Wrangler in encrypted OS storage, never in this browser or Falco project files.</p>
+              <p class="helper">Reauthentication changes the shared Wrangler credential for FOX and any other application using the same profile. Falco does not expose a profile-delete action, to avoid breaking other applications.</p>
+              <div class="action-help-row"><button type="button" class="btn primary" id="authenticateConnection">Connect with Cloudflare</button></div>
+              <div id="connectionProgress" hidden><p id="connectionProgressText" role="status" aria-live="polite"></p><button type="button" class="btn ghost" id="cfCancel">Cancel authentication</button></div>
+            </section>
+          </section>
+        </section>
         <div id="createView" role="tabpanel" aria-labelledby="createNav">
           <header class="workspace-hero create-hero">
             <div class="hero-content">
@@ -181,7 +198,7 @@
                 <div class="actions-editor field full">
                   <div class="action-manifest-header"><div class="action-manifest-title"><label for="actions">Action manifest</label><span class="tiny-tag">JSON</span></div><label class="upload-control" for="actionsFile">↑ Import file</label></div>
                   <p class="helper">Define actions with fixed options, text, dates, numbers or yes/no fields. API operations use a function registered by your website, with confirmation and public results. An empty array keeps the assistant chat-only.</p>
-                  <textarea id="actions" rows="6" spellcheck="false" aria-describedby="actionsHelp">[]</textarea><input type="file" id="actionsFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import actions manifest" /><span class="helper import-status" id="actionsImportStatus" role="status" aria-live="polite"></span>
+                  <textarea id="actions" rows="6" spellcheck="false" aria-describedby="actionsHelp">[]</textarea><input type="file" id="actionsFile" class="visually-hidden editor-file" accept=".json,.md,.txt,application/json,text/plain,text/markdown" aria-label="Import actions manifest" /><span class="helper import-status" id="actionsImportStatus" role="status" aria-live="polite"></span>
                   <section class="storage-budget-panel" id="createContentBudget" aria-label="Storage and token budget">
     <div class="storage-budget-heading"><strong>Shared content budget</strong><span data-budget="shared"></span></div>
     <progress max="256000" value="0" aria-label="Shared instructions and knowledge usage"></progress>
@@ -211,12 +228,14 @@
 
               <section class="panel" id="sectionLaunch">
                 <header class="panel-header"><span class="section-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 13.5 13.5 4.5m-6 0h6v6"/></svg></span><div><h2>Launch Worker</h2><p>Review the plan, generate project files, or deploy to Cloudflare.</p></div></header>
-                <div class="form-grid two"><div class="field"><label for="createAuthProfile">Cloudflare connection</label><select class="styled-select" id="createAuthProfile"><option value="">Legacy default</option></select></div><div class="field"><label for="createAccountSelect">Deployment account</label><select class="styled-select" id="createAccountSelect"><option value="">Select an account</option></select></div></div>
-                <p class="helper" id="deploymentTarget">Choose the connection and account for this project before deploying.</p>
-                <details class="advanced" id="advanced"><summary><span class="settings-glyph">⚙</span> Advanced configuration <span class="summary-right">Rate limits, account, output & replacement <span>⌄</span></span></summary>
+                <div class="deployment-target-card">
+                  <div class="label-row"><label for="createDeploymentTarget">Create this Worker in Cloudflare account</label><button type="button" class="btn ghost compact" id="refreshCreateAccounts">↻ Refresh accounts</button></div>
+                  <select class="styled-select" id="createDeploymentTarget" required aria-describedby="deploymentTarget"><option value="">Loading verified Cloudflare accounts…</option></select>
+                  <p class="helper" id="deploymentTarget" role="status" aria-live="polite">Choose the exact Cloudflare account. Each option shows the connection profile used to deploy.</p>
+                </div>
+                <details class="advanced" id="advanced"><summary><span class="settings-glyph">⚙</span> Advanced configuration <span class="summary-right">Rate limits, output & replacement <span>⌄</span></span></summary>
                   <div class="advanced-content">
                     <div class="form-grid two"><div class="field"><label for="rateLimit">Rate limit / minute</label><input id="rateLimit" type="number" min="1" max="1000" value="10" /><span class="helper">Per IP, per Cloudflare location.</span></div><div class="field"><label for="outputFolder">Local output folder</label><input id="outputFolder" placeholder="Auto: same as Worker name" spellcheck="false" /><span class="helper">Inside <code>.generated/</code>.</span></div></div>
-                    <div class="field"><label for="accountId">Cloudflare Account ID <span class="optional-label">if multiple accounts</span></label><input id="accountId" placeholder="32-character account ID, if needed" spellcheck="false" /><span class="helper">Obtained from your Cloudflare dashboard. Not an API token.</span></div>
                     <label class="danger-switch"><input type="checkbox" id="force" /><span><strong>Allow replacement of an existing Worker</strong><small>Only use when intentionally updating a Worker managed by Falco Factory.</small></span></label>
                     <label class="danger-switch"><input type="checkbox" id="historyEnabled" /><span><strong>Keep optional local content history</strong><small>Off by default · 3 prior content versions for 7 days + a small 10-entry / 3-day operation timeline.</small></span></label>
                     <div class="field"><label><input type="checkbox" id="createProviderCheck" /> Authorize one live chat request after deployment (may incur provider charges)</label>
@@ -233,39 +252,32 @@
             </form>
           </div>
 
-          <aside class="inspector" aria-label="Deployment preview and progress">
-            <details class="summary-card side-panel" id="buildSummaryPanel" open>
+          <aside class="inspector" aria-label="Build configuration and deployment progress">
+            <details class="summary-card side-panel" id="buildSummaryPanel">
               <summary class="side-panel-summary"><h2>Build configuration</h2></summary>
               <div class="side-panel-body">
               <div class="summary-row"><span>WORKER</span><strong id="summaryName">—</strong></div>
               <div class="summary-row"><span>PROVIDER</span><strong id="summaryProvider">Anthropic · usage billed</strong></div>
               <div class="summary-row"><span>MODEL</span><strong id="summaryModel">Choose a model</strong></div>
+              <div class="summary-row"><span>CLOUDFLARE ACCOUNT</span><strong id="summaryAccount">Select deployment target</strong></div>
               <div class="summary-row"><span>ORIGINS</span><strong id="summaryOrigin">localhost:3000</strong></div>
               <div class="summary-row"><span>KNOWLEDGE</span><strong id="summaryKnowledge">No documents yet</strong></div>
               <div class="summary-row"><span>STORAGE</span><strong id="summaryStorage">Embedded</strong></div>
               </div>
             </details>
 
-            <details class="preview-card side-panel" id="assistantPreviewPanel" open>
-              <summary class="side-panel-summary"><h2>Assistant preview</h2><span class="tiny-tag">Simulated</span></summary>
-              <div class="side-panel-body">
-              <div class="preview-brand"><div class="falco-avatar"><img src="/assets/falco-emblem.svg" alt="" width="37" height="37" /></div><div><h3 id="previewBusiness">Your organization</h3><p>AI assistant powered by Falco</p></div></div>
-              <div class="preview-message"><span class="preview-message-avatar"><img src="/assets/falco-emblem.svg" alt="" width="24" height="24" /></span><div class="bubble" id="previewMessage">¡Hola! Soy Falco. ¿En qué puedo ayudarte?</div></div>
-              </div>
-            </details>
-
-            <details class="console-card side-panel" id="consoleCard" aria-labelledby="deployConsoleHeading" open>
+            <details class="console-card side-panel" id="consoleCard" aria-labelledby="deployConsoleHeading">
               <summary class="console-top side-panel-summary"><h2 id="deployConsoleHeading"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="m5.5 6.5 2.5 2.5-2.5 2.5m4.5 0h2.5"/></svg> Deployment log</h2><span class="console-top-right" id="consoleStatus" data-tone="idle" role="status">IDLE</span></summary>
               <div class="console-body" id="consoleBody" role="log" aria-live="polite"><div class="console-line muted"><span class="event-mark" aria-hidden="true">›</span> Waiting for your first build...</div></div>
               <button class="btn ghost console-cancel" type="button" id="cancelCreateJob" hidden>Cancel operation</button>
             </details>
-            <details id="resultLinks" class="console-card side-panel" hidden open>
+            <details id="resultLinks" class="console-card side-panel" hidden>
               <summary class="side-panel-summary"><h2>Live health</h2></summary>
               <div class="result-links">
                 <a id="workerLink" href="#" target="_blank" rel="noopener noreferrer">Open Worker <span>↗︎</span></a>
               </div>
             </details>
-            <details class="console-card side-panel" id="testChat" hidden open>
+            <details class="console-card side-panel" id="testChat" hidden>
               <summary class="side-panel-summary"><h2>Test chat</h2></summary>
               <div class="test-chat"><label for="testMessage">Send a test message to this Worker</label><div class="test-chat-row"><input id="testMessage" value="Hola, ¿qué ofrecen?" maxlength="2000"/><button type="button" id="sendTestBtn">Send</button></div><div id="testReply" class="test-reply" aria-live="polite"></div></div>
             </details>
@@ -385,7 +397,7 @@
                   <div class="field"><div class="label-row"><label for="manageFaq">FAQ & knowledge</label><label class="upload-control" for="manageFaqFile">↑ Import file</label><span class="change-chip" id="faqChange">UNCHANGED</span></div><textarea id="manageFaq" rows="11" spellcheck="true"></textarea><input type="file" id="manageFaqFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import FAQ and knowledge" /><span class="size-help"><span>Policies, workflows, records, facts</span><span id="manageFaqSize"></span></span><span class="helper import-status" id="manageFaqImportStatus" role="status" aria-live="polite"></span></div>
                 </div>
                 <div class="origins-panel field"><div class="label-row"><label for="manageOrigins">Allowed website origins</label><span class="change-chip" id="originsChange">UNCHANGED</span></div><textarea id="manageOrigins" rows="4" spellcheck="false" placeholder="http://localhost:3000&#10;https://gtl-ai-sas.github.io"></textarea><span class="helper">One exact origin per line. This updates the Worker's Cloudflare CORS configuration while preserving its URL and AI provider. Do not include paths or wildcards. After publishing, re-export the frontend ZIP to get the verified allowlist.</span></div>
-                <div class="origins-panel field actions-editor"><div class="label-row"><label for="manageActions">Actions · connected website and API capabilities</label><label class="upload-control" for="manageActionsFile">↑ Import file</label><span class="change-chip" id="actionsChange">UNCHANGED</span></div><textarea id="manageActions" rows="7" spellcheck="false">[]</textarea><input type="file" id="manageActionsFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import actions manifest" /><span class="helper import-status" id="manageActionsImportStatus" role="status" aria-live="polite"></span><span class="helper">Use a JSON array. Actions are proposals only; register fixed website handlers for UI behavior or trusted API calls. Writes require confirmation and return only declared public fields. Save &amp; Deploy preserves the Worker URL and provider credentials.</span><button class="btn ghost" type="button" id="manageApiActionsPreset">Use API actions example</button><button type="button" class="btn ghost" id="manageVisualActions">Build and simulate actions</button></div>
+                <div class="origins-panel field actions-editor"><div class="label-row"><label for="manageActions">Actions · connected website and API capabilities</label><label class="upload-control" for="manageActionsFile">↑ Import file</label><span class="change-chip" id="actionsChange">UNCHANGED</span></div><textarea id="manageActions" rows="7" spellcheck="false">[]</textarea><input type="file" id="manageActionsFile" class="visually-hidden editor-file" accept=".json,.md,.txt,application/json,text/plain,text/markdown" aria-label="Import actions manifest" /><span class="helper import-status" id="manageActionsImportStatus" role="status" aria-live="polite"></span><span class="helper">Use a JSON array. Actions are proposals only; register fixed website handlers for UI behavior or trusted API calls. Writes require confirmation and return only declared public fields. Save &amp; Deploy preserves the Worker URL and provider credentials.</span><button class="btn ghost" type="button" id="manageApiActionsPreset">Use API actions example</button><button type="button" class="btn ghost" id="manageVisualActions">Build and simulate actions</button></div>
                 <section class="storage-budget-panel" id="manageContentBudget" aria-label="Storage and token budget">
     <div class="storage-budget-heading"><strong>Shared content budget</strong><span data-budget="shared"></span></div>
     <progress max="256000" value="0" aria-label="Shared instructions and knowledge usage"></progress>
@@ -460,25 +472,71 @@
               </section>
             </div>
             <aside class="manage-aside">
-              <details class="manage-info-card side-panel" id="selectedWorkerPanel" open>
+              <details class="manage-info-card side-panel" id="selectedWorkerPanel">
                 <summary class="side-panel-summary"><h2>Selected Worker</h2></summary>
                 <div class="side-panel-body manage-identity-content"><div class="identity-orb"><img src="/assets/falco-emblem.svg" alt="" width="43" height="43" /></div><h3 id="manageIdentityName">Choose a Falco</h3><p id="manageIdentitySub">Load a deployment or select a linked project.</p></div>
               </details>
-              <details class="manage-history-card side-panel" id="localSnapshotsPanel" open>
+              <details class="cloudflare-worker-card side-panel" id="cloudflareWorkerPanel">
+                <summary class="side-panel-summary"><h2><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.2 13.8h8.1a2.7 2.7 0 0 0 .2-5.4A4.6 4.6 0 0 0 4.7 7.2a3.3 3.3 0 0 0 .5 6.6Z"/><path d="M9 8.5v5m-2-2 2 2 2-2"/></svg>Cloudflare Worker</h2><span class="worker-inspection-badge" id="cloudflareWorkerBadge" data-state="idle">NOT SELECTED</span></summary>
+                <div class="side-panel-body worker-inspection-body">
+                  <div class="worker-inspection-toolbar"><p id="cloudflareWorkerStatus" role="status" aria-live="polite">Select a deployed Worker to inspect its live Cloudflare configuration.</p><button type="button" class="btn ghost compact" id="refreshCloudflareWorker" disabled>↻ Refresh</button></div>
+                  <section class="worker-inspection-section" aria-labelledby="workerIdentityHeading"><h3 id="workerIdentityHeading">Identity &amp; endpoint</h3>
+                    <div class="worker-inspection-grid">
+                      <div><span>WORKER NAME</span><strong id="cfWorkerName">—</strong></div>
+                      <div><span>ACCOUNT ID</span><strong id="cfWorkerAccount">—</strong></div>
+                      <div><span>CONNECTION</span><strong id="cfWorkerConnection">—</strong></div>
+                      <div><span>LOCAL SOURCE</span><strong id="cfWorkerSource">—</strong></div>
+                      <div><span>CREATED</span><strong id="cfWorkerCreated">—</strong></div>
+                      <div><span>LAST MODIFIED</span><strong id="cfWorkerModified">—</strong></div>
+                    </div>
+                    <div class="worker-inspection-links"><a id="cfWorkerOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>Open Worker ↗</a><a id="cfWorkerHealthOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>Open health endpoint ↗</a></div>
+                  </section>
+                  <section class="worker-inspection-section" aria-labelledby="workerDeploymentHeading"><h3 id="workerDeploymentHeading">Deployment</h3>
+                    <div class="worker-inspection-grid">
+                      <div class="worker-inspection-wide"><span>DEPLOYMENT ID</span><strong id="cfDeploymentId">—</strong></div>
+                      <div><span>DEPLOYED</span><strong id="cfDeploymentDate">—</strong></div>
+                      <div><span>SOURCE</span><strong id="cfDeploymentSource">—</strong></div>
+                      <div><span>FACTORY SYNC</span><strong id="cfRemoteState">Not checked</strong></div>
+                    </div>
+                    <div class="worker-version-list" id="cfActiveVersions"><span class="helper">No deployment details loaded.</span></div>
+                  </section>
+                  <section class="worker-inspection-section" aria-labelledby="workerRuntimeHeading"><h3 id="workerRuntimeHeading">Runtime &amp; bindings</h3>
+                    <div class="worker-inspection-grid">
+                      <div><span>COMPATIBILITY DATE</span><strong id="cfCompatibilityDate">—</strong></div>
+                      <div><span>USAGE MODEL</span><strong id="cfUsageModel">—</strong></div>
+                      <div class="worker-inspection-wide"><span>COMPATIBILITY FLAGS</span><strong id="cfCompatibilityFlags">—</strong></div>
+                      <div><span>OBSERVABILITY</span><strong id="cfObservability">—</strong></div>
+                      <div><span>BINDINGS</span><strong id="cfBindingCount">—</strong></div>
+                    </div>
+                    <div class="worker-binding-list" id="cfBindingList"><span class="helper">Binding names and types appear after inspection. Values and secrets are never displayed.</span></div>
+                  </section>
+                  <section class="worker-inspection-section" aria-labelledby="workerHealthHeading"><h3 id="workerHealthHeading">Live health</h3>
+                    <div class="worker-health-row"><span class="worker-inspection-badge" id="cfHealthBadge" data-state="idle">NOT CHECKED</span><strong id="cfHealthSummary">No health check yet.</strong></div>
+                    <div class="worker-inspection-grid">
+                      <div><span>HTTP STATUS</span><strong id="cfHealthHttp">—</strong></div>
+                      <div><span>RESPONSE TIME</span><strong id="cfHealthLatency">—</strong></div>
+                      <div><span>RUNTIME VERSION</span><strong id="cfHealthRuntime">—</strong></div>
+                      <div><span>SERVICE</span><strong id="cfHealthService">—</strong></div>
+                    </div>
+                  </section>
+                  <p class="worker-inspection-footnote" id="cfInspectionTimestamp">Inspection has not run. Refresh performs read-only Cloudflare API requests and a GET /health check.</p>
+                </div>
+              </details>
+              <details class="manage-history-card side-panel" id="localSnapshotsPanel">
                 <summary class="side-panel-summary"><h2>Local snapshots</h2></summary>
                 <div class="side-panel-body"><label class="history-toggle"><input type="checkbox" id="manageHistoryEnabled" /> Keep local content history</label><p class="helper">Optional. Stores only prior instructions, knowledge and actions (max 3 snapshots / 7 days) plus a small redacted operation timeline (max 10 entries / 3 days). No full Worker/source backups. Cloudflare deployment rollback remains independent.</p>
                 <div id="historyList" class="history-list"><div class="history-empty">No project selected.</div></div>
                 </div>
               </details>
-              <details class="console-card manage-console side-panel" id="manageConsole" aria-labelledby="releaseConsoleHeading" open><summary class="console-top side-panel-summary"><h2 id="releaseConsoleHeading"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="m5.5 6.5 2.5 2.5-2.5 2.5m4.5 0h2.5"/></svg> Release log</h2><span class="console-top-right" id="manageConsoleStatus" data-tone="idle" role="status">IDLE</span></summary>
+              <details class="console-card manage-console side-panel" id="manageConsole" aria-labelledby="releaseConsoleHeading"><summary class="console-top side-panel-summary"><h2 id="releaseConsoleHeading"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="m5.5 6.5 2.5 2.5-2.5 2.5m4.5 0h2.5"/></svg> Release log</h2><span class="console-top-right" id="manageConsoleStatus" data-tone="idle" role="status">IDLE</span></summary>
                 <div class="console-body" id="manageConsoleBody" role="log" aria-live="polite"><div class="console-line muted"><span class="event-mark" aria-hidden="true">›</span> Your changes will appear here.</div></div>
                 <button type="button" class="btn ghost console-cancel" id="cancelManageJob" hidden>Cancel operation</button>
               </details>
-              <details class="console-card side-panel" id="manageLiveLinks" hidden open>
+              <details class="console-card side-panel" id="manageLiveLinks" hidden>
                 <summary class="side-panel-summary"><h2>Live health</h2></summary>
                 <div class="manage-live-links"><a href="#" target="_blank" rel="noopener noreferrer" id="manageLiveUrl">Open live /health ↗︎</a></div>
               </details>
-              <details class="console-card side-panel" id="manageTestChat" hidden open>
+              <details class="console-card side-panel" id="manageTestChat" hidden>
                 <summary class="side-panel-summary"><h2>Test chat</h2></summary>
                 <div class="manage-test-chat"><label for="manageTestMessage">Test your deployed Falco</label><div class="manage-test-row"><input id="manageTestMessage" value="Hola, ¿qué ofrecen?" maxlength="2000" /><button type="button" id="manageTestSend">Send</button></div><div id="manageTestReply" class="manage-test-reply" role="status"></div></div>
               </details>
@@ -487,7 +545,7 @@
           </div>
           
         </div>
-        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v1.10.0 · GTL AI</span></div><span>Cloudflare Workers</span></footer>
+        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v1.10.4 · GTL AI</span></div><span>Cloudflare Workers</span></footer>
       </div>
     </main>
   </div>
