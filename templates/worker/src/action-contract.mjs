@@ -1,5 +1,5 @@
 /** Shared public contract for Factory, Worker, and browser. No network or executable configuration. */
-export const MAX_ACTION_BYTES = 3900;
+export const MAX_ACTION_BYTES = 4800;
 const ID = /^[a-z][a-z0-9_.-]{2,48}$/;
 const KEY = /^[a-z][a-zA-Z0-9_]{0,30}$/;
 const ENUM_VALUE = /^[\p{L}\p{N}_. :/-]{1,60}$/u;
@@ -7,16 +7,58 @@ const forbidden = key => ['__proto__','constructor','prototype'].includes(key);
 export const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value)));
 const bytes = value => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+// Shared storage policy: Factory, Worker and browser use identical UTF-8 accounting.
+export const CONTENT_LIMITS = Object.freeze({ embedded: 256_000, kv: 1_000_000 });
+export const MAX_ACTION_INPUT_BYTES = 64_000; // editor/file transport, not deployed binding
+export const MAX_ACTIONS = 32;
+export const STORAGE_WARNING_RATIO = 0.8;
+export const TOKEN_WARNING = 8_000;
+export const TOKEN_HIGH_WARNING = 16_000;
+const utf8Bytes = value => new TextEncoder().encode(value).byteLength;
+const revisionPlaceholder = '0'.repeat(64);
+
+export function contentUsage(mode, { faq = '', instructions = '', actions = [] } = {}) {
+  if (!Object.hasOwn(CONTENT_LIMITS, mode)) throw Error('Knowledge mode must be embedded or kv.');
+  if (typeof faq !== 'string' || typeof instructions !== 'string') throw Error('Instructions and knowledge must be UTF-8 text.');
+  const faqBytes = utf8Bytes(faq), instructionsBytes = utf8Bytes(instructions);
+  const faqAllocated = mode === 'kv' ? utf8Bytes(JSON.stringify(faq)) - 2 : faqBytes;
+  const instructionsAllocated = mode === 'kv' ? utf8Bytes(JSON.stringify(instructions)) - 2 : instructionsBytes;
+  // Include all bytes of the actual compact KV envelope, including its SHA-256 revision.
+  const overhead = mode === 'kv' ? utf8Bytes(JSON.stringify({version:1,instructions:'',faq:'',revision:revisionPlaceholder})) : 0;
+  const limit = CONTENT_LIMITS[mode], used = faqAllocated + instructionsAllocated + overhead;
+  const actionBytes = bytes(actions);
+  const approximateTokens = Math.ceil((faqBytes + instructionsBytes + (actions.length ? actionBytes : 0)) / 4);
+  return { mode, limit, used, remaining: limit - used, overhead, faqBytes, instructionsBytes, faqAllocated, instructionsAllocated,
+    faqLimit: Math.max(0, limit - overhead - instructionsAllocated), instructionsLimit: Math.max(0, limit - overhead - faqAllocated),
+    actionBytes, actionLimit: MAX_ACTION_BYTES, actionCount: actions.length, approximateTokens,
+    contentWarning: used >= limit * STORAGE_WARNING_RATIO, actionWarning: actionBytes >= MAX_ACTION_BYTES * STORAGE_WARNING_RATIO,
+    tokenWarning: approximateTokens >= TOKEN_HIGH_WARNING ? 'high' : approximateTokens >= TOKEN_WARNING ? 'elevated' : 'normal' };
+}
+export function assertContentBudget(mode, {faq, instructions}) {
+  if (typeof faq !== 'string' || typeof instructions !== 'string' || faq.includes('\0') || instructions.includes('\0')) throw Error('Instructions and knowledge must be valid UTF-8 text without null bytes.');
+  const usage = contentUsage(mode, {faq, instructions});
+  if (usage.used > usage.limit) throw Error(`Shared ${mode === 'kv' ? 'KV' : 'Embedded'} content exceeds ${usage.limit / 1000} KB (${usage.used} / ${usage.limit} bytes). Reduce instructions or knowledge.`);
+  return usage;
+}
+// Older deployed KV runtimes enforce separate 24/96 KB limits. Do not send expanded
+// content to them until a health check confirms the updated runtime is active.
+export function needsExpandedKvRuntime({faq, instructions}) {
+  return utf8Bytes(faq) > 96_000 || utf8Bytes(instructions) > 24_000;
+}
+export function needsExpandedActionRuntime(actions) {
+  return actions.length > 8 || bytes(actions) > 3900;
+}
+
 const printable = (value, max) => typeof value === 'string' && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
 const fieldsOnly = (value, keys) => plain(value) && Object.keys(value).every(key => keys.includes(key) && !forbidden(key));
 function invalid(message) { throw new Error('Invalid client action: ' + message); }
 
 export function normalizeActions(raw = []) {
   if (typeof raw === 'string') {
-    if (new TextEncoder().encode(raw).byteLength > MAX_ACTION_BYTES) invalid('manifest exceeds 3.9 KB.');
+    if (utf8Bytes(raw) > MAX_ACTION_INPUT_BYTES) invalid('manifest input exceeds 64 KB before normalization.');
     try { raw = JSON.parse(raw); } catch { invalid('manifest must be valid JSON.'); }
   }
-  if (!Array.isArray(raw) || raw.length > 8) invalid('use an array with at most 8 entries.');
+  if (!Array.isArray(raw) || raw.length > MAX_ACTIONS) invalid('use an array with at most 32 entries.');
   const ids = new Set();
   const actions = raw.map(action => {
     if (!fieldsOnly(action, ['id','description','parameters','requiresConfirmation','resultFields'])) invalid('unsupported fields.');
@@ -62,7 +104,7 @@ export function normalizeActions(raw = []) {
     }
     return result;
   });
-  if (bytes(actions) > MAX_ACTION_BYTES) invalid('manifest exceeds 3.9 KB.');
+  if (bytes(actions) > MAX_ACTION_BYTES) invalid('manifest exceeds 4.8 KB.');
   return actions;
 }
 export function isDate(value) {

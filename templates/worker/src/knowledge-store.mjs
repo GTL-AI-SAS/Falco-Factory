@@ -1,9 +1,8 @@
 import { businessInstructions, faqText } from './business-context.mjs';
+import { assertContentBudget } from './action-contract.mjs';
 
 export const ACTIVE_KNOWLEDGE_KEY = 'knowledge:active';
-const MAX_FAQ_BYTES = 96000;
-const MAX_INSTRUCTIONS_BYTES = 24000;
-const utf8 = value => new TextEncoder().encode(value).byteLength;
+
 
 export class KnowledgeUnavailableError extends Error {
   constructor() { super('knowledge_unavailable'); this.name = 'KnowledgeUnavailableError'; }
@@ -12,13 +11,16 @@ export class KnowledgeUnavailableError extends Error {
 /** Only active KV, never client-supplied knowledge or public frontend content. */
 export async function loadBusinessKnowledge(env) {
   const mode = env.KNOWLEDGE_MODE || 'embedded';
-  if (mode === 'embedded') return { instructions: businessInstructions, faq: faqText };
+  if (mode === 'embedded') {
+    try { assertContentBudget(mode,{instructions:businessInstructions,faq:faqText}); } catch { throw new KnowledgeUnavailableError(); }
+    return { instructions: businessInstructions, faq: faqText };
+  }
   if (mode !== 'kv' || !env.FALCO_KNOWLEDGE?.get) throw new KnowledgeUnavailableError();
   let data;
   try { data = await env.FALCO_KNOWLEDGE.get(ACTIVE_KNOWLEDGE_KEY, 'json'); }
   catch { throw new KnowledgeUnavailableError(); }
-  if (!data || data.version !== 1 || typeof data.instructions !== 'string' || typeof data.faq !== 'string' ||
-    utf8(data.instructions) > MAX_INSTRUCTIONS_BYTES || utf8(data.faq) > MAX_FAQ_BYTES) throw new KnowledgeUnavailableError();
+  if (!data || data.version !== 1 || typeof data.instructions !== 'string' || typeof data.faq !== 'string') throw new KnowledgeUnavailableError();
+  try { assertContentBudget('kv',data); } catch { throw new KnowledgeUnavailableError(); }
   if (data.revision !== undefined && !/^[a-f0-9]{64}$/.test(data.revision)) throw new KnowledgeUnavailableError();
   return { instructions: data.instructions, faq: data.faq, ...(data.revision ? { revision: data.revision } : {}) };
 }

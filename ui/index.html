@@ -33,11 +33,6 @@
         <button type="button" class="nav-link" id="sidebarManage"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="13" height="13" rx="2"/><path d="M2.5 10h13M6 6h.01M6 13h.01"/></svg> Manage Workers</button>
         <button type="button" class="nav-link example-link" id="sidebarExample"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h6m-5 0v5l-4 6a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l-4-6V3M5.5 11h7"/></svg> Load generic example</button>
       </nav>
-      <details class="sidebar-film" open>
-        <summary>FALCO cinematic</summary>
-        <video id="brandFilm" controls muted playsinline preload="none" poster="/assets/falco-logo-dark.png" aria-label="FALCO cinematic brand video"></video>
-        <button type="button" id="replayIntro" class="auth-small-button">Watch full intro ↗</button>
-      </details>
       <div class="project-group">
         <div class="nav-group-heading"><span class="nav-eyebrow">LOCAL PROJECTS</span><span id="projectCount" class="count-pill">0</span></div>
         <div class="project-list" id="projectList"><div class="project-empty">Projects you generate will appear here.</div></div>
@@ -63,7 +58,7 @@
           </div>
         </details>
         <button type="button" id="soundToggle" class="auth-small-button sound-toggle" aria-pressed="true" aria-label="Interface sounds" title="Mute interface sounds"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 4.5 7H2v4h2.5L8 14V4Z"/><path class="sound-waves" d="M11 6a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="sound-muted" d="m11 7 4 4m0-4-4 4"/></svg><span id="soundLabel">Sounds on</span></button>
-        <div class="side-footer"><span>127.0.0.1</span><span>v1.9.2</span></div>
+        <div class="side-footer"><span>127.0.0.1</span><span>v1.10.0</span></div>
       </div>
       </div>
     </aside>
@@ -94,13 +89,21 @@
         </div>
         <div id="testLabBanner" class="lab-banner" role="status" hidden><strong id="testLabBannerText"></strong><button type="button" class="btn outline" id="testLabReturn">Return to Test Lab</button></div>
         <section id="testLabEmergency" class="lab-emergency" role="alert" hidden></section>
+        <dialog id="staleLocalProjectsDialog" class="lab-dialog stale-local-dialog" aria-labelledby="staleLocalHeading">
+          <div class="stale-local-heading"><h2 id="staleLocalHeading">Local Falco projects not found in Cloudflare</h2><button type="button" id="closeStaleLocalDialog" class="alert-dismiss" aria-label="Keep local projects and close">×</button></div>
+          <p>The following local projects are linked to this Cloudflare account, but their Workers are no longer present. Deleting them removes only local source files, local history and operation records. Nothing will be deleted from Cloudflare.</p>
+          <ul id="staleLocalProjectsList" class="stale-local-list"></ul>
+          <p id="staleLocalUnsavedNote" class="helper" hidden></p>
+          <div id="staleLocalError" class="form-error alert-inline" role="alert" hidden><span id="staleLocalErrorMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="staleLocalError" aria-label="Dismiss error">×</button></div>
+          <div class="action-help-row stale-local-actions"><button type="button" id="keepStaleLocalProjects" class="btn ghost">Keep local projects</button><button type="button" id="deleteStaleLocalProjects" class="btn danger">Delete local copies</button></div>
+        </dialog>
         <dialog id="testLabLaunch" class="lab-dialog">
           <form id="labLaunchForm">
             <h2>Open Test Lab</h2><p>Create a disposable, authenticated Cloudflare Worker Preview. This runs one real provider verification request and may incur provider charges.</p>
             <div class="field"><label for="labProvider">Test provider</label><select id="labProvider" class="styled-select"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="gemini">Gemini</option></select></div>
-            <div class="field"><label for="labModel">Model</label><select id="labModel" class="styled-select" required disabled><option value="">Choose a provider model</option></select><div class="action-help-row"><button type="button" id="labLoadModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="labModelStatus" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">Enter your Test Lab API key to load available models.</span></div></div>
+            <div class="field"><label for="labModel">Model</label><select id="labModel" class="styled-select" required disabled><option value="">Choose a provider model</option></select><div class="action-help-row"><button type="button" id="labLoadModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="labModelStatus" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">Enter your Test Lab API key to load available models.</span><button id="dismissLabModelStatus" type="button" class="alert-dismiss model-status-dismiss" data-dismiss-model-status="labModelStatus" aria-label="Dismiss model warning" hidden>×</button></div></div>
             <div id="labKeyArea" class="field"><label for="labKey">Dedicated Test Lab API key</label><input id="labKey" type="password" autocomplete="off" maxlength="1024" /><p class="helper" id="labKeyHelp">Used for this Preview only. Never saved in the browser or session manifest.</p></div>
-            <p id="labLaunchError" role="alert"></p>
+            <div id="labLaunchError" class="form-error alert-inline" role="alert" hidden><span id="labLaunchErrorMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="labLaunchError" aria-label="Dismiss error">×</button></div>
             <div class="action-help-row"><button class="btn primary" type="submit">Start isolated Preview</button><button id="labLaunchCancel" class="btn ghost" type="button">Cancel</button></div>
           </form>
         </dialog>
@@ -143,7 +146,7 @@
                   <label class="provider" data-provider="openai"><input type="radio" name="provider" value="openai" /><span class="provider-icon openai" aria-hidden="true">✳︎</span><strong>OpenAI</strong><small>OpenAI API</small><span class="provider-check" aria-hidden="true">✓</span></label>
                   <label class="provider" data-provider="gemini"><input type="radio" name="provider" value="gemini" /><span class="provider-icon gemini" aria-hidden="true">✧</span><strong>Gemini</strong><small>Google Gemini API</small><span class="provider-check" aria-hidden="true">✓</span></label>
                 </div></div>
-                <div class="field" id="modelField"><div class="label-row"><label for="model">AI model</label><span class="tiny-tag">Live provider catalog</span></div><select id="model" name="model" class="styled-select" required disabled><option value="">Enter your API key to load models</option></select><div class="action-help-row"><button type="button" id="loadModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="modelHelp" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">Enter your provider API key, then fetch the models available to that key.</span></div></div>
+                <div class="field" id="modelField"><div class="label-row"><label for="model">AI model</label><span class="tiny-tag">Live provider catalog</span></div><select id="model" name="model" class="styled-select" required disabled><option value="">Enter your API key to load models</option></select><div class="action-help-row"><button type="button" id="loadModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="modelHelp" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">Enter your provider API key, then fetch the models available to that key.</span><button type="button" class="alert-dismiss model-status-dismiss" data-dismiss-model-status="modelHelp" aria-label="Dismiss model warning" hidden>×</button></div></div>
                 <div class="api-key-area" id="apiKeyArea"><div class="secure-head"><span class="lock-icon">♧</span><div><strong>Provider API key</strong><small>Used only for model discovery and deployment · never saved to source or browser storage.</small></div></div><div class="field"><label for="apiKey" id="apiKeyLabel">ANTHROPIC_API_KEY</label><div class="password-row"><input id="apiKey" type="password" placeholder="Paste your key locally" autocomplete="off" spellcheck="false" /><button class="visibility-btn" id="toggleKey" type="button" aria-label="Show or hide key">Show</button></div><p class="secure-foot">Uploaded to Cloudflare as a Worker secret when you deploy.</p></div></div>
               </section>
 
@@ -155,11 +158,11 @@
                     <div class="storage-grid">
                       <label class="storage-option"><input type="radio" name="knowledgeMode" value="embedded" checked />
                         <span class="storage-top"><span class="section-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 2 7 4-7 4-7-4 7-4ZM2 9l7 4 7-4M2 12l7 4 7-4"/></svg></span><span class="storage-check" aria-hidden="true"></span></span>
-                        <strong>Embedded</strong><small>Bundled with the Worker. Publish changes with a deployment.</small><span class="storage-limits">FAQ 24 KB · Instructions 12 KB</span>
+                        <strong>Embedded</strong><small>Bundled with the Worker. Publish changes with a deployment.</small><span class="storage-limits">256 KB shared content</span>
                       </label>
                       <label class="storage-option"><input type="radio" name="knowledgeMode" value="kv" />
                         <span class="storage-top"><span class="section-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="9" cy="4.5" rx="5.75" ry="2.5"/><path d="M3.25 4.5v9c0 1.4 2.57 2.5 5.75 2.5s5.75-1.1 5.75-2.5v-9M3.25 9c0 1.4 2.57 2.5 5.75 2.5s5.75-1.1 5.75-2.5"/></svg></span><span class="storage-check" aria-hidden="true"></span></span>
-                        <strong>Cloudflare KV</strong><small>Isolated namespace. Publish knowledge independently of code.</small><span class="storage-limits">FAQ 96 KB · Instructions 24 KB</span>
+                        <strong>Cloudflare KV</strong><small>Isolated namespace. Publish knowledge independently of code.</small><span class="storage-limits">1,000 KB shared content</span>
                       </label>
                     </div>
                     <p class="helper">Provider token usage scales with context size in either storage mode.</p>
@@ -168,17 +171,35 @@
                 <div class="field"><label for="verticalPreset">Knowledge starter</label><div class="action-help-row"><select class="styled-select" id="verticalPreset"><option value="support">Customer support</option><option value="operations">Project operations</option><option value="knowledge">Knowledge assistant</option></select><button class="btn ghost" type="button" id="applyVertical">Load template</button></div></div>
                 
                 <div class="knowledge-grid">
-                  <div class="field"><div class="label-row"><label for="instructions">Assistant instructions</label><label class="upload-control" for="instructionsFile">↑ Import file</label></div><textarea id="instructions" rows="6" placeholder="You are Falco, a friendly assistant...&#10;Answer in Spanish and use a warm tone."></textarea><input type="file" id="instructionsFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import assistant instructions" /><span class="size-help"><span>Personality, tone & rules</span><span id="instructionsSize">0 / 12 KB</span></span><span class="helper import-status" id="instructionsImportStatus" role="status" aria-live="polite"></span></div>
-                  <div class="field"><div class="label-row"><label for="faq">FAQ & knowledge</label><label class="upload-control" for="faqFile">↑ Import file</label></div><textarea id="faq" rows="6" placeholder="Q: What can this assistant help with?&#10;A: It can retrieve records and manage approved workflows...&#10;&#10;Q: Where can I find more information?"></textarea><input type="file" id="faqFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import FAQ" /><span class="size-help"><span>Facts Falco should know</span><span id="faqSize">0 / 24 KB</span></span><span class="helper import-status" id="faqImportStatus" role="status" aria-live="polite"></span></div>
+                  <div class="field"><div class="label-row"><label for="instructions">Assistant instructions</label><label class="upload-control" for="instructionsFile">↑ Import file</label></div><textarea id="instructions" rows="6" placeholder="You are Falco, a friendly assistant...&#10;Answer in Spanish and use a warm tone."></textarea><input type="file" id="instructionsFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import assistant instructions" /><span class="size-help"><span>Personality, tone & rules</span><span id="instructionsSize">0 / 256 KB</span></span><span class="helper import-status" id="instructionsImportStatus" role="status" aria-live="polite"></span></div>
+                  <div class="field"><div class="label-row"><label for="faq">FAQ & knowledge</label><label class="upload-control" for="faqFile">↑ Import file</label></div><textarea id="faq" rows="6" placeholder="Q: What can this assistant help with?&#10;A: It can retrieve records and manage approved workflows...&#10;&#10;Q: Where can I find more information?"></textarea><input type="file" id="faqFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import FAQ" /><span class="size-help"><span>Facts Falco should know</span><span id="faqSize">0 / 256 KB</span></span><span class="helper import-status" id="faqImportStatus" role="status" aria-live="polite"></span></div>
                 </div>
               </section>
 
               <section class="panel" id="sectionActions">
                 <header class="panel-header"><span class="section-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 4 10h4l-1 6 7-9h-5l1-5Z"/></svg></span><div><h2>Actions</h2><p>Define the website and API capabilities this assistant can propose.</p></div></header>
                 <div class="actions-editor field full">
-                  <div class="label-row"><label for="actions">Action manifest</label><span class="tiny-tag">JSON</span><label class="upload-control" for="actionsFile">↑ Import file</label></div>
+                  <div class="action-manifest-header"><div class="action-manifest-title"><label for="actions">Action manifest</label><span class="tiny-tag">JSON</span></div><label class="upload-control" for="actionsFile">↑ Import file</label></div>
                   <p class="helper">Define actions with fixed options, text, dates, numbers or yes/no fields. API operations use a function registered by your website, with confirmation and public results. An empty array keeps the assistant chat-only.</p>
                   <textarea id="actions" rows="6" spellcheck="false" aria-describedby="actionsHelp">[]</textarea><input type="file" id="actionsFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import actions manifest" /><span class="helper import-status" id="actionsImportStatus" role="status" aria-live="polite"></span>
+                  <section class="storage-budget-panel" id="createContentBudget" aria-label="Storage and token budget">
+    <div class="storage-budget-heading"><strong>Shared content budget</strong><span data-budget="shared"></span></div>
+    <progress max="256000" value="0" aria-label="Shared instructions and knowledge usage"></progress>
+    <small class="helper">Instructions and knowledge share the same capacity. KV includes JSON and revision overhead.</small>
+    <p data-budget="storageWarning" class="budget-warning" role="status" hidden></p>
+    <div class="storage-budget-heading"><strong>Actions binding (separate)</strong><span data-budget="action"></span></div>
+    <progress data-budget="actionMeter" max="4800" value="0" aria-label="Actions binding usage"></progress>
+    <p data-budget="actionWarning" class="budget-warning" role="status" hidden></p>
+<div class="token-budget" aria-label="AI context footprint">
+      <div class="token-budget-head"><div><strong>AI context footprint</strong><small data-budget="tokenSource">Live estimate · approximate</small></div><div class="token-budget-total"><strong data-budget="tokens">~0 tokens</strong><small data-budget="tokenContext">Model input limit unavailable</small></div></div>
+      <div class="token-composition" role="img" aria-label="Estimated token distribution across Falco base prompt, instructions, knowledge and actions"><span class="token-segment token-base" data-budget="baseSegment"></span><span class="token-segment token-instructions" data-budget="instructionsSegment"></span><span class="token-segment token-knowledge" data-budget="faqSegment"></span><span class="token-segment token-actions" data-budget="actionsSegment"></span></div>
+      <div class="token-legend"><span><i class="token-legend-base"></i>Falco base <b data-budget="baseTokens">~0</b></span><span><i class="token-legend-instructions"></i>Instructions <b data-budget="instructionsTokens">~0</b></span><span><i class="token-legend-knowledge"></i>Knowledge <b data-budget="faqTokens">~0</b></span><span><i class="token-legend-actions"></i>Actions <b data-budget="actionsTokens">~0</b></span></div>
+      <div class="token-context" data-budget="tokenContextPanel" hidden><div class="token-context-labels"><strong>Selected model input limit</strong><span data-budget="contextLabel">—</span></div><div class="token-meter" data-budget="tokenMeter" role="meter" aria-label="Static prompt and action definitions usage of selected model input limit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="token-meter-fill" data-budget="tokenFill"></span><i class="token-marker token-marker-80" aria-hidden="true"></i><i class="token-marker token-marker-100" aria-hidden="true"></i></div></div>
+      <div class="token-budget-actions"><button class="btn ghost compact" type="button" id="measureCreateTokens" data-budget="measureButton">Measure with provider</button><span data-budget="tokenStatus" role="status" aria-live="polite">Measure with the selected provider to verify this live estimate.</span></div>
+      <p class="budget-warning" data-budget="tokenWarning" role="status" hidden></p>
+      <small class="helper">Live counts are approximate. Measure uses the selected provider's token-count endpoint and counts Falco's static system prompt plus action definitions. It excludes customer messages, chat history and generated output. Maximum input limits come from provider model metadata where available. Provider measurement refreshes after you stop editing when a key and model are available.</small>
+    </div>
+  </section>
                   <div class="action-help-row"><span class="helper" id="actionsHelp">The API example includes GET, POST, PATCH and archive operations.</span><button class="btn ghost" type="button" id="clearActions">Clear actions</button><button class="btn ghost" type="button" id="useApiActions">Use API actions example</button><button class="btn ghost" type="button" id="createVisualActions">Build actions</button></div>
                 </div>
                 <div class="verification-config" id="createActionCheckArea" hidden>
@@ -207,7 +228,7 @@
                 </details>
                 <div class="action-intro"><div class="action-shield">✓</div><div><strong>Safe by default</strong><p>No existing Worker will be overwritten unless replacement is explicitly enabled and confirmed.</p></div></div>
                 <div class="form-actions"><button type="button" class="btn outline" id="previewBtn">↗︎ Preview plan</button><button type="button" class="btn ghost" id="generateBtn">Generate files</button><button type="button" class="btn primary" id="deployBtn"><span>Generate & deploy</span><span class="btn-arrow">↗︎</span></button></div>
-                <div id="formError" class="form-error" role="alert" hidden></div>
+                <div id="formError" class="form-error" role="alert" hidden><span id="formErrorMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="formError" aria-label="Dismiss error">×</button></div>
               </section>
             </form>
           </div>
@@ -270,7 +291,7 @@
             <a class="step-pill" href="#manageEditorPanel" id="manageEditLink" hidden><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5C7.2 4 5.3 3.5 2.5 4v10c2.8-.5 4.7 0 6.5 1.5 1.8-1.5 3.7-2 6.5-1.5V4c-2.8-.5-4.7 0-6.5 1.5Zm0 0v10"/></svg><span>Knowledge &amp; actions</span></a>
             <a class="step-pill" href="#operationsPanel" id="manageOpsLink" hidden><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12"/><circle cx="6" cy="5" r="1.7"/><circle cx="12" cy="9" r="1.7"/><circle cx="7" cy="13" r="1.7"/></svg><span>Releases &amp; settings</span></a>
           </nav>
-          <div id="manageError" class="form-error manage-error" role="alert" hidden></div>
+          <div id="manageError" class="form-error manage-error" role="alert" hidden><span id="manageErrorMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="manageError" aria-label="Dismiss error">×</button></div>
           <section id="testLabPanel" class="panel lab-panel" hidden aria-labelledby="labHeading">
             <header class="lab-session-header">
               <div class="lab-session-intro"><div class="lab-session-brand"><span class="lab-session-mark" aria-hidden="true"><img src="/assets/falco-emblem.svg" width="30" height="30" alt="" /></span><div><span class="lab-eyebrow">YOUR ISOLATED PLAYGROUND</span><h2 id="labHeading">Falco Test Lab</h2></div></div><span id="testLabStatus" class="lab-session-badge" role="status">Preparing Preview</span></div>
@@ -278,7 +299,7 @@
               <dl class="lab-session-meta"><div><dt>WORKER</dt><dd id="labWorkerName">Preparing…</dd></div><div><dt>MODEL</dt><dd><span id="labProviderName"></span><span id="labModelName"></span></dd></div><div><dt>PREVIEW</dt><dd id="labPreviewName">Creating a private test space…</dd></div><div><dt>HEALTH</dt><dd id="labHealthLabel">Not checked yet</dd></div></dl>
               <p class="lab-session-note"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2 3 4.5v4c0 3.4 2.5 5.9 6 7.5 3.5-1.6 6-4.1 6-7.5v-4L9 2Z"/><path d="m6.5 9 1.8 1.8 3.4-3.6"/></svg>Isolated Preview <span aria-hidden="true">·</span> Fictional data <span aria-hidden="true">·</span> Production stays separate</p>
             </header>
-            <p id="testLabRecovery" class="lab-recovery" role="alert"></p><pre id="labProgress" class="ops-output" aria-live="polite"></pre>
+            <div id="testLabRecovery" class="lab-recovery alert-inline" role="alert" hidden><span id="testLabRecoveryMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="testLabRecovery" aria-label="Dismiss warning">×</button></div><pre id="labProgress" class="ops-output" aria-live="polite"></pre>
             <div class="lab-columns">
               <section aria-labelledby="labPlaygroundHeading"><h3 id="labPlaygroundHeading">Interaction Playground</h3>
                 <p class="helper">Try the buttons yourself, or ask Falco in chat to use them.</p>
@@ -308,7 +329,7 @@
                 <details class="cloud-manual-account"><summary>Account not listed?</summary>
                   <div class="field"><label for="remoteAccountManual">Account ID (optional override)</label><input id="remoteAccountManual" placeholder="32-character Cloudflare Account ID" spellcheck="false" autocomplete="off" maxlength="32" /></div>
                 </details>
-                <div id="remoteWorkerStatus" class="remote-worker-status" role="status" aria-live="polite">Connecting to Cloudflare...</div>
+                <div id="remoteWorkerStatus" class="remote-worker-status" role="status" aria-live="polite"><span id="remoteWorkerStatusMessage">Connecting to Cloudflare...</span><button type="button" id="dismissRemoteWorkerStatus" class="alert-dismiss" aria-label="Dismiss warning" hidden>×</button></div>
                 <div class="field"><label for="workerSearch">Search Workers</label><input type="search" id="workerSearch" placeholder="Worker or organization name" /></div>
                 <details class="import-project"><summary>Frontend kit settings</summary>
                   <div class="field"><label for="kitDomain">Registered Worker custom domain (HTTPS origin)</label><input type="url" id="kitDomain" placeholder="https://assistant.example.com" /></div>
@@ -365,6 +386,24 @@
                 </div>
                 <div class="origins-panel field"><div class="label-row"><label for="manageOrigins">Allowed website origins</label><span class="change-chip" id="originsChange">UNCHANGED</span></div><textarea id="manageOrigins" rows="4" spellcheck="false" placeholder="http://localhost:3000&#10;https://gtl-ai-sas.github.io"></textarea><span class="helper">One exact origin per line. This updates the Worker's Cloudflare CORS configuration while preserving its URL and AI provider. Do not include paths or wildcards. After publishing, re-export the frontend ZIP to get the verified allowlist.</span></div>
                 <div class="origins-panel field actions-editor"><div class="label-row"><label for="manageActions">Actions · connected website and API capabilities</label><label class="upload-control" for="manageActionsFile">↑ Import file</label><span class="change-chip" id="actionsChange">UNCHANGED</span></div><textarea id="manageActions" rows="7" spellcheck="false">[]</textarea><input type="file" id="manageActionsFile" class="visually-hidden editor-file" accept=".md,.txt,text/plain,text/markdown" aria-label="Import actions manifest" /><span class="helper import-status" id="manageActionsImportStatus" role="status" aria-live="polite"></span><span class="helper">Use a JSON array. Actions are proposals only; register fixed website handlers for UI behavior or trusted API calls. Writes require confirmation and return only declared public fields. Save &amp; Deploy preserves the Worker URL and provider credentials.</span><button class="btn ghost" type="button" id="manageApiActionsPreset">Use API actions example</button><button type="button" class="btn ghost" id="manageVisualActions">Build and simulate actions</button></div>
+                <section class="storage-budget-panel" id="manageContentBudget" aria-label="Storage and token budget">
+    <div class="storage-budget-heading"><strong>Shared content budget</strong><span data-budget="shared"></span></div>
+    <progress max="256000" value="0" aria-label="Shared instructions and knowledge usage"></progress>
+    <small class="helper">Instructions and knowledge share the same capacity. KV includes JSON and revision overhead.</small>
+    <p data-budget="storageWarning" class="budget-warning" role="status" hidden></p>
+    <div class="storage-budget-heading"><strong>Actions binding (separate)</strong><span data-budget="action"></span></div>
+    <progress data-budget="actionMeter" max="4800" value="0" aria-label="Actions binding usage"></progress>
+    <p data-budget="actionWarning" class="budget-warning" role="status" hidden></p>
+<div class="token-budget" aria-label="AI context footprint">
+      <div class="token-budget-head"><div><strong>AI context footprint</strong><small data-budget="tokenSource">Live estimate · approximate</small></div><div class="token-budget-total"><strong data-budget="tokens">~0 tokens</strong><small data-budget="tokenContext">Model input limit unavailable</small></div></div>
+      <div class="token-composition" role="img" aria-label="Estimated token distribution across Falco base prompt, instructions, knowledge and actions"><span class="token-segment token-base" data-budget="baseSegment"></span><span class="token-segment token-instructions" data-budget="instructionsSegment"></span><span class="token-segment token-knowledge" data-budget="faqSegment"></span><span class="token-segment token-actions" data-budget="actionsSegment"></span></div>
+      <div class="token-legend"><span><i class="token-legend-base"></i>Falco base <b data-budget="baseTokens">~0</b></span><span><i class="token-legend-instructions"></i>Instructions <b data-budget="instructionsTokens">~0</b></span><span><i class="token-legend-knowledge"></i>Knowledge <b data-budget="faqTokens">~0</b></span><span><i class="token-legend-actions"></i>Actions <b data-budget="actionsTokens">~0</b></span></div>
+      <div class="token-context" data-budget="tokenContextPanel" hidden><div class="token-context-labels"><strong>Selected model input limit</strong><span data-budget="contextLabel">—</span></div><div class="token-meter" data-budget="tokenMeter" role="meter" aria-label="Static prompt and action definitions usage of selected model input limit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="token-meter-fill" data-budget="tokenFill"></span><i class="token-marker token-marker-80" aria-hidden="true"></i><i class="token-marker token-marker-100" aria-hidden="true"></i></div></div>
+      <div class="token-budget-actions"><button class="btn ghost compact" type="button" id="measureManageTokens" data-budget="measureButton">Measure with provider</button><span data-budget="tokenStatus" role="status" aria-live="polite">Measure with the selected provider to verify this live estimate.</span></div>
+      <p class="budget-warning" data-budget="tokenWarning" role="status" hidden></p>
+      <small class="helper">Live counts are approximate. Measure uses the selected provider's token-count endpoint and counts Falco's static system prompt plus action definitions. It excludes customer messages, chat history and generated output. Maximum input limits come from provider model metadata where available. Provider measurement refreshes after you stop editing when a key and model are available.</small>
+    </div>
+  </section>
                 <details class="import-project"><summary>Knowledge sections</summary><p class="helper">Sections compile into one FAQ and one instruction block. A freeform text edit replaces the section layout.</p>
                   <div id="sectionRows"></div><div class="action-help-row"><button type="button" id="addKnowledgeSection" class="btn ghost">Add section</button><button type="button" id="useSections" class="btn outline">Use sections in editors</button></div></details>
                 <div class="change-summary" id="changeSummary"><span class="change-status-icon">◎</span><div><strong id="manageChangeHeadline">Everything is up to date</strong><p id="manageChangeDetail">Make an edit to preview what will be deployed.</p></div></div>
@@ -394,7 +433,7 @@
                       <div class="form-grid two"><div class="field"><label for="managedProviderEdit">Provider</label><select id="managedProviderEdit" class="styled-select"><option value="anthropic">Anthropic</option><option value="openai">OpenAI</option><option value="gemini">Gemini</option></select></div>
                       <div class="field"><label for="managedModelEdit">AI model</label><select id="managedModelEdit" class="styled-select" required><option value="">Choose a model</option></select></div></div>
                       <div class="field"><label for="managedKeyEdit">Provider API key <span class="optional-label">required to fetch models or replace credentials</span></label><input id="managedKeyEdit" type="password" autocomplete="off" /></div>
-                      <div class="action-help-row"><button type="button" id="loadManagedModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="managedModelStatus" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">The saved model is retained. Enter the provider key to refresh the live catalog.</span></div>
+                      <div class="action-help-row"><button type="button" id="loadManagedModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="managedModelStatus" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">The saved model is retained. Enter the provider key to refresh the live catalog.</span><button type="button" class="alert-dismiss model-status-dismiss" data-dismiss-model-status="managedModelStatus" aria-label="Dismiss model warning" hidden>×</button></div>
                       <div class="action-help-row"><button type="button" class="btn outline" id="updateProviderSettings">Save settings and deploy</button><button type="button" class="btn ghost" id="rotateProviderKey">Replace key</button></div>
                       <div class="field"><label><input type="checkbox" id="manageObservability" /> Sample metadata-only Workers Logs</label><label><input type="checkbox" id="manageBudget" /> Enforce global provider call limits</label></div>
                       <div class="form-grid two"><div class="field"><label for="budgetDay">Calls per UTC day</label><input type="number" id="budgetDay" min="1" value="100" /></div><div class="field"><label for="budgetMonth">Calls per UTC month</label><input type="number" id="budgetMonth" min="1" value="2000" /></div></div>
@@ -448,7 +487,7 @@
           </div>
           
         </div>
-        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v1.9.2 · GTL AI</span></div><span>Cloudflare Workers</span></footer>
+        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v1.10.0 · GTL AI</span></div><span>Cloudflare Workers</span></footer>
       </div>
     </main>
   </div>

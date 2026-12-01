@@ -26,7 +26,7 @@ test('closed action manifest validation enforces enums, unique IDs, size limits 
    [{...a[0],id:'../x'}], [{...a[0],url:'https://evil.example'}],
    [...a,a[0]], [{...a[0],parameters:{view:{type:'number',enum:['overview']}}}],
    [{...a[0],parameters:{view:{type:'string',enum:['overview','overview']}}}],
-   Array(9).fill(0).map((_,i)=>({...a[0],id:'action.'+i})),
+   Array(33).fill(0).map((_,i)=>({...a[0],id:'action.'+i})),
  ]) assert.throws(()=>normalizeClientActions(invalid));
  assert.deepEqual(normalizeClientActions([]),[]);
 });

@@ -125,7 +125,7 @@ test('local history is opt-in, content-only, capped at three versions and expire
   const e = await setup(t);
   const project = await readProject(e.root, base.name);
   const snapshots = [];
-  for (let i = 0; i < 4; i++) snapshots.push(await makeSnapshot(project, 'test'));
+  for (let i = 0; i < 4; i++) { snapshots.push(await makeSnapshot(project, 'test')); await new Promise(resolve => setTimeout(resolve, 3)); }
   const historyDir = path.join(project.output, '.falco-content-history');
   const versions = await listVersions(project);
   assert.equal(versions.length, 3);
@@ -163,7 +163,8 @@ test('managed projects reject invalid files, tampering and version traversal',as
   const e=await setup(t);
   const p=await readProject(e.root,base.name);
   await assert.rejects(readVersion(p,'../../etc/passwd'),/Invalid snapshot ID/);
-  assert.throws(()=>previewChanges(p,{faq:'x'.repeat(24001),instructions:'okay'}),/faq must/);
+  assert.doesNotThrow(()=>previewChanges(p,{faq:'x'.repeat(255996),instructions:'okay'}));
+  assert.throws(()=>previewChanges(p,{faq:'x'.repeat(255997),instructions:'okay'}),/Shared Embedded/);
   await fs.rm(path.join(p.output,'src/index.mjs'));
   await fs.symlink(path.join(p.output,'wrangler.json'),path.join(p.output,'src/index.mjs'));
   await assert.rejects(readProject(e.root,base.name),/regular/);

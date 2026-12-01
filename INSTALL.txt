@@ -1,0 +1,31 @@
+FALCO FACTORY v1.10.0 — Shared Storage Budget
+
+For v1.9.2 or v1.9.3 source installations. No dependency changes.
+
+1. Close Falco Studio and back up your repository.
+2. Extract this ZIP into the repository root (next to package.json).
+   Keep the payload directory beside the installer script.
+3. Open PowerShell in that folder and run:
+
+   node .\apply-storage-budget-patch.mjs --check
+   node .\apply-storage-budget-patch.mjs
+
+   The first command checks source compatibility without writing.
+   If it fails, stop and retain the error; don't force the patch.
+   The second command validates and applies the source changes, with
+   backups and syntax checks. Re-running on v1.10.0 is a no-op.
+4. Restart Falco Studio. Run npm test and npm run test:browser before
+   committing changes to your repository.
+
+Existing KV Workers: use Manage > Upgrade runtime first, before
+publishing content exceeding their old limits. Re-export frontend kits
+when using larger action manifests. No Cloudflare resources are changed
+by the installer itself. Token estimates are advisory, not a guarantee
+that the selected model accepts the full prompt.
+
+See payload/RELEASE_NOTES.md for the full storage and rollback rules.
+
+Validation: 83 targeted tests passed in a representative local source
+fixture, including budget, runtime, CLI, UI API and management tests.
+The full latest checkout, browser E2E and real Cloudflare deployment
+were not verified. Source compatibility is checked on your installation.

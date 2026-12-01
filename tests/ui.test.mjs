@@ -46,7 +46,8 @@ test('form validation: accepts plain business instructions; rejects path travers
   assert.ok(good.output.endsWith(path.join('.generated', 'falco-unique')));
   assert.equal(good.instructions, baseline.instructions);
   assert.throws(() => configFromForm({ ...baseline, outputFolder: '../../secret' }), /Output folder/);
-  assert.throws(() => configFromForm({ ...baseline, faq: 'x'.repeat(24001) }), /faq (?:exceeds|must be)/);
+  assert.doesNotThrow(() => configFromForm({ ...baseline, faq: 'x'.repeat(254000), instructions:'i'.repeat(2000) }));
+  assert.throws(() => configFromForm({ ...baseline, faq: 'x'.repeat(254001), instructions:'i'.repeat(2000) }), /Shared Embedded/);
 });
 
 test('replacement requires typed exact worker name', () => {
@@ -111,6 +112,19 @@ test('Create UI replaces Mock with Anthropic and uses a live model dropdown', as
   assert.match(html, /id="labModel" class="styled-select"/);
 });
 
+test('provider token count endpoint is local-token protected and never returns or persists provider credentials',async t=>{
+  let called;
+  const env=await withServer(t,{runner:{tokenCounter:async data=>{called={...data};return {provider:data.provider,model:data.model,inputTokens:987,measuredBy:'provider-tokenizer'};}}});
+  const payload={provider:'anthropic',model:'claude-sonnet-5-5',apiKey:'provider-secret',content:'Falco static prompt',actions:[]};
+  const denied=await env.post('/api/provider-token-count',payload,{'X-Falco-Local-Token':'bad'});
+  assert.equal(denied.code,403);
+  const response=await env.post('/api/provider-token-count',payload);
+  assert.equal(response.code,200);
+  assert.equal(response.body.inputTokens,987);
+  assert.equal(called.apiKey,'provider-secret');
+  assert.equal(JSON.stringify(response.body).includes('provider-secret'),false);
+});
+
 test('provider model catalog endpoint is local-token protected and proxies the selected provider securely', async t => {
   const env = await withServer(t);
   const originalFetch = globalThis.fetch;
@@ -137,6 +151,21 @@ test('provider model catalog endpoint is local-token protected and proxies the s
     assert.equal(upstream.headers.Authorization,'Bearer provider-secret');
     assert.equal(JSON.stringify(response.body).includes('provider-secret'),false);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Studio exposes confirmed stale-local cleanup and dismissible alerts without a sidebar cinematic widget', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /id="staleLocalProjectsDialog"/);
+  assert.match(html, /id="deleteStaleLocalProjects"/);
+  assert.match(html, /id="keepStaleLocalProjects"/);
+  assert.match(html, /id="dismissRemoteWorkerStatus"/);
+  assert.match(html, /data-dismiss-alert="formError"/);
+  assert.match(html, /data-dismiss-alert="manageError"/);
+  assert.match(html, /data-dismiss-alert="testLabRecovery"/);
+  for (const id of ['modelHelp','managedModelStatus','labModelStatus']) assert.match(html, new RegExp(`data-dismiss-model-status=\"${id}\"`));
+  assert.doesNotMatch(html, /sidebar-film|brandFilm|replayIntro/);
+  assert.match(html, /id="introVideo"/, 'the startup cinematic remains available');
 });
 
 test('Studio serves the official Falco identity assets and favicon with the correct media types', async t => {

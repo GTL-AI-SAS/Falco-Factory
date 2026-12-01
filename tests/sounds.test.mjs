@@ -36,7 +36,7 @@ test('audio stays silent until unlocked and unsupported browsers can still use S
 test('cues are clearly audible, suppress duplicates, and allow deployment completion after loading', async () => {
   const e = fixture();
   await e.sounds.unlock();
-  for (const cue of ['loaded', 'success', 'reply', 'cloudflare', 'warning', 'error']) {
+  for (const cue of ['loaded', 'success', 'reply', 'cloudflare', 'warning', 'storage80', 'storage100', 'tokens80', 'tokens100', 'error']) {
     const context = e.instances[0];
     const firstVoice = context.voices.length;
     context.currentTime += 1;

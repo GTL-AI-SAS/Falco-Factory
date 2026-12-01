@@ -1,0 +1,36 @@
+  function editorBudget(target, mode, override = {}) {
+    const manage = target === 'manage';
+    const ids = {faq:manage ? 'manageFaq' : 'faq',instructions:manage ? 'manageInstructions' : 'instructions',actions:manage ? 'manageActions' : 'actions'};
+    const faq = override.faq ?? $(ids.faq).value, instructions = override.instructions ?? $(ids.instructions).value;
+    let actions = [], actionError = '';
+    try { actions = readActionEditor(ids.actions); } catch (error) { actionError = error.message; }
+    const usage = contentUsage(mode, {faq,instructions,actions});
+    return {usage, ids, actionError};
+  }
+  function renderContentBudget(target, mode) {
+    const {usage:u, ids, actionError} = editorBudget(target,mode);
+    const fmt = n => (n/1000).toFixed(1);
+    for (const [id, used, capacity] of [[ids.faq,u.faqAllocated,u.faqLimit],[ids.instructions,u.instructionsAllocated,u.instructionsLimit]]) {
+      const counter = $(id+'Size');
+      if (!counter) continue;
+      counter.textContent = `${fmt(used)} / ${fmt(capacity)} KB available to this field`;
+      counter.classList.toggle('over', u.used > u.limit);
+    }
+    const panel = $(target === 'manage' ? 'manageContentBudget' : 'createContentBudget');
+    if (panel) {
+      const put = (name, value) => { panel.querySelector(`[data-budget="${name}"]`).textContent = value; };
+      put('shared',`${fmt(u.used)} / ${fmt(u.limit)} KB · ${Math.max(0,u.remaining).toLocaleString()} bytes remaining`);
+      put('action',actionError ? actionError : `${fmt(u.actionBytes)} / ${fmt(u.actionLimit)} KB · ${u.actionCount} / ${MAX_ACTIONS} actions`);
+      put('tokens',`~${u.approximateTokens.toLocaleString()} custom input tokens/request`);
+      const meter = panel.querySelector('progress'); meter.max=u.limit;meter.value=Math.min(u.used,u.limit);
+      const actionMeter=panel.querySelector('[data-budget="actionMeter"]'); actionMeter.max=u.actionLimit;actionMeter.value=actionError ? 0 : u.actionBytes;
+      const storageWarning = u.used > u.limit ? 'Shared content capacity exceeded. Save/deploy blocked.' : u.contentWarning ? 'Shared content is at least 80% full.' : '';
+      const actionWarning = actionError ? 'Fix the action manifest before saving.' : u.actionWarning ? 'Actions binding is at least 80% full.' : '';
+      const tokenWarning = u.tokenWarning === 'high' ? 'High estimated token consumption. This may exceed some models’ input windows; consider reducing or selectively retrieving knowledge.' : u.tokenWarning === 'elevated' ? 'Elevated estimated token consumption. Provider cost and latency may increase.' : '';
+      for (const [name,msg,level] of [['storageWarning',storageWarning,u.used>u.limit?'error':'warning'],['actionWarning',actionWarning,actionError?'error':'warning'],['tokenWarning',tokenWarning,u.tokenWarning==='high'?'error':'warning']]) {
+        const el=panel.querySelector(`[data-budget="${name}"]`);el.textContent=msg;el.hidden=!msg;el.dataset.level=level;
+      }
+      panel.dataset.mode=mode;
+    }
+    return u.used > u.limit || Boolean(actionError);
+  }

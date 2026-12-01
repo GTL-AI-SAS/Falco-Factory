@@ -5,7 +5,6 @@ export function createStudioIntro({ document, reducedMotion = false, timeoutMs =
   const video = document.getElementById('introVideo');
   const status = document.getElementById('introStatus');
   const skip = document.getElementById('skipIntro');
-  const film = document.getElementById('brandFilm');
   let ready = false;
   let finished = false;
   let active = false;
@@ -39,14 +38,14 @@ export function createStudioIntro({ document, reducedMotion = false, timeoutMs =
     fadeTimer = setTimeout(finishDismiss, 420);
   }
   function maybeDismiss() { if (ready && finished) dismiss(); }
-  function start({ replay = false } = {}) {
+  function start() {
     clearTimeout(timer);
     clearTimeout(fadeTimer);
-    previousFocus = replay ? document.activeElement : null;
+    previousFocus = null;
     active = true;
     closing = false;
     const requestId = ++serial;
-    finished = reducedMotion && !replay;
+    finished = reducedMotion;
     overlay.hidden = false;
     overlay.classList.remove('is-leaving');
     video.classList.remove('is-ready');
@@ -54,8 +53,7 @@ export function createStudioIntro({ document, reducedMotion = false, timeoutMs =
     app.setAttribute('aria-hidden', 'true');
     document.body.classList.add('intro-active');
     status.textContent = ready ? 'Your workspace is ready' : 'Preparing your workspace…';
-    skip.textContent = replay ? 'Back to Studio →' : 'Skip intro →';
-    film.pause();
+    skip.textContent = 'Skip intro →';
     timer = setTimeout(dismiss, timeoutMs);
     if (finished) { maybeDismiss(); return; }
     skip.focus({ preventScroll: true });
@@ -79,17 +77,12 @@ export function createStudioIntro({ document, reducedMotion = false, timeoutMs =
   });
   skip.addEventListener('click', dismiss);
   overlay.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); dismiss(); } });
-  document.getElementById('replayIntro').addEventListener('click', () => start({ replay: true }));
-  const panel = film.closest('details');
-  panel.addEventListener('toggle', () => { if (!panel.open) film.pause(); });
-  film.addEventListener('play', () => { if (active) film.pause(); });
   return {
     start,
     ready() {
       ready = true;
       status.textContent = 'Your workspace is ready';
-      film.src = video.dataset.src;
-      film.preload = 'metadata';
+      video.preload = 'auto';
       maybeDismiss();
     }
   };

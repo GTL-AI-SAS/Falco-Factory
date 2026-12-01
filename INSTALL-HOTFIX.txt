@@ -1,0 +1,19 @@
+Falco Factory v1.10.1 — Installer Hotfix 2
+
+This fixes the next strict source-anchor check in apply-storage-ux-patch.mjs.
+The package.json version is the authoritative baseline; the README title may
+still show an older Falco Factory version after previous source patches.
+
+Apply:
+1. Close Falco Studio.
+2. Extract this ZIP into the Falco Factory repository root, replacing only
+   apply-storage-ux-patch.mjs. Keep the payload/ folder from the original
+   Storage Audio & Token UX patch ZIP.
+3. Run:
+   node .\apply-storage-ux-patch.mjs --check
+4. If the check succeeds, run:
+   node .\apply-storage-ux-patch.mjs
+
+This hotfix changes the installer only. It does not modify README.md, package
+files, project data, Cloudflare credentials, Workers, KV namespaces or secrets.
+The installer will update README.md only when the actual patch is applied.

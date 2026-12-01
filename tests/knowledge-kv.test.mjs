@@ -39,10 +39,13 @@ test('embedded stays default, KV is strictly opt-in and uses only local editable
 });
 
 test('KV size limits are independent from bundle limits',async()=>{
-  assert.throws(()=>checkKnowledge('embedded',{faq:'f'.repeat(24001),instructions:''}),/faq must/);
+  assert.doesNotThrow(()=>checkKnowledge('embedded',{faq:'f'.repeat(254000),instructions:'i'.repeat(2000)}));
+  assert.throws(()=>checkKnowledge('embedded',{faq:'f'.repeat(254001),instructions:'i'.repeat(2000)}),/Shared Embedded/);
   assert.doesNotThrow(()=>checkKnowledge('kv',{faq:'f'.repeat(64000),instructions:'a'.repeat(20000)}));
-  assert.throws(()=>checkKnowledge('kv',{faq:'f'.repeat(96001),instructions:''}),/faq must/);
-  assert.throws(()=>checkKnowledge('kv',{faq:'',instructions:'i'.repeat(24001)}),/instructions must/);
+  assert.doesNotThrow(()=>checkKnowledge('kv',{faq:'f'.repeat(96001),instructions:''}));
+  assert.throws(()=>checkKnowledge('kv',{faq:'f'.repeat(1000000),instructions:''}),/Shared KV/);
+  assert.doesNotThrow(()=>checkKnowledge('kv',{faq:'',instructions:'i'.repeat(24001)}));
+  assert.throws(()=>checkKnowledge('kv',{faq:'',instructions:'i'.repeat(1000000)}),/Shared KV/);
 });
 
 test('new KV namespace is created through Wrangler once, bound, and reused',async t=>{

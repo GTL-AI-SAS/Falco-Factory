@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { normalizeCloudflareWorkers, mergeRemoteWithLocal, discoverCloudflareWorkers } from '../lib/cloudflare-workers.mjs';
+import { normalizeCloudflareWorkers, mergeRemoteWithLocal, discoverCloudflareWorkers, findStaleLocalFalcoProjects } from '../lib/cloudflare-workers.mjs';
 import { createUiServer } from '../lib/ui-server.mjs';
 import { normalizeConfig } from '../lib/args.mjs';
 import { generate } from '../lib/generate.mjs';
@@ -25,9 +25,11 @@ async function makeServer(t, { withLocal=false, workerList=mock(), cloudWorks }=
   const calls=[];
   const server=createUiServer({root,port:0,runner:{cloudWorkers: cloudWorks || (async({accountId})=>{calls.push(accountId);return {accountId:accountId||ID,workers:workerList};})}});
   const base=await server.listen();
+  const bootstrap=await (await fetch(base+'/api/bootstrap')).json();
   t.after(()=>server.close());
   const get=async (uri)=>{const r=await fetch(base+uri);return {status:r.status,body:await r.json()};};
-  return {root,base,get,calls};
+  const post=async (uri,data)=>{const r=await fetch(base+uri,{method:'POST',headers:{'Content-Type':'application/json','X-Falco-Local-Token':bootstrap.token,Origin:base},body:JSON.stringify(data)});return {status:r.status,body:await r.json()};};
+  return {root,base,get,post,calls};
 }
 
 test('Cloudflare list normalizes Worker IDs and excludes API token or unknown fields',()=>{
@@ -52,10 +54,33 @@ test('read-only discoverCloudflareWorkers retrieves scripts through Cloudflare a
       return {found:true,result:SCRIPTS};
     },
   });
-  assert.equal(calledEndpoint,'/workers/scripts');assert.equal(calledAccount,ID);
+  assert.equal(calledEndpoint,'/workers/scripts?page=1&per_page=1000');assert.equal(calledAccount,ID);
   assert.deepEqual(result.workers.map(x=>x.name),['falco-example','falco-example-workspace']);
   assert.ok(!JSON.stringify(result).includes('secret'));
   await assert.rejects(discoverCloudflareWorkers({accountId:'oops'}),/Account ID/);
+});
+
+test('Worker discovery exhausts pagination before reporting a complete inventory',async()=>{
+  const calls=[];
+  const result=await discoverCloudflareWorkers({accountId:ID,
+    sessionProvider:async ({accountId})=>({accountId,token:'secret'}),
+    cloudflareGet:async (session,endpoint)=>{
+      calls.push(endpoint);
+      if (endpoint.includes('?page=1&')) return {found:true,result:[{id:'falco-first'}],resultInfo:{total_pages:2}};
+      if (endpoint.includes('?page=2&')) return {found:true,result:[{id:'falco-second'}],resultInfo:{total_pages:2}};
+      throw new Error('unexpected page');
+    }});
+  assert.equal(result.inventoryComplete,true);
+  assert.deepEqual(result.workers.map(worker=>worker.name),['falco-first','falco-second']);
+  assert.deepEqual(calls,['/workers/scripts?page=1&per_page=1000','/workers/scripts?page=2&per_page=1000']);
+});
+
+test('Worker discovery refuses to claim completeness when pagination fails',async()=>{
+  await assert.rejects(discoverCloudflareWorkers({accountId:ID,
+    sessionProvider:async ({accountId})=>({accountId,token:'secret'}),
+    cloudflareGet:async (_session,endpoint)=>endpoint.includes('?page=1&')
+      ? {found:true,result:[{id:'falco-first'}],resultInfo:{total_pages:2}}
+      : {found:false}}),/pagination failed/);
 });
 
 test('Studio inventory excludes unrelated Cloudflare Workers even if a discovery adapter returns them',async t=>{
@@ -85,6 +110,56 @@ test('matching local source is editable; remote-only remains read-only',async t=
   assert.equal(geminiRow.source,'linked');assert.equal(geminiRow.editable,true);
   assert.equal(geminiRow.folder,'falco-example-workspace');
   assert.equal(geminiRow.provider,'gemini');
+});
+
+test('stale local detection is account-scoped and ignores remote Falco projects',()=>{
+  const locals=[
+    {folder:'falco-gone',name:'falco-gone',accountId:ID,business:'Gone'},
+    {folder:'falco-live',name:'falco-live',accountId:ID,business:'Live'},
+    {folder:'falco-other',name:'falco-other',accountId:OTHER,business:'Other account'},
+    {folder:'falco-unassigned',name:'falco-unassigned',accountId:'',business:'Unassigned'},
+    {folder:'foreign-worker',name:'fox-worker',accountId:ID,business:'Not Falco'},
+  ];
+  const stale=findStaleLocalFalcoProjects([{name:'falco-live'}],locals,ID);
+  assert.deepEqual(stale,[{folder:'falco-gone',name:'falco-gone',business:'Gone',provider:null}]);
+});
+
+test('account inventory reports only stale local Falco projects for that account',async t=>{
+  const e=await makeServer(t,{withLocal:true,workerList:[{name:'falco-example'}]});
+  const response=await e.get(`/api/cloudflare/workers?accountId=${ID}`);
+  assert.equal(response.status,200);
+  assert.equal(response.body.inventoryComplete,true);
+  assert.deepEqual(response.body.staleLocalProjects,[{folder:'falco-example-workspace',name:'falco-example-workspace',business:'Example Workspace',provider:'gemini'}]);
+});
+
+test('confirmed stale cleanup removes only local project data and leaves Cloudflare unchanged',async t=>{
+  const e=await makeServer(t,{withLocal:true,workerList:[{name:'falco-example'}]});
+  const other=normalizeConfig({name:'falco-other-account',business:'Other Account',provider:'anthropic',model:'claude-sonnet-4-6',origin:'http://localhost:3000','account-id':OTHER},e.root);
+  Object.assign(other,{faq:'Keep me',instructions:'Keep this project'}); await generate(other);
+  const staleFolder=path.join(e.root,'.generated','falco-example-workspace');
+  const otherFolder=path.join(e.root,'.generated','falco-other-account');
+  const operationDir=path.join(e.root,'.falco-operations','falco-example-workspace');
+  await fs.mkdir(operationDir,{recursive:true}); await fs.writeFile(path.join(operationDir,'history.json'),'{}');
+  const listed=await e.get(`/api/cloudflare/workers?accountId=${ID}`);
+  const result=await e.post('/api/cloudflare/workers/prune-local',{accountId:ID,projects:listed.body.staleLocalProjects.map(({folder,name})=>({folder,name})),acknowledge:'DELETE LOCAL PROJECTS'});
+  assert.equal(result.status,200);
+  assert.equal(result.body.remoteResourcesChanged,false);
+  assert.deepEqual(result.body.deleted.map(item=>item.name),['falco-example-workspace']);
+  await assert.rejects(fs.stat(staleFolder),{code:'ENOENT'});
+  await assert.rejects(fs.stat(operationDir),{code:'ENOENT'});
+  assert.ok((await fs.stat(otherFolder)).isDirectory());
+  assert.deepEqual((await e.get(`/api/cloudflare/workers?accountId=${ID}`)).body.workers.map(worker=>worker.name),['falco-example']);
+});
+
+test('stale cleanup rechecks Cloudflare and refuses deletion if the Worker reappears',async t=>{
+  let checks=0;
+  const e=await makeServer(t,{withLocal:true,cloudWorks:async({accountId})=>({accountId:accountId||ID,workers:++checks===1?[{name:'falco-example'}]:[{name:'falco-example'},{name:'falco-example-workspace'}],inventoryComplete:true})});
+  const listed=await e.get(`/api/cloudflare/workers?accountId=${ID}`);
+  assert.equal(listed.body.staleLocalProjects.length,1);
+  const result=await e.post('/api/cloudflare/workers/prune-local',{accountId:ID,projects:listed.body.staleLocalProjects.map(({folder,name})=>({folder,name})),acknowledge:'DELETE LOCAL PROJECTS'});
+  assert.equal(result.status,409);
+  assert.match(result.body.error,/present again/);
+  assert.ok((await fs.stat(path.join(e.root,'.generated','falco-example-workspace'))).isDirectory());
 });
 
 test('account mismatch cannot be presented as editable',async t=>{
