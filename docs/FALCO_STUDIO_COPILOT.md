@@ -1,10 +1,16 @@
-# Falco Studio Copilot — integrated local operator
+# Falco Studio Copilot v2 — active integration
 
-## Overview
+## Target and preservation boundary
 
-Falco Studio now embeds the exported **Falco Studio Copilot** as a dark/mint floating assistant. It can be opened from the floating launcher or the left sidebar's **Falco Copilot** shortcut.
+The active local Factory integration targets the recreated Worker **`falco-studio-copilot`**, using the 14-action public contract from the supplied `falco-studio-copilot-frontend-kit` package. The user confirmed that the previous deployment with this exact name was deleted and the new Worker was created through Studio under the same name. Therefore, `v2` identifies only this repository's integration/QA-package revision; it is not a separate Cloudflare Worker. The previous QA package is archived under `falco-qa/archive/` for historical comparison only.
 
-The integration uses a locally prepared 14-action v2.0 manifest. It is not active on the deployed Worker until the supplied `copilot/ACTIONS.json`, `WORKER_KNOWLEDGE.md`, and `WORKER_INSTRUCTIONS.md` are imported into `falco-studio-copilot` and deployed.
+Canonical endpoint (must pass live preflight before benchmark):
+
+- Chat: `https://falco-studio-copilot.gtl-ai.workers.dev/chat`
+- Health: `https://falco-studio-copilot.gtl-ai.workers.dev/health`
+- Required action protocol: v3
+
+If Studio reports a different endpoint, update `copilot/config.js`, `copilot/ACTIONS_MANIFEST.json`, and the active QA package's `falco-spec.json` and `actions-manifest.json` consistently. The active package is `falco-qa/falco-studio-copilot-v2/`; `falco-qa/registry.json` maps the actual Worker name to that directory.
 
 ## Request architecture
 
@@ -12,73 +18,113 @@ The integration uses a locally prepared 14-action v2.0 manifest. It is not activ
 Falco Studio UI
   └─ Embedded Falco widget
        ├─ Falco client + action controller (frontend-kit-template)
-       ├─ pinned 14-action v2.0 manifest (copilot/)
+       ├─ canonical 14-action manifest (copilot/actions.manifest.js)
        └─ same-origin POST /api/copilot/chat
               ├─ requires X-Falco-Local-Token
-              ├─ validates the bounded chat/action-result contract
-              ├─ forwards only to the fixed Copilot Worker URL
+              ├─ validates bounded chat/action-result contracts
+              ├─ forwards only to the fixed `falco-studio-copilot` Worker URL
               └─ returns a sanitized response/action proposal
 ```
 
-The browser does not call the public Worker directly. This deliberately avoids browser CORS preflight and means the Studio local port does not need to be added to the Worker origin allowlist. The server-to-server request does not forward an `Origin` header.
+The browser does not call the public Worker directly. This avoids browser CORS preflight and keeps the local Studio port out of the Worker origin allowlist. The local token is sent only to the same-origin proxy. Wrangler credentials and provider keys remain in the local Studio process and are not attached to chat messages.
 
-The local Studio token is sent only to the same-origin local proxy. It is never forwarded to Cloudflare. Wrangler credentials remain in the local Studio process and are accessed only by existing authenticated local API routes.
+## integration action-contract delta
 
-## Action execution
+The active manifest is pinned from the supplied frontend-kit export. Its action IDs remain the 14 registered Studio actions, but two capabilities are more explicit:
 
-After the v2.0 configuration is deployed, the Worker can propose one of the 14 pinned actions. The embedded widget validates the proposal against the manifest. The local action controller then invokes one fixed registered handler in `ui/copilot-actions.js`.
+- `studio.create.configure` accepts optional `business` and `model` values and returns scalar readiness metadata: `businessRequired`, `modelRequired`, `providerKeyRequired`, and `configuredFields`. The host only selects a requested model if it already exists in the loaded model dropdown; it never invents a model or handles provider keys in chat.
+- `studio.workers.discover` and `studio.worker.load` allow `accountId`/`authProfile` to be omitted when Studio has a selected target. The host resolves the exact selected account/profile. If the target is absent or ambiguous, the handler fails closed. `studio.worker.inspect` still requires an explicit `accountId` parameter.
 
-The handler calls existing local Studio API routes; it does not accept model-supplied URLs, HTTP methods, headers, shell commands, file paths, credentials, or arbitrary scripts.
+The local action bridge remains allowlisted. Model-supplied URLs, HTTP methods, shell commands, filesystem paths, credentials and arbitrary scripts are not accepted.
 
-The actions cover:
+## Action execution and safety
 
-- Navigate to Create, Manage, or Cloudflare Connections.
-- Prefill the Create form with a requested `falco-*` name and provider without generating files or deploying.
-- List and verify Wrangler connections.
-- List and inspect local projects.
-- Discover and inspect `falco-*` Workers in an explicit Cloudflare account.
-- Load an existing `falco-*` Worker into local Factory source.
-- Compare a local project with its remote Cloudflare state.
-- Read bounded local operation history.
-- Generate, deploy, or update the current Create/Manage configuration.
-- Delete a local project copy only.
-- Start an isolated Test Lab Preview.
+The Worker proposes actions; the embedded widget validates them against the pinned manifest. A local fixed handler in `ui/copilot-actions.js` invokes the existing authenticated Studio API routes. Confirmation is required for each action marked `requiresConfirmation`.
 
-## Confirmation and boundaries
+- Configure Create only prefills local form fields; it does not generate files or deploy.
+- Load imports/links a remote Worker into local Factory source; it does not modify Cloudflare.
+- Deploy uses the exact selected Create account/profile and requires a separate confirmation.
+- Update requires the exact loaded local project and unsaved Manage changes.
+- Local deletion is revision-checked and never deletes the remote Worker.
+- Test Lab uses its isolated Preview and may incur provider usage.
+- Remote Worker deletion, credential rotation, arbitrary HTTP, shell and filesystem actions are not exposed.
+- `error`, `cancelled` and `unknown` action results stop sequential workflows. Unknown write/import outcomes are never retried automatically.
 
-The widget presents an explicit confirmation card for every action marked `requiresConfirmation`. The new `studio.create.configure` action has confirmation because it changes the local Create form, but it does not generate files or deploy.
+## QA package
 
-Additional target context is shown for operations that can create resources, deploy, load local source, or delete a local project.
+Active QA package revision: `falco-qa/falco-studio-copilot-v2/` (actual Worker: `falco-studio-copilot`)
 
-- Deploy uses the currently selected Create account/profile and reuses the current Create form. The handler requires an exact `falco-*` Worker name match and an explicit Cloudflare account. A provider key, if present, is read from the Studio input and sent only to the local API; it is cleared after Studio accepts the job.
-- Update requires the exact currently selected/loaded local project and actual unsaved Manage changes.
-- Load imports a verified remote Worker into local Factory source; it does not change Cloudflare.
-- Local deletion calls the existing revision-checked local deletion route. The deployed Cloudflare Worker is retained.
-- Test Lab requires `FALCO_TEST_LAB_API_KEY` in the Studio process, checks eligibility, creates an isolated Preview, and may incur provider usage. It does not deploy production.
-- Remote Cloudflare Worker deletion is not present in the action manifest or handler registry.
-- Wrangler profile creation, deletion, reauthentication, secret rotation, account reassignment, KV rollback, traffic changes, and arbitrary filesystem/shell operations are not exposed.
+- 14 actions, fingerprinted against the frontend-kit manifest.
+- 18 canonical use cases (15 approved, 3 draft) with deterministic fixtures.
+- 56 discovery records and 30 capability gaps carried forward from the v1 discovery baseline. The v2 account/Create delta is recorded, but discovery and product approval remain pending.
+- Contract tests.
+- Handler tests for the v2 host bridge.
+- Deterministic workflow simulations.
+- Browser E2E using the real Studio UI and fixed local handlers with mocked chat/Cloudflare APIs.
+- 18 real-model live reasoning evaluations using synthetic action results only, plus supplemental clarification/safety/failure tests for staging/isolated runs.
 
-A proposal is not an execution result. The widget sends the sanitized host result back to the Copilot Worker for explanation. If the handler result is uncertain, Studio reports it as unconfirmed and the user must inspect live state before retrying.
+The pre-recreation QA package is archived under `falco-qa/archive/` and is not registered.
 
-## Updating the Copilot manifest
+## Commands
 
-`copilot/ACTIONS_MANIFEST.json` records the local v2.0 action contract. `copilot/actions.manifest.js` is the browser/server import used by the integration; `copilot/ACTIONS.json` is the importable array for the deployed Worker. If the deployed Worker action binding changes:
+Run the deterministic suites separately:
 
-1. Export a fresh frontend kit from Manage whenever the deployed Worker action binding changes.
-2. Compare the new manifest with `copilot/ACTIONS_MANIFEST.json`.
-3. Update both the JSON provenance file and `copilot/actions.manifest.js`; keep the compact action JSON under 4,800 bytes.
-4. Add or revise a deterministic handler in `ui/copilot-actions.js`.
-5. Update tests.
-6. Do not deploy a manifest that has actions without matching local handlers.
+```bash
+npm test
+npm run falco:check-actions
+npm run falco:qa:validate:v2
+npm run falco:qa:contract:v2
+npm run falco:qa:handler:v2
+npm run falco:qa:simulate:v2
+npm run falco:qa:browser:v2
+```
 
-The local proxy canonicalizes and validates each returned action definition against this manifest before returning it to the widget.
+Run the root, contract, handler and simulation suites without browser dependencies:
 
-## Testing
+```bash
+npm run falco:qa:core:v2
+```
 
-- `npm test` includes `tests/copilot.test.mjs`, which tests the static widget routes, local-token protection, fixed upstream URL, response sanitization, action-definition validation, all 14 handler registrations, explicit-account discovery, deployment target selection, local-only deletion, and Test Lab key gating.
-- `npm run test:browser` should be run on a machine with the pinned Playwright dependency installed. The source-authoring environment may not have Playwright/browser binaries available.
+The full non-live command adds browser E2E and fails if that suite is entirely skipped:
 
+```bash
+npm run falco:qa:full
+```
 
-## v2.0 configuration deployment
+Browser prerequisites:
 
-The prepared Worker configuration files are `copilot/ACTIONS.json`, `copilot/WORKER_KNOWLEDGE.md`, and `copilot/WORKER_INSTRUCTIONS.md`. Import them into the **falco-studio-copilot** project's Manage Actions, Knowledge, and Instructions fields, then review and deploy that exact project. The local source patch must also be installed so the new `studio.create.configure` action has a registered Studio handler. Do not install the config files into `falco-movens-admin`; that is a separate Worker.
+```bash
+npm ci
+npx playwright install chromium
+```
+
+A skipped browser suite is not a pass.
+
+## Live Gemini reasoning benchmark
+
+The 18-case production suite sends real chat requests to the recreated `falco-studio-copilot` Worker and evaluates Gemini's action proposals, parameter extraction, confirmation boundaries, workflow sequencing, and final responses. The harness supplies synthetic action results. It does **not** execute the Studio host handlers or make Cloudflare mutations.
+
+The Worker has already been created through Falco Studio under the name `falco-studio-copilot`. Do not create another Worker. Before running, verify its `/health` endpoint returns HTTP 200, `status: "ok"`, `service: "falco"`, and `actionProtocolVersion: 3`. The QA CLI performs this health/protocol preflight itself and sends no model request if it fails.
+
+Then run from an interactive terminal:
+
+```bash
+npm run falco:qa:live:v2
+```
+
+The CLI requires typing the exact Worker name `falco-studio-copilot` and typing `PRODUCTION`. Production is limited to the 18-case `use-cases` suite and a hard maximum of 60 chat HTTP requests. The expected benchmark usage is 44 chat HTTP requests. There are no automatic retries. The report records exact chat HTTP requests; internal Gemini call counts and token consumption are unknown unless the Worker exposes those measurements.
+
+Supplemental live tests for clarification, unsupported operations, failure interpretation and smoke testing are included, but must run only against a separately configured staging/isolated target. No such target is currently configured.
+
+## Updating the action manifest
+
+`copilot/actions.manifest.js` is the canonical source. `copilot/ACTIONS_MANIFEST.json`, `copilot/ACTIONS.json`, and the v2 QA-package snapshot are generated representations.
+
+After a reviewed contract change:
+
+1. Update the canonical manifest.
+2. Update or add the trusted local handler.
+3. Run `npm run falco:sync-actions`.
+4. Run `node falco-qa/cli.mjs sync --worker falco-studio-copilot` only after reviewing generated cases; approved use cases are preserved.
+5. Update fixtures and fingerprints, then run all deterministic QA layers.
+6. Keep product/discovery approval separate from implementation and test pass status.

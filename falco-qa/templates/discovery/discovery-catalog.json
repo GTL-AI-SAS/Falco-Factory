@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 2,
+  "worker": "__WORKER__",
+  "status": "not_started",
+  "discoveryMethod": "dedicated_agent",
+  "scope": {
+    "productSummary": "",
+    "intendedUsers": [],
+    "inScopeGoals": [],
+    "outOfScopeBoundaries": []
+  },
+  "sourcesReviewed": [],
+  "useCases": [],
+  "review": {
+    "decision": "pending",
+    "reviewer": "",
+    "reviewedAt": null,
+    "notes": []
+  },
+  "limitations": []
+}

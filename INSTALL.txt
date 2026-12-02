@@ -1,31 +1,10 @@
-FALCO FACTORY v1.10.0 — Shared Storage Budget
+FALCO FACTORY — CURRENT INSTALL NOTES
 
-For v1.9.2 or v1.9.3 source installations. No dependency changes.
+1. Close Falco Studio and back up the repository and local project data.
+2. Extract the update into the repository root (the folder containing package.json). Preserve .generated/, .falco-operations/, .falco-connections.json, .falco-test-lab/ and local secrets.
+3. Install dependencies: npm ci
+4. Install the browser test runtime: npx playwright install chromium
+5. Run the deterministic suite: npm run falco:qa:full
+6. The new Copilot already exists in Studio as falco-studio-copilot. It was recreated under the same name after the previous deployment was deleted. Do not create another Worker. The v2 suffix names the QA/integration package only.
 
-1. Close Falco Studio and back up your repository.
-2. Extract this ZIP into the repository root (next to package.json).
-   Keep the payload directory beside the installer script.
-3. Open PowerShell in that folder and run:
-
-   node .\apply-storage-budget-patch.mjs --check
-   node .\apply-storage-budget-patch.mjs
-
-   The first command checks source compatibility without writing.
-   If it fails, stop and retain the error; don't force the patch.
-   The second command validates and applies the source changes, with
-   backups and syntax checks. Re-running on v1.10.0 is a no-op.
-4. Restart Falco Studio. Run npm test and npm run test:browser before
-   committing changes to your repository.
-
-Existing KV Workers: use Manage > Upgrade runtime first, before
-publishing content exceeding their old limits. Re-export frontend kits
-when using larger action manifests. No Cloudflare resources are changed
-by the installer itself. Token estimates are advisory, not a guarantee
-that the selected model accepts the full prompt.
-
-See payload/RELEASE_NOTES.md for the full storage and rollback rules.
-
-Validation: 83 targeted tests passed in a representative local source
-fixture, including budget, runtime, CLI, UI API and management tests.
-The full latest checkout, browser E2E and real Cloudflare deployment
-were not verified. Source compatibility is checked on your installation.
+Live Gemini reasoning tests require the existing Worker to pass the protocol-v3 health check and require explicit interactive production authorization. They never run as part of npm test or falco:qa:full.

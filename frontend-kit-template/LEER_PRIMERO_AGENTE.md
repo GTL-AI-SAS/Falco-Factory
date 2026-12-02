@@ -66,3 +66,39 @@ Lee `ACTIONS_MANIFEST.json` y `ACTION_INTEGRATION_GUIDE.md`. Las acciones son pr
 ## Falco v1.2 — Diagnóstico seguro de errores
 
 `/chat` puede devolver `{ "error": "provider_model_not_found", "message": "...", "providerStatus": 404, "requestId": "UUID", "retryable": false }` con estado HTTP no 2xx. **Nunca renderices cuerpos de error crudos del proveedor ni claves de API.** El frontend puede mostrar el `requestId` y `providerStatus` para soporte técnico; usa `textContent` y evita insertar HTML no confiable. El código de error permite distinguir modelo inexistente, clave rechazada, límite gratuito, timeout, JSON inválido y bloqueo de seguridad. Cuando `retryable` es false no repitas automáticamente la petición; no malgastes cuota de Gemini. Las acciones solamente pueden ejecutarse cuando `/chat` devuelve una respuesta exitosa, válida y verificada por `action-controller.js`.
+
+
+## Descubrimiento obligatorio de casos de uso — ANTES DE PROGRAMAR
+
+**Lee y ejecuta `USE_CASE_DISCOVERY_AGENT.md` antes de implementar código.** Esta fase es separada y de solo lectura. Si el entorno permite subagentes, delega el archivo a un agente dedicado de Descubrimiento de Casos de Uso. Si no permite subagentes, realiza esa misma fase como un paso separado, sin modificar código.
+
+El agente debe descubrir objetivos reales de usuario a partir del producto, requisitos, Instructions, Knowledge, manifiesto Actions, handlers, APIs confiables y flujos existentes. No basta con convertir cada Action en un caso de uso: debe identificar tareas completas, combinar capacidades en workflows conceptuales, registrar ramas, ambigüedades, recuperación, seguridad y capacidades faltantes.
+
+Entregables obligatorios en `falco-qa/<worker>/discovery/`:
+
+- `discovery-catalog.json`: objetivos de usuario clasificados como `supported`, `proposed` o `unsupported`, con evidencia, confianza y estado de revisión.
+- `capability-gaps.json`: acciones, handlers, APIs, permisos, reglas de negocio o decisiones de producto faltantes.
+- `discovery-notes.md`: hallazgos, supuestos explícitos, límites y decisiones pendientes.
+- `product-spec.json`: taxonomía, alcance recomendado, prioridades, límites de producto e iniciativas; todas las recomendaciones quedan pendientes de aprobación humana.
+
+Cada registro debe clasificarse como `user_journey`, `supporting_capability`, `cross_cutting_requirement` o `negative_scenario`, y mapearse a una disposición recomendada (`copilot_core`, `ui_assisted`, `defer`, `out_of_scope`) y prioridad P0–P3. Todo candidato nuevo comienza como `draft`. El agente de descubrimiento no puede aprobar sus propios hallazgos. **Pausa y presenta el catálogo al usuario/responsable de producto para revisión antes de programar.** Implementa únicamente el alcance aprobado. Si la tarea tiene autorización explícita para avanzar sin una ronda de revisión, limita la implementación a objetivos `supported` respaldados por evidencia y deja los `proposed` como borradores. Nunca inventes requisitos ni amplíes el alcance silenciosamente.
+
+El agente integrador recibe los objetivos aprobados y los mapea a acciones/handlers reales. El agente QA genera las pruebas ejecutables a partir de esos objetivos aprobados y de los contratos implementados. Son responsabilidades separadas aunque las ejecute el mismo agente.
+
+## Infraestructura QA obligatoria por cada Falco
+
+El ZIP exportado incluye `falco-qa/`. Debes conservar esa carpeta en el repositorio de la web final. Contiene la especificación del Worker, el snapshot del manifest, los casos de uso iniciales, cobertura de acciones, fixtures y pruebas deterministas.
+
+Los casos derivados del manifest son `draft`: no son requisitos aprobados. Debes revisar las instrucciones/conocimiento disponibles, los handlers y los contratos del host; convertir capacidades atómicas en objetivos reales de usuario; definir workflows multi-paso, ramas, estados intermedios/finales, confirmaciones y recuperación. No inventes capacidades ni marques casos como aprobados sin pruebas.
+
+Comandos explícitos, desde la raíz del sitio:
+
+```bash
+node falco-qa/cli.mjs list
+node falco-qa/cli.mjs validate --worker falco-nombre
+node falco-qa/cli.mjs contract --worker falco-nombre
+node falco-qa/cli.mjs simulate --worker falco-nombre
+node falco-qa/cli.mjs browser --worker falco-nombre
+```
+
+Los tests de contrato y simulación no llaman modelos. Los E2E usan `/chat` y APIs mock por defecto. Las evaluaciones live están separadas y nunca deben ejecutarse automáticamente: requieren target staging/aislado, suite, presupuesto obligatorio, `--confirm-live` y escribir el nombre exacto del Worker en terminal interactiva. Nunca agregues live QA a `npm test`, build o deploy.

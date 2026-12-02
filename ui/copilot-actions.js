@@ -1,7 +1,7 @@
 const ACCOUNT_ID = /^[a-f0-9]{32}$/i;
 const WORKER_NAME = /^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/;
 const FOLDER = /^[a-z][a-z0-9-]{1,61}[a-z0-9]$/;
-const CONNECTION_REFERENCE = /^[^\u0000-\u001f\u007f]{1,64}$/;
+const PROFILE = /^(?:[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63})?$/;
 const TERMINAL_JOBS = new Set(['generated','deployed','updated','restored','partial','failed','cancelled','interrupted','ready','checked']);
 
 const clipped = (value, max = 480) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
@@ -16,248 +16,22 @@ const requireWorker = name => {
   if (typeof name !== 'string' || !WORKER_NAME.test(name)) throw new Error('Choose an exact Worker name beginning with falco-.');
   return name;
 };
+const requireAccount = accountId => {
+  if (typeof accountId !== 'string' || !ACCOUNT_ID.test(accountId)) throw new Error('Choose an exact 32-character Cloudflare account ID.');
+  return accountId;
+};
 const requireFolder = folder => {
   if (typeof folder !== 'string' || !FOLDER.test(folder)) throw new Error('Choose a valid local Falco project folder.');
   return folder;
 };
+const profileFor = (provided, getSelectedAuthProfile) => {
+  const value = provided === undefined ? (getSelectedAuthProfile?.() ?? '') : provided;
+  if (typeof value !== 'string' || !PROFILE.test(value)) throw new Error('The selected Wrangler profile is invalid.');
+  return value;
+};
 const withProfile = (query, profile) => {
   if (profile) query.set('authProfile', profile);
   return query;
-};
-const validAccount = value => typeof value === 'string' && ACCOUNT_ID.test(value);
-const connectionName = connection => clipped(connection?.name || (connection?.authProfile ? connection.authProfile : 'Legacy default'), 80);
-
-/** Resolve friendly Studio connection names to verified Wrangler profiles without guessing. */
-export function createCloudflareConnectionResolver({ api, getRemoteSelection = () => ({}),
-  getSelectedAuthProfile = () => '', getConnectionSelection = () => ({}) } = {}) {
-  if (typeof api !== 'function') throw new TypeError('Cloudflare connection resolution requires the local Studio API client.');
-
-  const readSelection = callback => {
-    try {
-      const value = callback?.() || {};
-      return {
-        authProfile: typeof value.authProfile === 'string' ? value.authProfile : '',
-        accountId: validAccount(value.accountId) ? value.accountId : '',
-        invalidAccountId: typeof value.accountId === 'string' && value.accountId.trim() !== '' && !validAccount(value.accountId.trim()),
-        connectionName: typeof value.connectionName === 'string' ? clipped(value.connectionName, 80) : ''
-      };
-    } catch { return { authProfile:'', accountId:'', invalidAccountId:false, connectionName:'' }; }
-  };
-
-  async function list(signal) {
-    let result;
-    try { result = await api('/api/connections', { signal }); }
-    catch (error) { throw new Error(`Studio could not read its configured Cloudflare connections: ${safeError(error)}. No profile was inferred.`); }
-    if (!Array.isArray(result?.connections)) throw new Error('Studio could not read its configured Cloudflare connections. No profile was inferred.');
-    return result.connections.map(item => ({
-      ...item,
-      authProfile: typeof item?.authProfile === 'string' ? item.authProfile : '',
-      name: connectionName(item)
-    }));
-  }
-
-  function findConnection(value, connections) {
-    const needle = String(value ?? '').trim();
-    if (!needle || needle.toLowerCase() === 'legacy default') {
-      const defaults = connections.filter(item => item.authProfile === '');
-      if (defaults.length > 1) throw new Error('More than one default Cloudflare connection is configured. Resolve the duplicate in Connections before continuing.');
-      return defaults[0] || null;
-    }
-    // The model sometimes echoes the display label from the confirmation UI. Treat
-    // the exact legacy label as the empty/default profile, never as a named profile.
-    if (needle.toLowerCase() === 'legacy default') return connections.find(item => item.authProfile === '') || null;
-    const byProfile = connections.filter(item => item.authProfile === needle);
-    if (byProfile.length === 1) return byProfile[0];
-    if (byProfile.length > 1) throw new Error(`More than one configured connection uses Wrangler profile ${clipped(needle,64)}. Resolve the duplicate in Connections.`);
-    const byName = connections.filter(item => item.name.toLowerCase() === needle.toLowerCase());
-    if (byName.length === 1) return byName[0];
-    if (byName.length > 1) throw new Error(`More than one Cloudflare connection is named ${clipped(needle,80)}. Rename the connections in Studio before continuing.`);
-    return null;
-  }
-
-  async function verify(connection, accountId, signal) {
-    const label = connectionName(connection);
-    if (connection.available === false) return { ok:false, connection, diagnostic:null, reason:`${label} is unavailable in Wrangler.` };
-    let diagnostic;
-    try {
-      diagnostic = await api('/api/connections/verify', {
-        method:'POST',
-        data:{ authProfile:connection.authProfile, ...(accountId ? { accountId } : {}) },
-        signal
-      });
-    } catch (error) {
-      return { ok:false, connection, diagnostic:null, reason:`${label} could not be verified: ${safeError(error)}.` };
-    }
-    const accounts = Array.isArray(diagnostic?.accounts)
-      ? diagnostic.accounts.filter(item => validAccount(item?.id)) : [];
-    const account = accountId ? accounts.find(item => item.id.toLowerCase() === accountId.toLowerCase()) : null;
-    const secure = !connection.authProfile || (diagnostic?.authMethod === 'oauth' && diagnostic?.secureStorage === true);
-    const ok = diagnostic?.connected === true && diagnostic?.factoryCompatible === true && secure && (!accountId || Boolean(account));
-    let reason = '';
-    if (diagnostic?.connected !== true) reason = `${label} is not authenticated.`;
-    else if (connection.authProfile && !secure) reason = `${label} does not have verified OAuth credentials in secure OS storage. ${clipped(diagnostic?.recommendation || '',150)}`;
-    else if (diagnostic?.factoryCompatible !== true) reason = `${label} is not compatible with Falco Factory. ${clipped(diagnostic?.recommendation || '',150)}`;
-    else if (accountId && !account) reason = `${label} does not have verified access to account ${maskAccount(accountId)}.`;
-    return { ok, connection, diagnostic, accounts, account, reason };
-  }
-
-  const selectedProfile = () => {
-    const remote = readSelection(getRemoteSelection);
-    if (remote.authProfile) return remote.authProfile;
-    try { return String(getSelectedAuthProfile?.() ?? ''); } catch { return ''; }
-  };
-
-  function accountChoices(checks) {
-    const choices = new Map();
-    for (const check of checks) for (const account of check.accounts || []) {
-      const key = account.id.toLowerCase();
-      if (!choices.has(key)) choices.set(key, { id:account.id, name:clipped(account.name || 'Cloudflare account',80), connections:[] });
-      const choice = choices.get(key);
-      if (!choice.connections.includes(connectionName(check.connection))) choice.connections.push(connectionName(check.connection));
-    }
-    return [...choices.values()];
-  }
-
-  async function resolve({ authProfile, accountId, signal, requireAccount = true, purpose = 'Cloudflare operation' } = {}) {
-    if (authProfile !== undefined && authProfile !== null && (typeof authProfile !== 'string' || (authProfile.trim() && !CONNECTION_REFERENCE.test(authProfile)))) {
-      throw new Error('The requested Cloudflare connection name or Wrangler profile is invalid.');
-    }
-    const requestedProfile = typeof authProfile === 'string' ? authProfile.trim() : '';
-    const requestedAccount = accountId ? requireAccountId(accountId) : '';
-    const connections = await list(signal);
-    const remote = readSelection(getRemoteSelection);
-    const connectionPanel = readSelection(getConnectionSelection);
-    if (remote.invalidAccountId) throw new Error('The Account ID entered in the Cloudflare Workers panel is invalid. Correct it or clear the manual override before continuing.');
-    if (connectionPanel.invalidAccountId) throw new Error('The Account ID selected in Connections is invalid. Refresh the verified account list before continuing.');
-    const preferred = remote.authProfile || connectionPanel.authProfile || selectedProfile();
-
-    // A named connection supplied by the Copilot is explicit. Friendly names such as
-    // "fox-main" are resolved locally; a failed explicit choice never falls through.
-    if (requestedProfile) {
-      const connection = findConnection(requestedProfile, connections);
-      if (!connection) throw new Error(`Cloudflare connection "${clipped(requestedProfile,80)}" is not configured in Studio. Open Connections and verify an existing connection; do not enter a Wrangler profile manually.`);
-      if (connection.available === false) throw new Error(`Cloudflare connection ${connection.name} is unavailable. Refresh Connections in Studio; no other profile was substituted.`);
-      const panelAccount = remote.accountId && remote.authProfile === connection.authProfile ? remote.accountId : '';
-      let targetAccount = requestedAccount || panelAccount;
-      let checked = await verify(connection, targetAccount, signal);
-      if (!checked.ok) throw new Error(`${checked.reason} No other connection or account was substituted.`);
-      if (!targetAccount && requireAccount) {
-        if (checked.accounts.length === 1) targetAccount = checked.accounts[0].id;
-        else if (checked.accounts.length > 1) {
-          const options = checked.accounts.slice(0,8).map(item => `${clipped(item.name || 'Cloudflare account',60)} (${maskAccount(item.id)})`).join('; ');
-          throw new Error(`${connection.name} has multiple verified Cloudflare accounts. Select one in the Cloudflare Workers panel. Available accounts: ${options}.`);
-        } else throw new Error(`${connection.name} has no verified Cloudflare account available for this ${purpose}.`);
-        checked = await verify(connection, targetAccount, signal);
-        if (!checked.ok) throw new Error(`${checked.reason} No fallback was attempted.`);
-      }
-      return { authProfile:connection.authProfile, accountId:targetAccount || checked.diagnostic?.selectedAccount || '',
-        connectionName:connection.name, diagnostic:checked.diagnostic, connection };
-    }
-
-    // If the remote Workers panel already has an exact account and connection selected,
-    // that is the authoritative context when the action omitted both values.
-    if (!requestedAccount && remote.accountId) {
-      const connection = findConnection(remote.authProfile, connections);
-      if (!connection) throw new Error('The connection selected in the Cloudflare Workers panel is no longer configured. Refresh Connections before continuing.');
-      const checked = await verify(connection, remote.accountId, signal);
-      if (!checked.ok) throw new Error(`${checked.reason} The selected panel target was not replaced with another connection.`);
-      return { authProfile:connection.authProfile, accountId:remote.accountId, connectionName:connection.name, diagnostic:checked.diagnostic, connection };
-    }
-
-    // A named connection selected in the remote panel is authoritative even when the
-    // account dropdown has not yet been populated. Its single verified account can be
-    // selected automatically; multiple accounts still require an explicit choice.
-    if (!requestedAccount && remote.authProfile) {
-      const connection = findConnection(remote.authProfile, connections);
-      if (!connection) throw new Error('The connection selected in the Cloudflare Workers panel is no longer configured. Refresh Connections before continuing.');
-      const checked = await verify(connection, '', signal);
-      if (!checked.ok) throw new Error(`${checked.reason} The selected panel connection was not replaced with another profile.`);
-      if (!requireAccount) return { authProfile:connection.authProfile, accountId:checked.diagnostic?.selectedAccount || '', connectionName:connection.name, diagnostic:checked.diagnostic, connection };
-      if (checked.accounts.length === 1) {
-        const chosenAccount = checked.accounts[0].id;
-        const confirmed = await verify(connection, chosenAccount, signal);
-        if (!confirmed.ok) throw new Error(`${confirmed.reason} No fallback was attempted.`);
-        return { authProfile:connection.authProfile, accountId:chosenAccount, connectionName:connection.name, diagnostic:confirmed.diagnostic, connection };
-      }
-      if (checked.accounts.length > 1) {
-        const options = checked.accounts.slice(0,8).map(item => `${clipped(item.name || 'Cloudflare account',60)} (${maskAccount(item.id)})`).join('; ');
-        throw new Error(`${connection.name} has multiple verified Cloudflare accounts. Select one in the Cloudflare Workers panel. Available accounts: ${options}.`);
-      }
-      throw new Error(`${connection.name} has no verified Cloudflare account available for this ${purpose}.`);
-    }
-
-    // If the user has an exact target selected in Connections diagnostics and the
-    // Workers panel has no target, reuse that verified selection rather than asking again.
-    if (!requestedAccount && (connectionPanel.accountId || connectionPanel.authProfile)) {
-      const connection = findConnection(connectionPanel.authProfile, connections);
-      if (!connection) throw new Error('The connection selected in Connections is no longer configured. Refresh Connections before continuing.');
-      let targetAccount = connectionPanel.accountId;
-      let checked = await verify(connection, targetAccount, signal);
-      if (!checked.ok) throw new Error(`${checked.reason} The Connections selection was not replaced with another profile.`);
-      if (!targetAccount && requireAccount) {
-        if (checked.accounts.length === 1) targetAccount = checked.accounts[0].id;
-        else if (checked.accounts.length > 1) {
-          const options = checked.accounts.slice(0,8).map(item => `${clipped(item.name || 'Cloudflare account',60)} (${maskAccount(item.id)})`).join('; ');
-          throw new Error(`${connection.name} has multiple verified Cloudflare accounts. Select one in the Cloudflare Workers panel. Available accounts: ${options}.`);
-        } else throw new Error(`${connection.name} has no verified Cloudflare account available for this ${purpose}.`);
-        checked = await verify(connection, targetAccount, signal);
-        if (!checked.ok) throw new Error(`${checked.reason} No fallback was attempted.`);
-      }
-      return { authProfile:connection.authProfile, accountId:targetAccount || checked.diagnostic?.selectedAccount || '',
-        connectionName:connection.name, diagnostic:checked.diagnostic, connection };
-    }
-
-    const candidates = connections.filter(item => item.available !== false);
-    if (!candidates.length) throw new Error('No available Cloudflare Connections were found in Studio. Open Connections and verify an existing connection.');
-    const targetAccount = requestedAccount || remote.accountId;
-    const checks = [];
-    // Wrangler profile activation is stateful. Verify profiles sequentially to avoid
-    // racing their local authentication contexts.
-    for (const connection of candidates) checks.push(await verify(connection, targetAccount, signal));
-    let matches = checks.filter(item => item.ok);
-
-    if (targetAccount) {
-      if (!matches.length) {
-        const reasons = checks.map(item => item.reason).filter(Boolean).join(' ');
-        throw new Error(`None of the configured Cloudflare connections has verified access to account ${maskAccount(targetAccount)}. ${clipped(reasons,260)} Check Connections in Studio; no default, environment account or alternate profile was substituted.`);
-      }
-      if (matches.length > 1) {
-        const preferredMatch = matches.find(item => item.connection.authProfile === preferred || item.connection.name.toLowerCase() === preferred.toLowerCase());
-        if (preferredMatch) matches = [preferredMatch];
-        else {
-          const names = matches.map(item => item.connection.name).join(', ');
-          throw new Error(`Several verified connections can access account ${maskAccount(targetAccount)}: ${names}. Select one in the Cloudflare Workers panel or specify its friendly connection name.`);
-        }
-      }
-      const chosen = matches[0];
-      return { authProfile:chosen.connection.authProfile, accountId:targetAccount, connectionName:chosen.connection.name,
-        diagnostic:chosen.diagnostic, connection:chosen.connection };
-    }
-
-    const choices = accountChoices(matches);
-    if (!choices.length) throw new Error('No configured Cloudflare connection returned a verified account. Refresh Connections and verify an existing profile before continuing.');
-    if (choices.length > 1) {
-      const options = choices.slice(0,8).map(item => `${item.name} (${maskAccount(item.id)}) via ${item.connections.join('/')}`).join('; ');
-      throw new Error(`Several verified Cloudflare accounts are available. Select an account in the Cloudflare Workers panel before this ${purpose}: ${options}.`);
-    }
-    const onlyAccount = choices[0];
-    let accountMatches = matches.filter(item => item.accounts.some(account => account.id.toLowerCase() === onlyAccount.id.toLowerCase()));
-    if (accountMatches.length > 1) {
-      const preferredMatch = accountMatches.find(item => item.connection.authProfile === preferred || item.connection.name.toLowerCase() === preferred.toLowerCase());
-      if (preferredMatch) accountMatches = [preferredMatch];
-      else throw new Error(`The account ${onlyAccount.name} is accessible through multiple connections: ${accountMatches.map(item => item.connection.name).join(', ')}. Select the connection in the Cloudflare Workers panel.`);
-    }
-    const chosen = accountMatches[0];
-    return { authProfile:chosen.connection.authProfile, accountId:onlyAccount.id, connectionName:chosen.connection.name,
-      diagnostic:chosen.diagnostic, connection:chosen.connection };
-  }
-
-  return { list, findConnection, verify, resolve, readSelection };
-}
-
-const requireAccountId = accountId => {
-  if (!validAccount(accountId)) throw new Error('Choose an exact 32-character Cloudflare account ID.');
-  return accountId;
 };
 const wait = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) return reject(new DOMException('Aborted','AbortError'));
@@ -317,11 +91,10 @@ export function createStudioCopilotHandlers(context = {}) {
     api,
     navigate = () => false,
     getSelectedAuthProfile = () => '',
-    getRemoteSelection = () => ({}),
-    getConnectionSelection = () => ({}),
+    getSelectedCloudflareContext = () => ({}),
     getManagedProject = () => null,
     getCreateConfig = () => { throw new Error('Create is not available.'); },
-    configureCreateForm = () => { throw new Error('Create form configuration is not available in this Studio build.'); },
+    configureCreate = () => ({ ok:false, code:'create_unavailable', message:'The Create form cannot be configured from this Studio session.' }),
     getCreateApiKey = () => '',
     clearCreateApiKey = () => {},
     getManageChanges = () => ({changed:false}),
@@ -331,40 +104,6 @@ export function createStudioCopilotHandlers(context = {}) {
     clearManagedProject = async () => {},
   } = context;
   if (typeof api !== 'function') throw new TypeError('Studio Copilot requires the authenticated local Studio API client.');
-  const cloudflareConnections = createCloudflareConnectionResolver({ api, getRemoteSelection, getSelectedAuthProfile, getConnectionSelection });
-
-  async function configureCreate({ workerName, provider, business, model }) {
-    requireWorker(workerName);
-    if (!['anthropic','openai','gemini'].includes(provider)) throw new Error('Choose Anthropic, OpenAI, or Gemini.');
-    if (business !== undefined && (typeof business !== 'string' || business.length > 100 || !business.trim())) {
-      throw new Error('The optional organization/project label must contain 1–100 characters.');
-    }
-    if (model !== undefined && (typeof model !== 'string' || model.length > 100 || !model.trim())) {
-      throw new Error('The optional model must be an exact model ID under 100 characters.');
-    }
-    const configured = await configureCreateForm({
-      workerName,
-      provider,
-      ...(business !== undefined ? { business:business.trim() } : {}),
-      ...(model !== undefined ? { model:model.trim() } : {})
-    });
-    const data = {
-      workerName,
-      provider,
-      businessRequired:configured?.businessRequired === true,
-      modelRequired:configured?.modelRequired !== false,
-      providerKeyRequired:configured?.providerKeyRequired === true,
-      configuredFields:clipped(configured?.configuredFields || 'worker name, provider',120),
-      business:clipped(configured?.business || '',100),
-      model:clipped(configured?.model || '',100)
-    };
-    const pending = [];
-    if (data.businessRequired) pending.push('organization/project name');
-    if (data.providerKeyRequired) pending.push('Gemini/provider API key entered locally');
-    if (data.modelRequired) pending.push('model selected from the live provider catalog');
-    return { ok:true, data,
-      message:`Prefilled the Create form for ${workerName} using ${provider}. No project files were generated and no Cloudflare resources were changed.${pending.length ? ` Still required: ${pending.join('; ')}.` : ''}` };
-  }
 
   async function startCurrentProject({ workerName, mode }, { signal } = {}) {
     requireWorker(workerName);
@@ -457,84 +196,57 @@ export function createStudioCopilotHandlers(context = {}) {
       if (!['create','manage','connections'].includes(view) || navigate(view) !== true) return { ok:false, code:'navigation_blocked', message:'Studio could not open that workspace. An active Test Lab or operation may be blocking navigation.' };
       return { ok:true, data:{ view }, message:`Opened the ${view} workspace.` };
     },
+    'studio.create.configure': async ({ workerName, provider, business, model }) => {
+      const name = requireWorker(workerName);
+      if (!['anthropic','openai','gemini'].includes(provider)) throw new Error('Choose Anthropic, OpenAI or Gemini.');
+      if (business !== undefined && (typeof business !== 'string' || business.length > 100 || /[\u0000-\u001f\u007f]/.test(business))) throw new Error('Business/project label must be plain text up to 100 characters.');
+      if (model !== undefined && (typeof model !== 'string' || model.length > 100 || /[\u0000-\u001f\u007f]/.test(model))) throw new Error('Model must be plain text up to 100 characters.');
+      const result = configureCreate({ workerName:name, provider, ...(business !== undefined ? { business } : {}), ...(model !== undefined ? { model } : {}) });
+      if (!result || result.ok !== true) return { ok:false, code:result?.code || 'create_configuration_failed', message:clipped(result?.message || 'Studio could not populate the Create form.',300) };
+      const data = result.data || {};
+      const configuredFields = Array.isArray(data.configuredFields)
+        ? data.configuredFields.filter(field => ['workerName','provider','business','model'].includes(field)).slice(0,4)
+        : ['workerName','provider'];
+      return { ok:true, data:{
+        workerName:name,
+        provider,
+        businessRequired:data.businessRequired === true,
+        modelRequired:data.modelRequired === true,
+        providerKeyRequired:data.providerKeyRequired === true,
+        configuredFields:configuredFields.join(','),
+        ...(typeof data.business === 'string' && data.business ? { business:clipped(data.business,100) } : {}),
+        ...(typeof data.model === 'string' && data.model ? { model:clipped(data.model,100) } : {})
+      }, message:clipped(result.message || 'The Create form was populated. No files were generated and nothing was deployed.',300) };
+    },
     'studio.connections.list': async (_params, { signal } = {}) => {
-      const [connections, status] = await Promise.all([
-        cloudflareConnections.list(signal),
+      const [listed, status] = await Promise.all([
+        api('/api/connections', { signal }),
         api('/api/connections/status', { signal }).catch(() => ({}))
       ]);
-      const rows = [];
-      for (const connection of connections.slice(0,12)) {
-        const profile = connection.authProfile ? `Wrangler profile ${connection.authProfile}` : 'legacy default profile';
-        if (connection.available === false) {
-          rows.push(`${connection.name} [${profile}] · unavailable`);
-          continue;
-        }
-        const checked = await cloudflareConnections.verify(connection, '', signal);
-        if (!checked.ok) {
-          rows.push(`${connection.name} [${profile}] · ${clipped(checked.reason,110)}${connection.defaultAccountId ? ` · saved default ${maskAccount(connection.defaultAccountId)}` : ''}`);
-          continue;
-        }
-        const accounts = (checked.accounts || []).slice(0,5).map(item => `${clipped(item.name || 'Cloudflare account',45)} (${item.id})`).join('; ');
-        rows.push(`${connection.name} [${profile}] · verified${accounts ? ` · accounts: ${accounts}` : ' · no account IDs returned'}`);
-      }
-      if (connections.length > 12) rows.push(`${connections.length - 12} additional connection(s) omitted.`);
+      const rows = (listed.connections || []).slice(0,20).map(item => {
+        const label = item.name || item.authProfile || 'Legacy default';
+        const profile = item.authProfile || 'legacy default';
+        const availability = item.available === false ? 'unavailable' : 'available';
+        const verified = item.lastVerifiedAt ? `last verified ${clipped(item.lastVerifiedAt,40)}` : 'not yet verified';
+        const defaultAccount = item.defaultAccountId ? `default account ${maskAccount(item.defaultAccountId)}` : 'no saved default account';
+        return `${clipped(label,70)} [${clipped(profile,64)}] · ${availability} · ${verified} · ${defaultAccount}`;
+      }).join('\n');
       return { ok:true, data:{
-        connectionCount:connections.length,
-        profiles:clipped(rows.join('\n') || 'No Wrangler profiles were discovered.',500),
+        connectionCount:(listed.connections || []).length,
+        profiles:clipped(rows || 'No Wrangler profiles were discovered.',700),
         wranglerStatus:`${status.wranglerReady ? 'ready' : 'not ready'} · expected ${clipped(status.version || 'unknown',30)} · installed ${clipped(status.installedVersion || 'unknown',30)}`
-      }, message:'Listed friendly Cloudflare connection names and verified account identifiers. Account IDs are identifiers, not credentials; no OAuth tokens or API secrets were read or returned.' };
+      }, message:'Listed safe Wrangler profile metadata. No credential values were read or returned.' };
     },
     'studio.connections.verify': async ({ authProfile, accountId }, { signal } = {}) => {
-      const account = accountId ? requireAccountId(accountId) : '';
-      const requested = typeof authProfile === 'string' ? authProfile.trim() : '';
-      if (requested || account) {
-        const resolved = await cloudflareConnections.resolve({ authProfile:requested || undefined, accountId:account || undefined,
-          signal, requireAccount:false, purpose:'connection verification' });
-        const diagnostic = resolved.diagnostic;
-        return { ok:true, data:{
-          authProfile:resolved.authProfile || 'Legacy default',
-          accountId:resolved.accountId || '',
-          connected:diagnostic?.connected === true && diagnostic?.factoryCompatible === true,
-          workersRead:diagnostic?.permissions?.workersRead?.status || 'not_checked'
-        }, message:`${resolved.connectionName} verified${resolved.accountId ? ` for account ${maskAccount(resolved.accountId)}` : ''}. ${clipped(diagnostic?.recommendation || 'Connection identity verified.',220)}` };
-      }
-      const selected = cloudflareConnections.readSelection(getConnectionSelection);
-      if (selected.accountId) {
-        const resolved = await cloudflareConnections.resolve({ accountId:selected.accountId, signal, requireAccount:false, purpose:'connection verification' });
-        const diagnostic = resolved.diagnostic;
-        return { ok:true, data:{ authProfile:resolved.authProfile || 'Legacy default', accountId:resolved.accountId,
-          connected:diagnostic?.connected === true && diagnostic?.factoryCompatible === true,
-          workersRead:diagnostic?.permissions?.workersRead?.status || 'not_checked' },
-          message:`${resolved.connectionName} verified for account ${maskAccount(resolved.accountId)}.` };
-      }
-      const selectedProfile = selected.authProfile || getSelectedAuthProfile();
-      if (selectedProfile) {
-        const connections = await cloudflareConnections.list(signal);
-        const connection = cloudflareConnections.findConnection(selectedProfile, connections);
-        if (!connection) throw new Error('The selected Connections panel profile is no longer configured. Refresh Connections.');
-        const checked = await cloudflareConnections.verify(connection, '', signal);
-        return { ok:true, data:{ authProfile:connection.authProfile || 'Legacy default', accountId:checked.diagnostic?.selectedAccount || '',
-          connected:checked.ok, workersRead:checked.diagnostic?.permissions?.workersRead?.status || 'not_checked' },
-          message:checked.ok ? `${connection.name} verified. ${clipped(checked.diagnostic?.recommendation || '',220)}` : checked.reason };
-      }
-      const connections = await cloudflareConnections.list(signal);
-      const checks = [];
-      for (const connection of connections.filter(item => item.available !== false).slice(0,12)) {
-        checks.push(await cloudflareConnections.verify(connection, '', signal));
-      }
-      const verified = checks.filter(item => item.ok);
-      if (verified.length === 1) {
-        const item = verified[0], diagnostic = item.diagnostic;
-        return { ok:true, data:{ authProfile:item.connection.authProfile || 'Legacy default',
-          accountId:diagnostic?.selectedAccount || (item.accounts.length === 1 ? item.accounts[0].id : ''),
-          connected:true, workersRead:diagnostic?.permissions?.workersRead?.status || 'not_checked' },
-          message:`${item.connection.name} is verified. ${clipped(diagnostic?.recommendation || '',220)}` };
-      }
-      const summary = verified.map(item => `${item.connection.name}: ${(item.accounts || []).map(a => `${a.name} (${maskAccount(a.id)})`).join(', ') || 'connected; no account selected'}`).join('; ');
-      return { ok:true, data:{ authProfile:verified.length ? 'multiple' : 'none', accountId:'', connected:verified.length > 0,
-        workersRead:verified.length ? 'See verified connection summary' : 'not_checked' },
-        message:verified.length ? `Verified ${verified.length} Cloudflare connection(s): ${clipped(summary,250)}. Specify a friendly connection name and account if an operation needs disambiguation.`
-          : 'No configured Cloudflare connection passed verification. Review the Connections panel; no profile or account was inferred.' };
+      const profile = profileFor(authProfile,getSelectedAuthProfile);
+      const account = accountId ? requireAccount(accountId) : '';
+      const result = await api('/api/connections/verify', { method:'POST', data:{ authProfile:profile, ...(account ? {accountId:account} : {}) }, signal });
+      return { ok:true, data:{
+        authProfile:profile || 'Legacy default',
+        accountId:result.selectedAccount || '',
+        connected:result.connected === true,
+        workersRead:result.permissions?.workersRead?.status || 'not_checked'
+      }, message:clipped(result.recommendation || (result.connected ? 'Connection identity verified.' : 'Connection could not be verified.'),300) };
     },
     'studio.projects.list': async (_params, { signal } = {}) => {
       const result = await api('/api/projects', { signal });
@@ -552,18 +264,23 @@ export function createStudioCopilotHandlers(context = {}) {
         message:'Read the local project configuration. Knowledge contents, action definitions and credentials were not returned.' };
     },
     'studio.workers.discover': async ({ authProfile, accountId }, { signal } = {}) => {
-      const resolved = await cloudflareConnections.resolve({ authProfile, accountId, signal, requireAccount:true, purpose:'Worker discovery' });
-      const query = withProfile(new URLSearchParams({accountId:resolved.accountId}),resolved.authProfile);
-      const result = await api('/api/cloudflare/workers?' + query.toString(), { signal });
+      const selected = getSelectedCloudflareContext?.() || {};
+      const profile = profileFor(authProfile, () => selected.authProfile || getSelectedAuthProfile());
+      const account = accountId ? requireAccount(accountId) : (selected.accountId ? requireAccount(selected.accountId) : '');
+      if (!account) throw new Error('Select the exact Cloudflare account in the Manage Workers panel or provide an accountId from verified connection context. No default account will be substituted.');
+      const query = withProfile(new URLSearchParams({ accountId:account }),profile);
+      const suffix = query.size ? '?' + query.toString() : '';
+      const result = await api('/api/cloudflare/workers' + suffix, { signal });
+      const resolvedAccount = requireAccount(result.accountId || account);
       const names = (result.workers || []).slice(0,25).map(item => `${clipped(item.name,63)}${item.source === 'linked' ? ' (linked locally)' : ''}`).join('\n');
-      return { ok:true, data:{ accountId:result.accountId || resolved.accountId, workerCount:(result.workers || []).length,
+      return { ok:true, data:{ accountId:resolvedAccount, workerCount:(result.workers || []).length,
         workerNames:clipped(names || 'No falco-* Workers found in this account.',700), inventoryComplete:result.inventoryComplete === true },
-        message:`Cloudflare inventory checked for account ${maskAccount(result.accountId || resolved.accountId)} via ${resolved.connectionName}. Only falco-* Workers are included.` };
+        message:`Cloudflare inventory checked for account ${maskAccount(resolvedAccount)}. Only falco-* Workers are included.` };
     },
     'studio.worker.inspect': async ({ authProfile, accountId, workerName }, { signal } = {}) => {
-      const resolved = await cloudflareConnections.resolve({ authProfile, accountId, signal, requireAccount:true, purpose:'Worker inspection' });
-      const account = resolved.accountId, name = requireWorker(workerName);
-      const query = withProfile(new URLSearchParams({accountId:account,name}),resolved.authProfile);
+      const profile = profileFor(authProfile,getSelectedAuthProfile);
+      const account = requireAccount(accountId), name = requireWorker(workerName);
+      const query = withProfile(new URLSearchParams({accountId:account,name}),profile);
       const result = await api('/api/cloudflare/workers/inspect?' + query.toString(), { signal });
       const versions = result.deployment?.versions || [];
       const bindings = result.settings?.bindings || [];
@@ -577,9 +294,11 @@ export function createStudioCopilotHandlers(context = {}) {
       }, message:'Inspected Cloudflare metadata and /health. Binding values and secrets were not returned.' };
     },
     'studio.worker.load': async ({ authProfile, accountId, workerName }, { signal } = {}) => {
-      const resolved = await cloudflareConnections.resolve({ authProfile, accountId, signal, requireAccount:true, purpose:'Worker load' });
-      const account = resolved.accountId, name = requireWorker(workerName);
-      const result = await api('/api/cloudflare/workers/load', { method:'POST', data:{accountId:account,name,authProfile:resolved.authProfile}, signal });
+      const selected = getSelectedCloudflareContext?.() || {};
+      const profile = profileFor(authProfile, () => selected.authProfile || getSelectedAuthProfile());
+      const account = accountId ? requireAccount(accountId) : requireAccount(selected.accountId);
+      const name = requireWorker(workerName);
+      const result = await api('/api/cloudflare/workers/load', { method:'POST', data:{accountId:account,name,authProfile:profile}, signal });
       try {
         await refreshProjects();
         if (result.folder && navigate('manage')) await loadManagedProject(result.folder);
@@ -612,7 +331,6 @@ export function createStudioCopilotHandlers(context = {}) {
         latestStatus:latest?.status || 'none'
       }, message:'Read the bounded local operation timeline. It may be empty when history is disabled or expired.' };
     },
-    'studio.create.configure': configureCreate,
     'studio.project.run_current': startCurrentProject,
     'studio.project.delete_local': deleteLocalProject,
     'studio.test_lab.start': startTestLab

@@ -738,6 +738,57 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     if (isConnections) $('connectionManager').hidden = false;
     return true;
   }
+  function configureStudioCreate({ workerName, provider: requestedProvider, model, business } = {}) {
+    if ($('createView').hidden) return { ok:false, code:'create_view_required', message:'Open the Create workspace first with studio.navigate(view=create).' };
+    if (typeof workerName !== 'string' || !/^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/.test(workerName)) {
+      return { ok:false, code:'invalid_worker_name', message:'Worker name must use the falco- prefix and lowercase letters, numbers and hyphens.' };
+    }
+    if (!['anthropic','openai','gemini'].includes(requestedProvider)) return { ok:false, code:'invalid_provider', message:'Choose Anthropic, OpenAI or Gemini.' };
+    const providerInput = form.querySelector(`input[name="provider"][value="${requestedProvider}"]`);
+    if (!providerInput) return { ok:false, code:'provider_unavailable', message:'That provider is not available in the Create form.' };
+    const previousProvider = provider();
+    const hadApiKey = Boolean($('apiKey').value.trim());
+    const apiKeyCleared = previousProvider !== requestedProvider && hadApiKey;
+    if (previousProvider !== requestedProvider) {
+      providerInput.checked = true;
+      selectedProviderChanged({ clearKey:true });
+    }
+    $('name').value = workerName.slice('falco-'.length);
+    userEditedName = true;
+    lastAutoName = '';
+    if (typeof business === 'string' && business.trim()) $('business').value = business.trim().slice(0,100);
+
+    let selectedModel = '';
+    let modelNeedsSelection = false;
+    const requestedModel = typeof model === 'string' ? model.trim() : '';
+    if (requestedModel) {
+      const option = [...$('model').options].find(item => item.value === requestedModel || item.textContent.trim() === requestedModel);
+      if (option && !option.disabled) {
+        $('model').value = option.value;
+        selectedModel = option.value;
+      } else {
+        $('model').value = '';
+        modelNeedsSelection = true;
+      }
+    } else {
+      selectedModel = $('model').value.trim();
+      modelNeedsSelection = !selectedModel;
+    }
+    const businessValue = $('business').value.trim();
+    const providerKeyRequired = !$('apiKey').value.trim();
+    const configuredFields = ['workerName','provider'];
+    if (typeof business === 'string' && business.trim()) configuredFields.push('business');
+    if (requestedModel && selectedModel) configuredFields.push('model');
+    updateSummary();
+    return { ok:true, data:{
+      workerName, provider:requestedProvider, ...(businessValue ? { business:businessValue } : {}), ...(selectedModel ? { model:selectedModel } : {}),
+      businessRequired:businessValue.length < 2, modelRequired:modelNeedsSelection, providerKeyRequired, configuredFields,
+      apiKeyCleared
+    }, message:modelNeedsSelection
+      ? 'The Worker name, provider and supplied business label were populated. The requested model is not currently available in the model dropdown; fetch models locally after configuring the provider key.'
+      : 'The Create form was populated. No project files were generated and no Cloudflare deployment was performed.' };
+  }
+
   function setSidebar(open) {
     $('toggleSidebar').setAttribute('aria-expanded', String(open));
     $('sidebarContent').classList.toggle('sidebar-open', open);
@@ -2229,90 +2280,48 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     window.addEventListener('scroll', markCurrentStep, { passive: true });
     window.addEventListener('resize', markCurrentStep);
   }
-  function configureCreateForm({ workerName: requestedWorkerName, provider: requestedProvider, business: requestedBusiness, model: requestedModel }) {
-    if (!/^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/.test(requestedWorkerName || '')) {
-      throw new Error('Use the exact Worker name beginning with falco-.');
+  function selectedCopilotCloudflareContext() {
+    const activeView = !$('createView').hidden ? 'create' : !$('manageView').hidden ? 'manage' : 'connections';
+    if (activeView === 'create') {
+      try {
+        const draft = config();
+        return { accountId:draft.accountId || '', authProfile:draft.authProfile || '', source:'Create deployment target' };
+      } catch { return { accountId:'', authProfile:'', source:'Create deployment target' }; }
     }
-    if (!['anthropic','openai','gemini'].includes(requestedProvider)) {
-      throw new Error('Choose Anthropic, OpenAI, or Gemini.');
+    if (activeView === 'manage') {
+      const selectedWorker = selectedCloudflareWorker();
+      if (selectedWorker?.accountId) return { accountId:selectedWorker.accountId, authProfile:selectedWorker.authProfile || '', workerName:selectedWorker.name || '', source:'selected remote Worker' };
+      if (managed?.accountId) return { accountId:managed.accountId, authProfile:managed.authProfile || '', workerName:managed.name || '', source:'selected Manage project' };
+      const manual = $('remoteAccountManual')?.value.trim() || '';
+      const selected = $('remoteAccountSelect')?.value || '';
+      return { accountId:manual || selected || remoteAccount || '', authProfile:$('remoteAuthProfile')?.value || '', source:'Manage Workers account selection' };
     }
-    if (requestedBusiness !== undefined && (typeof requestedBusiness !== 'string' || !requestedBusiness.trim() || requestedBusiness.length > 100)) {
-      throw new Error('Organization/project name must contain 1–100 characters.');
-    }
-    if (requestedModel !== undefined && (typeof requestedModel !== 'string' || !requestedModel.trim() || requestedModel.length > 100)) {
-      throw new Error('Model must be an exact model ID under 100 characters.');
-    }
-    if (switchMode('create') !== true) throw new Error('Studio could not open Create. Finish the active operation before changing the form.');
-
-    const previousProvider = provider();
-    const suffix = requestedWorkerName.slice('falco-'.length);
-    $('name').value = suffix;
-    userEditedName = true;
-    lastAutoName = suffix;
-    if (requestedBusiness !== undefined) $('business').value = requestedBusiness.trim();
-
-    const providerRadio = form.querySelector(`input[name="provider"][value="${requestedProvider}"]`);
-    if (!providerRadio) throw new Error('The requested AI provider is not available in this Studio build.');
-    providerRadio.checked = true;
-    if (previousProvider !== requestedProvider) {
-      providerRadio.dispatchEvent(new Event('change', { bubbles:true }));
-    }
-
-    if (requestedModel !== undefined) {
-      const modelSelect = $('model');
-      const available = [...modelSelect.options].some(option => option.value === requestedModel);
-      modelSelect.value = available ? requestedModel : '';
-    }
-    updateSummary();
-    updateActionVerificationOptions();
-    setError('');
-    $('sectionIdentity').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block:'start' });
-
-    const selectedModel = $('model').value || '';
-    const selectedBusiness = $('business').value.trim();
-    const fields = ['worker name','provider'];
-    if (requestedBusiness !== undefined) fields.push('organization/project name');
-    if (selectedModel) fields.push('model');
-    return {
-      business:selectedBusiness,
-      model:selectedModel,
-      businessRequired:!selectedBusiness,
-      modelRequired:!selectedModel,
-      providerKeyRequired:!$('apiKey').value.trim(),
-      configuredFields:fields.join(', ')
-    };
+    return { accountId:$('authAccountSelect')?.value || '', authProfile:$('authConnectionSelect')?.value || '', source:'Cloudflare Connections selection' };
   }
 
   function currentStudioCopilotContext() {
-    const createParts = [];
-    const manageParts = [];
-    const remoteParts = [];
-    const connectionParts = [];
+    const parts = [];
+    const activeView = !$('createView').hidden ? 'create' : !$('manageView').hidden ? 'manage' : 'connections';
+    parts.push(`Active Studio view: ${activeView}`);
     try {
       const draft = config();
-      if (draft.name) createParts.push(`Create form: Worker ${draft.name}, provider ${draft.provider}, model ${draft.model || 'not selected'}, Cloudflare account ${draft.accountId || 'not selected'}, connection ${connectionUi.label(draft.authProfile)} (Wrangler profile ${draft.authProfile || 'Legacy default'})`);
-    } catch { createParts.push('Create form: configuration is incomplete or currently invalid.'); }
-    if (managed?.name) manageParts.push(`Selected Manage project: Worker ${managed.name}, local folder ${managed.folder}, provider ${managed.provider}, model ${managed.model}, Cloudflare account ${managed.accountId || 'not assigned'}, connection ${connectionUi.label(managed.authProfile)} (Wrangler profile ${managed.authProfile || 'Legacy default'})`);
-    const remoteProfile = $('remoteAuthProfile')?.value || '';
-    const remoteAccount = $('remoteAccountManual')?.value.trim() || $('remoteAccountSelect')?.value || '';
-    remoteParts.push(`Cloudflare Workers panel: connection ${connectionUi.label(remoteProfile)} (Wrangler profile ${remoteProfile || 'Legacy default'}), account ${remoteAccount || 'not selected'}`);
-    if (remoteSelected?.name) remoteParts.push(`Selected remote Worker: ${remoteSelected.name}`);
+      if (draft.name) parts.push(`Create form: Worker ${draft.name}, business ${draft.business || 'not set'}, provider ${draft.provider}, model ${draft.model || 'not selected'}, Cloudflare account ${draft.accountId || 'not selected'}, connection ${draft.authProfile || 'Legacy default'}`);
+    } catch { parts.push('Create form: configuration is incomplete or currently invalid.'); }
+    if (managed?.name) parts.push(`Selected Manage project: Worker ${managed.name}, local folder ${managed.folder}, provider ${managed.provider}, model ${managed.model}, Cloudflare account ${managed.accountId || 'not assigned'}, connection ${managed.authProfile || 'Legacy default'}`);
+    const target = selectedCopilotCloudflareContext();
+    if (target.accountId || target.authProfile || target.workerName) {
+      parts.push(`Selected Cloudflare target: ${target.workerName ? `Worker ${target.workerName}, ` : ''}account ${target.accountId || 'not selected'}, connection ${target.authProfile || 'Legacy default'} (${target.source}).`);
+    }
     const selectedProfile = $('authConnectionSelect')?.value || '';
-    const selectedAccount = $('authAccountSelect')?.value || '';
-    if (selectedProfile || selectedAccount) connectionParts.push(`Connections diagnostics: ${connectionUi.label(selectedProfile)} (Wrangler profile ${selectedProfile || 'Legacy default'}), account ${selectedAccount || 'not selected'}`);
-
-    const activeWorkspace = !$('connectionsView').hidden ? 'connections' : !$('manageView').hidden ? 'manage' : 'create';
-    const parts = [`Active Studio workspace: ${activeWorkspace}`];
-    if (activeWorkspace === 'create') parts.push(...createParts, ...remoteParts, ...manageParts, ...connectionParts);
-    else if (activeWorkspace === 'manage') parts.push(...remoteParts, ...manageParts, ...connectionParts, ...createParts);
-    else parts.push(...connectionParts, ...remoteParts, ...manageParts, ...createParts);
-    return parts.join(' | ').slice(0,1000);
+    if (selectedProfile) parts.push(`Connections panel selected profile: ${selectedProfile}`);
+    return parts.join(' | ').slice(0,900);
   }
 
   function copilotConfirmationContext(action) {
     const params = action?.params ?? {};
     if (action?.id === 'studio.create.configure') {
-      return `Worker: ${params.workerName}\nAI provider: ${params.provider}\n${params.business ? `Organization/project: ${params.business}\n` : ''}This only prefills the local Create form. It does not generate files, deploy, or modify Cloudflare.`;
+      const details = [params.business ? `business/project: ${params.business}` : '', params.model ? `requested model: ${params.model}` : ''].filter(Boolean).join('; ');
+      return `Populate the local Create form for ${params.workerName || 'the requested Worker'} using ${params.provider || 'the selected provider'}${details ? ` (${details})` : ''}. This does not generate project files or deploy to Cloudflare. Provider keys remain local; if the requested model is not already in the loaded provider catalog, it will remain unselected and the user must fetch/select an available model.`;
     }
     if (action?.id === 'studio.project.run_current') {
       if (params.mode === 'deploy') {
@@ -2328,7 +2337,8 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       return `Worker: ${params.workerName}\nThis generates local project files only; it does not deploy to Cloudflare.`;
     }
     if (action?.id === 'studio.worker.load') {
-      const account = /^[a-f0-9]{32}$/i.test(params.accountId || '') ? `${params.accountId.slice(0,6)}…${params.accountId.slice(-4)}` : 'resolved from Studio';
+      const target = selectedCopilotCloudflareContext();
+      const account = params.accountId || target.accountId || 'no selected account';
       return `Worker: ${params.workerName}\nAccount: ${account}\nThis creates or links local Factory source. It does not modify the Cloudflare Worker.`;
     }
     if (action?.id === 'studio.project.delete_local') {
@@ -2345,21 +2355,11 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     const handlers = createStudioCopilotHandlers({
       api,
       navigate: target => switchMode(target),
-      getSelectedAuthProfile: () => $('authConnectionSelect')?.value || '',
-      getRemoteSelection: () => ({
-        authProfile:$('remoteAuthProfile')?.value || '',
-        accountId:$('remoteAccountManual')?.value.trim() || $('remoteAccountSelect')?.value || '',
-        connectionName:connectionUi.label($('remoteAuthProfile')?.value || ''),
-        workerName:remoteSelected?.name || ''
-      }),
-      getConnectionSelection: () => ({
-        authProfile:$('authConnectionSelect')?.value || '',
-        accountId:$('authAccountSelect')?.value || '',
-        connectionName:connectionUi.label($('authConnectionSelect')?.value || '')
-      }),
+      getSelectedAuthProfile: () => selectedCopilotCloudflareContext().authProfile || $('authConnectionSelect')?.value || '',
+      getSelectedCloudflareContext: selectedCopilotCloudflareContext,
       getManagedProject: () => managed,
       getCreateConfig: options => assertLocalConfig(options),
-      configureCreateForm,
+      configureCreate: params => configureStudioCreate(params),
       getCreateApiKey: () => $('apiKey').value.trim(),
       clearCreateApiKey: () => { $('apiKey').value = ''; },
       getManageChanges: () => currentManageChanges(),
@@ -2380,7 +2380,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       if (typeof body === 'string') {
         try {
           const payload = JSON.parse(body);
-          if (!payload.actionResult && typeof payload.message === 'string') {
+          if (typeof payload.message === 'string') {
             const context = currentStudioCopilotContext();
             const addition = context ? `\n\n[Current Studio UI context, informational only; use registered actions for fresh verification: ${context}]` : '';
             if (addition && payload.message.length + addition.length <= 2000) {

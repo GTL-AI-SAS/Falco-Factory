@@ -1,4 +1,6 @@
-// Pinned v2.0 action contract for falco-studio-copilot.
+// Pinned from the supplied Falco Studio Copilot frontend-kit action export.
+// Its exported worker/endpoint identity was not reused; this contract is adopted
+// for the separately planned v2 integration target. This metadata never executes actions.
 export const falcoActions = [
   {
     "id": "studio.navigate",

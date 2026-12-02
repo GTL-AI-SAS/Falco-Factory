@@ -8,6 +8,7 @@ import { smoke } from '../lib/smoke.mjs';
 import { recoverRegeneration } from '../lib/project-files.mjs';
 import { readProjectAt } from '../lib/projects.mjs';
 import { assertRemote, saveRemote } from '../lib/remote-state.mjs';
+import { runQaCli } from '../falco-qa/lib/cli.mjs';
 
 const aborter = new AbortController();
 process.once('SIGINT', () => aborter.abort());
@@ -19,7 +20,7 @@ function usage() {
 `Options: --name --business --provider openai|gemini|anthropic --model --origin --origins --faq --instructions --actions ./examples/workspace-assistant/actions.json --knowledge-mode embedded|kv --output --deploy --dry-run --force --account-id --auth-profile --rate-limit --rate-namespace --clear-faq --clear-instructions --check-provider --observability\n` +
 `Smoke:    npm run falco:smoke -- --url https://my-worker.example.workers.dev --chat [--business "Name"]\n` +
 `Auth:     npm run falco:auth:status | npm run falco:auth:secure\n\n` +
-`--dry-run previews and does not write files. --force backs up the same project before regeneration. Remote updates require a matching deployment baseline.\nDoctor: falco doctor [--cloud]\nRecover interrupted regeneration: falco recover <absolute-project-path> <backup-id>\n`);
+`--dry-run previews and does not write files. --force backs up the same project before regeneration. Remote updates require a matching deployment baseline.\nQA: falco qa list|validate|product|sync|contract|simulate|browser|live --worker falco-name [options]\nDoctor: falco doctor [--cloud]\nRecover interrupted regeneration: falco recover <absolute-project-path> <backup-id>\n`);
 }
 function printReport(c, result, smokeResult) {
   console.log('\n=== FALCO FACTORY ===');
@@ -53,6 +54,7 @@ function printAuthDiagnostics(d) {
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   if (!command || command === '--help' || command === 'help') return usage();
+  if (command === 'qa') return runQaCli(rest, { workspaceRoot: process.cwd() });
   if (command === 'doctor') {
     if (rest.length > 1 || (rest.length && rest[0] !== '--cloud')) throw new Error('Usage: falco doctor [--cloud]');
     const [major, minor] = process.versions.node.split('.').map(Number);

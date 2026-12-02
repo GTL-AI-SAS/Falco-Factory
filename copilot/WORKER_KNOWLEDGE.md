@@ -20,7 +20,7 @@ This context is informational. The local action handler performs fresh verificat
 - **Cloudflare Account ID:** 32-character hexadecimal account identifier. It is not an OAuth token or API secret, but should only be passed when needed.
 - **Legacy default:** display label for the empty/default Wrangler profile. It is not a literal profile name. Omit `authProfile` for the default connection.
 
-The local resolver reads Studio's configured connections, verifies account access, and maps friendly names to internal profiles. Named Wrangler profiles must pass Factory compatibility and secure OAuth-storage checks. A failed explicit connection is never replaced with another profile. A unique verified connection/account may be selected automatically; ambiguous targets require user choice.
+The local resolver reads the selected Studio connection, verifies account access, and maps friendly names to internal profiles. Named Wrangler profiles must pass Factory compatibility and secure OAuth-storage checks. A failed explicit connection is never replaced with another profile. The host does not scan unrelated profiles or silently substitute the legacy default; absent or ambiguous targets require user choice.
 
 ## Create workflow
 
@@ -48,8 +48,9 @@ Remote Cloudflare inventory and local Factory projects are separate:
 - `studio.projects.list`: local Factory project inventory.
 
 Remote inspection and import:
-- `studio.worker.inspect`: safe remote metadata, health check, deployment version, endpoint, and binding names/types. It does not return binding values or secrets.
-- `studio.worker.load`: imports/links a verified remote Worker into local Factory source. It does not deploy, update, or modify the remote Worker.
+- `studio.workers.discover`: `accountId` and `authProfile` may be omitted when the selected Studio target is available; the host resolves that context or asks for clarification if ambiguous.
+- `studio.worker.inspect`: requires the exact `accountId` parameter and returns safe remote metadata, health check, deployment version, endpoint, and binding names/types. It does not return binding values or secrets.
+- `studio.worker.load`: `accountId` and `authProfile` may be omitted when the selected Studio target is available; the host resolves that context and imports/links the verified remote Worker into local Factory source. It does not deploy, update, or modify the remote Worker. If no selected target can be resolved, it fails closed.
 
 A remote Worker may be healthy and deployed even when it is not yet linked locally. Loading it creates or links local editable source. Once loaded, the project can be opened in Manage for local edits; a later `update` is a separate operation with its own confirmation.
 

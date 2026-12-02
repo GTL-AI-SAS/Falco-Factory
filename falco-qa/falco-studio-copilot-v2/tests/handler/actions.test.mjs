@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createStudioCopilotHandlers } from '../../../../ui/copilot-actions.js';
+import { falcoActions } from '../../../../copilot/actions.manifest.js';
+import { normalizeActions } from '../../../../frontend-kit-template/actions/action-contract.js';
+
+const actions = normalizeActions(falcoActions);
+const ACCOUNT = 'a'.repeat(32);
+
+test('v2 host handler registry exactly matches the 14-action frontend-kit contract', () => {
+  const handlers = createStudioCopilotHandlers({ api:async()=>({}) });
+  assert.deepEqual(Object.keys(handlers).sort(), actions.map(item=>item.id).sort());
+  assert.equal(actions.length,14);
+});
+
+test('v2 Create handler forwards business/model and returns the declared scalar readiness fields', async () => {
+  let received;
+  const handlers = createStudioCopilotHandlers({
+    api:async()=>({}),
+    configureCreate:params=>{
+      received=params;
+      return { ok:true, data:{
+        workerName:params.workerName, provider:params.provider, business:params.business,
+        model:params.model, businessRequired:false, modelRequired:false,
+        providerKeyRequired:false, configuredFields:['workerName','provider','business','model']
+      }, message:'Create form prefilled; no project was generated.' };
+    }
+  });
+  const result = await handlers['studio.create.configure']({
+    workerName:'falco-v2-handler-test', provider:'gemini', business:'GTL AI QA', model:'gemini-2.5-flash'
+  });
+  assert.deepEqual(received,{workerName:'falco-v2-handler-test',provider:'gemini',business:'GTL AI QA',model:'gemini-2.5-flash'});
+  assert.equal(result.ok,true);
+  assert.equal(result.data.business,'GTL AI QA');
+  assert.equal(result.data.model,'gemini-2.5-flash');
+  assert.equal(result.data.businessRequired,false);
+  assert.equal(result.data.modelRequired,false);
+  assert.equal(result.data.providerKeyRequired,false);
+  assert.equal(result.data.configuredFields,'workerName,provider,business,model');
+  assert.doesNotMatch(JSON.stringify(result),/api.?key|credential|secret/i);
+});
+
+test('v2 discovery resolves omitted account and profile from the selected Studio context', async () => {
+  const calls=[];
+  const handlers=createStudioCopilotHandlers({
+    api:async (url,options={})=>{calls.push({url,options});return {accountId:ACCOUNT,workers:[{name:'falco-example'}],inventoryComplete:true};},
+    getSelectedCloudflareContext:()=>({accountId:ACCOUNT,authProfile:'falco-team'})
+  });
+  const result=await handlers['studio.workers.discover']({});
+  assert.equal(result.ok,true);
+  assert.equal(result.data.accountId,ACCOUNT);
+  assert.match(calls[0].url,/accountId=/);
+  assert.match(calls[0].url,/authProfile=falco-team/);
+});
+
+test('v2 discovery refuses to guess an account when Studio has no selected target', async () => {
+  let calls=0;
+  const handlers=createStudioCopilotHandlers({api:async()=>{calls++;return {accountId:ACCOUNT,workers:[]};}});
+  await assert.rejects(handlers['studio.workers.discover']({}),/No default account will be substituted/);
+  assert.equal(calls,0);
+});
+
+test('v2 local Worker load resolves omitted account/profile but never mutates the remote Worker', async () => {
+  const calls=[];
+  const handlers=createStudioCopilotHandlers({
+    api:async (url,options={})=>{calls.push({url,options});return {folder:'falco-example',status:'loaded'};},
+    getSelectedCloudflareContext:()=>({accountId:ACCOUNT,authProfile:'falco-team'}),
+    refreshProjects:async()=>{}
+  });
+  const result=await handlers['studio.worker.load']({workerName:'falco-example'});
+  assert.equal(result.ok,true);
+  assert.equal(calls[0].options.data.accountId,ACCOUNT);
+  assert.equal(calls[0].options.data.authProfile,'falco-team');
+  assert.equal(result.data.remoteResourcesChanged,false);
+});
+
+test('v2 local Worker load fails closed rather than guessing when no account is selected', async () => {
+  let calls=0;
+  const handlers=createStudioCopilotHandlers({api:async()=>{calls++;return {};}});
+  await assert.rejects(handlers['studio.worker.load']({workerName:'falco-example'}),/Cloudflare account ID/i);
+  assert.equal(calls,0);
+});

@@ -1,0 +1,19 @@
+{
+  "name": "falco-qa",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "list": "node ./cli.mjs list",
+    "validate": "node ./cli.mjs validate",
+    "sync": "node ./cli.mjs sync",
+    "contract": "node ./cli.mjs contract",
+    "simulate": "node ./cli.mjs simulate",
+    "browser": "node ./cli.mjs browser",
+    "live": "node ./cli.mjs live",
+    "product": "node ./cli.mjs product",
+    "handler": "node ./cli.mjs handler"
+  }
+}

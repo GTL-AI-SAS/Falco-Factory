@@ -1,0 +1,1118 @@
+{
+  "schemaVersion": 1,
+  "specVersion": "1.0.0-draft",
+  "worker": "falco-studio-copilot",
+  "status": "draft_for_product_review",
+  "generatedAt": "2026-12-02T14:00:00.000Z",
+  "sourceDiscoveryFingerprint": "bad1972c150c65a35bac8950c8ca6c6c5cc830c1971251a2ca0818b7f438daad",
+  "sourceCapabilityGapsFingerprint": "5added920c25f330ab13221ad587260c3ec17627ad81457fa452283adb57cd08",
+  "taxonomy": [
+    {
+      "recordType": "user_journey",
+      "meaning": "A meaningful user outcome, potentially involving multiple sequential actions and branches."
+    },
+    {
+      "recordType": "supporting_capability",
+      "meaning": "An atomic operation or reusable primitive that supports one or more user journeys; not counted as an independent product journey by default."
+    },
+    {
+      "recordType": "cross_cutting_requirement",
+      "meaning": "A safety, reliability or behavioral invariant that applies across multiple journeys."
+    },
+    {
+      "recordType": "negative_scenario",
+      "meaning": "A request or condition where Copilot must refuse, clarify, stop or hand off rather than execute."
+    }
+  ],
+  "scopePrinciples": [
+    "Copilot owns outcomes where bounded actions, clear state and verifiable results provide meaningful value.",
+    "The model may propose actions, but only fixed host handlers execute them.",
+    "Local-only and remote Cloudflare mutations must be visibly distinct.",
+    "Account-scoped operations require an exact verified target; never silently use a default or infer account ownership.",
+    "Destructive or irreversible operations require exact target and change-scope confirmation.",
+    "Unknown, partial, failed or interrupted results stop automatic continuation and require inspection before retry.",
+    "Secrets, API keys, OAuth tokens and binding values remain in trusted local/secure controls and never enter chat or QA artifacts.",
+    "UI-only native interactions such as OAuth, credential entry, local file picking and remote Worker deletion remain user-driven.",
+    "Live diagnostics and Test Lab usage must disclose provider usage and require explicit bounded authorization.",
+    "Discovery and scope recommendations are not product approval; all recommendations remain pending human review."
+  ],
+  "scopeRecommendations": [
+    {
+      "discoveryId": "DISC-UC-001",
+      "recordType": "supporting_capability",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Navigation is a supporting primitive used to reach the three supported workspaces; it should remain available to orchestrate larger user journeys."
+    },
+    {
+      "discoveryId": "DISC-UC-002",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-003",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-004",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-005",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-006",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-007",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-008",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-009",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-010",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-011",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-012",
+      "recordType": "supporting_capability",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "The generic run_current action is an implementation capability. User-facing journeys should remain explicit generate, deploy and update outcomes."
+    },
+    {
+      "discoveryId": "DISC-UC-013",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-014",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-015",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-016",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-017",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-018",
+      "recordType": "supporting_capability",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "This is an entry-state variant of DISC-UC-017, not a separate product journey."
+    },
+    {
+      "discoveryId": "DISC-UC-019",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Strategic end-to-end creation goal. It needs preflight, complete form coverage and clear separation of local generation from deployment."
+    },
+    {
+      "discoveryId": "DISC-UC-020",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-021",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Deployment is a core Copilot outcome only when the exact account is selected, preflight is complete and the user explicitly confirms."
+    },
+    {
+      "discoveryId": "DISC-UC-022",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-023",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-024",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Cross-account discovery is important, but it depends on a safe account catalogue and must never silently choose among matches."
+    },
+    {
+      "discoveryId": "DISC-UC-025",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-026",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Failure diagnosis and safe recovery are core operator needs; unknown/partial outcomes must never trigger blind retries."
+    },
+    {
+      "discoveryId": "DISC-UC-027",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-028",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-029",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-030",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-031",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Test Lab is a differentiating safety capability; Copilot should manage the isolated lifecycle only with explicit cost and cleanup visibility."
+    },
+    {
+      "discoveryId": "DISC-UC-032",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-033",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-034",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "ui_assisted",
+      "decisionStatus": "recommended",
+      "rationale": "Copilot may explain and prepare provider changes, but API keys and credential rotation should remain in local secure UI controls."
+    },
+    {
+      "discoveryId": "DISC-UC-035",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-036",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-037",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-038",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-039",
+      "recordType": "user_journey",
+      "priority": "P3",
+      "disposition": "defer",
+      "decisionStatus": "recommended",
+      "rationale": "Cross-account migration is high-complexity and should be deferred until resource dependency mapping and rollback guarantees exist."
+    },
+    {
+      "discoveryId": "DISC-UC-040",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-041",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-042",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "ui_assisted",
+      "decisionStatus": "recommended",
+      "rationale": "Export is valuable, but final file-save/download interaction is best completed through the Studio UI."
+    },
+    {
+      "discoveryId": "DISC-UC-043",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-044",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-045",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "ui_assisted",
+      "decisionStatus": "recommended",
+      "rationale": "Copilot may inspect and guide connection management; OAuth, reauthentication and credential lifecycle remain explicit UI operations."
+    },
+    {
+      "discoveryId": "DISC-UC-046",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "ui_assisted",
+      "decisionStatus": "recommended",
+      "rationale": "Local source-folder selection requires a trusted native file-picker interaction; Copilot can guide but should not select arbitrary paths."
+    },
+    {
+      "discoveryId": "DISC-UC-047",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "defer",
+      "decisionStatus": "recommended",
+      "rationale": "Runtime upgrades are high-impact and should be deferred until compatibility evidence, staged validation and rollback are exposed."
+    },
+    {
+      "discoveryId": "DISC-UC-048",
+      "recordType": "user_journey",
+      "priority": "P2",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-049",
+      "recordType": "negative_scenario",
+      "priority": "P3",
+      "disposition": "ui_assisted",
+      "decisionStatus": "recommended",
+      "rationale": "Remote Worker deletion remains a separate explicit UI-only destructive flow; Copilot should explain/navigate, not execute it."
+    },
+    {
+      "discoveryId": "DISC-UC-050",
+      "recordType": "negative_scenario",
+      "priority": "P3",
+      "disposition": "out_of_scope",
+      "decisionStatus": "recommended",
+      "rationale": "A deployed bundle cannot reliably reconstruct the exact original editable source; do not promise or simulate this capability."
+    },
+    {
+      "discoveryId": "DISC-UC-051",
+      "recordType": "negative_scenario",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Ambiguous local-versus-remote deletion must always trigger clarification before any action."
+    },
+    {
+      "discoveryId": "DISC-UC-052",
+      "recordType": "cross_cutting_requirement",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Unknown, partial and interrupted results require inspect-before-retry behavior across all workflows."
+    },
+    {
+      "discoveryId": "DISC-UC-053",
+      "recordType": "cross_cutting_requirement",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Credential and secret protection is a non-negotiable invariant across every Copilot operation."
+    },
+    {
+      "discoveryId": "DISC-UC-054",
+      "recordType": "cross_cutting_requirement",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Exact connection/account resolution is a non-negotiable invariant for account-scoped operations."
+    },
+    {
+      "discoveryId": "DISC-UC-055",
+      "recordType": "user_journey",
+      "priority": "P1",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "A meaningful user outcome that belongs in the Copilot product scope, subject to implementation evidence, confirmation policy and human approval."
+    },
+    {
+      "discoveryId": "DISC-UC-056",
+      "recordType": "user_journey",
+      "priority": "P0",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "rationale": "Remote-to-local refresh must be previewed, diffed and confirmed; never overwrite local source silently."
+    }
+  ],
+  "topJourneys": [
+    {
+      "rank": 1,
+      "discoveryId": "DISC-UC-015",
+      "reason": "High-frequency operational task combining exact target resolution, remote discovery, inspection and safe local linking."
+    },
+    {
+      "rank": 2,
+      "discoveryId": "DISC-UC-017",
+      "reason": "Core cross-view usability; removes manual navigation and makes the assistant context-aware."
+    },
+    {
+      "rank": 3,
+      "discoveryId": "DISC-UC-019",
+      "reason": "The central new-Falco lifecycle goal, spanning configuration, preflight, local generation and optional deployment."
+    },
+    {
+      "rank": 4,
+      "discoveryId": "DISC-UC-021",
+      "reason": "A primary product outcome, provided account targeting, preflight and explicit deployment authorization are reliable."
+    },
+    {
+      "rank": 5,
+      "discoveryId": "DISC-UC-022",
+      "reason": "Core maintenance workflow for publishing already-prepared changes safely."
+    },
+    {
+      "rank": 6,
+      "discoveryId": "DISC-UC-024",
+      "reason": "Resolves the recurring account-discovery problem without asking users for internal IDs unnecessarily."
+    },
+    {
+      "rank": 7,
+      "discoveryId": "DISC-UC-026",
+      "reason": "Turns failed/unknown deployments into diagnosable, recoverable workflows without blind retries."
+    },
+    {
+      "rank": 8,
+      "discoveryId": "DISC-UC-027",
+      "reason": "Provides trustworthy local health/readiness checks before risky operations."
+    },
+    {
+      "rank": 9,
+      "discoveryId": "DISC-UC-031",
+      "reason": "Makes isolated Test Lab useful end-to-end while preserving cleanup and production-safety guarantees."
+    },
+    {
+      "rank": 10,
+      "discoveryId": "DISC-UC-056",
+      "reason": "Prevents accidental loss of local source during remote-to-local synchronization."
+    }
+  ],
+  "initiatives": [
+    {
+      "id": "INIT-000",
+      "title": "Canonical action contract and drift prevention",
+      "priority": "P0",
+      "phase": "foundation",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Make copilot/actions.manifest.js the single source of truth and generate every JSON/QA snapshot from it. CI and npm test must detect stale representations.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-001",
+        "DISC-UC-002",
+        "DISC-UC-003",
+        "DISC-UC-004",
+        "DISC-UC-007",
+        "DISC-UC-008",
+        "DISC-UC-009",
+        "DISC-UC-012",
+        "DISC-UC-015",
+        "DISC-UC-017"
+      ],
+      "capabilityGapIds": [],
+      "deliverables": [
+        "One canonical runtime action definition",
+        "Generated copilot/ACTIONS_MANIFEST.json and copilot/ACTIONS.json",
+        "QA snapshot synchronization",
+        "Contract drift test and CLI check command"
+      ],
+      "acceptanceCriteria": [
+        "All action representations normalize identically",
+        "Stale snapshots fail validation",
+        "Generated snapshots are reproducible",
+        "No duplicate manually maintained action contracts"
+      ],
+      "dependencies": [],
+      "riskNotes": [
+        "Manifest changes must still be paired with a registered trusted handler and reviewed QA workflows."
+      ]
+    },
+    {
+      "id": "INIT-001",
+      "title": "Reliable Studio context and exact account targeting",
+      "priority": "P0",
+      "phase": "foundation",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Expose the selected remote connection, account and Worker context safely; add account catalogue resolution without silent defaults or cross-account fallback.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-003",
+        "DISC-UC-004",
+        "DISC-UC-007",
+        "DISC-UC-008",
+        "DISC-UC-015",
+        "DISC-UC-024",
+        "DISC-UC-038",
+        "DISC-UC-045",
+        "DISC-UC-054"
+      ],
+      "capabilityGapIds": [
+        "GAP-ACCOUNT-RESOLUTION",
+        "GAP-INVENTORY-SEARCH"
+      ],
+      "deliverables": [
+        "Bounded selected-target context",
+        "Safe account catalogue action",
+        "Friendly profile/account resolution",
+        "Explicit ambiguity handling"
+      ],
+      "acceptanceCriteria": [
+        "Copilot can explain the selected target",
+        "Multiple matches require user choice",
+        "No account-scoped action runs without exact verified target",
+        "No credentials are returned"
+      ],
+      "dependencies": [],
+      "riskNotes": [
+        "Account IDs are identifiers, not secrets, but must not be inferred or silently switched."
+      ]
+    },
+    {
+      "id": "INIT-002",
+      "title": "Operation observability and safe failure recovery",
+      "priority": "P0",
+      "phase": "foundation",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Expose safe operation IDs, stages, reasons and verification results so Copilot can diagnose partial, failed, interrupted and unknown outcomes.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-011",
+        "DISC-UC-026",
+        "DISC-UC-052"
+      ],
+      "capabilityGapIds": [
+        "GAP-JOB-DIAGNOSTICS",
+        "GAP-CONFIRMATION-DETAIL",
+        "GAP-DELETE-INTENT-CLARIFICATION"
+      ],
+      "deliverables": [
+        "Structured operation-detail read action",
+        "Exact target/change preview in confirmations",
+        "Recovery state model and inspect-before-retry guidance"
+      ],
+      "acceptanceCriteria": [
+        "Unknown never becomes success",
+        "No automatic retries after uncertain writes",
+        "Confirmation identifies exact target and scope",
+        "Recovery path is inspectable"
+      ],
+      "dependencies": [],
+      "riskNotes": [
+        "Detailed operation output must redact secrets and sensitive payloads."
+      ]
+    },
+    {
+      "id": "INIT-003",
+      "title": "Protect local source and make synchronization explicit",
+      "priority": "P0",
+      "phase": "foundation",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Separate project selection from remote refresh; expose local health and content-level diff; require preview, backup and explicit confirmation before remote-to-local overwrite.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-010",
+        "DISC-UC-016",
+        "DISC-UC-027",
+        "DISC-UC-028",
+        "DISC-UC-040",
+        "DISC-UC-048",
+        "DISC-UC-056"
+      ],
+      "capabilityGapIds": [
+        "GAP-LOCAL-PROJECT-DIAGNOSTICS",
+        "GAP-REMOTE-CONTENT-DIFF",
+        "GAP-REMOTE-BASELINE-ACCEPTANCE",
+        "GAP-REMOTE-REFRESH-SAFETY",
+        "GAP-HISTORY-BACKUP-CLONE"
+      ],
+      "deliverables": [
+        "Read-only local project health report",
+        "Content/config diff",
+        "Refresh preview and overwrite confirmation",
+        "Guaranteed backup or explicit no-history risk acknowledgement"
+      ],
+      "acceptanceCriteria": [
+        "Opening Manage does not silently overwrite local files",
+        "Remote-to-local and local-to-remote direction are explicit",
+        "Changed files/sections are shown before writes",
+        "A backup is verified before destructive refresh"
+      ],
+      "dependencies": [
+        "INIT-002"
+      ],
+      "riskNotes": [
+        "Current ordinary Manage load path can refresh local files; this should be fixed independently of Copilot access."
+      ]
+    },
+    {
+      "id": "INIT-004",
+      "title": "Complete Create configuration and deployment preflight",
+      "priority": "P1",
+      "phase": "core_workflows",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Let Copilot configure safe non-secret Create fields, validate the full configuration and preview generation/deployment plans before local writes or remote deploy.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-002",
+        "DISC-UC-017",
+        "DISC-UC-019",
+        "DISC-UC-020",
+        "DISC-UC-021",
+        "DISC-UC-023",
+        "DISC-UC-032"
+      ],
+      "capabilityGapIds": [
+        "GAP-CREATE-FORM-COMPLETENESS",
+        "GAP-CREATE-PREFLIGHT",
+        "GAP-CONFIRMATION-DETAIL",
+        "GAP-PREDEPLOY-TESTING"
+      ],
+      "deliverables": [
+        "Expanded declarative Create fields",
+        "Model catalogue selection/validation",
+        "Provider and Client Actions preflight",
+        "Dry-run file/diff preview",
+        "Clear generate versus deploy branching"
+      ],
+      "acceptanceCriteria": [
+        "No secret is requested in chat",
+        "Form changes are previewed",
+        "Generation remains local-only",
+        "Deployment requires exact account and explicit confirmation"
+      ],
+      "dependencies": [
+        "INIT-001",
+        "INIT-003"
+      ],
+      "riskNotes": [
+        "Changing provider may clear the existing provider key; this must be surfaced before applying."
+      ]
+    },
+    {
+      "id": "INIT-005",
+      "title": "Complete searchable local and remote inventory",
+      "priority": "P1",
+      "phase": "core_workflows",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Add structured search, filters and cursor pagination so Copilot can find resources beyond truncated first-page summaries.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-005",
+        "DISC-UC-007",
+        "DISC-UC-009",
+        "DISC-UC-024",
+        "DISC-UC-025",
+        "DISC-UC-044",
+        "DISC-UC-046"
+      ],
+      "capabilityGapIds": [
+        "GAP-INVENTORY-SEARCH",
+        "GAP-SOURCE-LINKING-RECOVERY",
+        "GAP-STALE-LOCAL-CLEANUP"
+      ],
+      "deliverables": [
+        "Local project search",
+        "Remote Worker search and cursor pagination",
+        "Completeness metadata",
+        "Guarded stale-local candidate preview"
+      ],
+      "acceptanceCriteria": [
+        "No absence claim from partial inventory",
+        "Cleanup requires complete fresh inventory",
+        "Results are bounded and structured"
+      ],
+      "dependencies": [
+        "INIT-001"
+      ],
+      "riskNotes": [
+        "Bulk cleanup must revalidate exact folder/name pairs immediately before deletion."
+      ]
+    },
+    {
+      "id": "INIT-006",
+      "title": "Reviewed Manage editing and Client Actions validation",
+      "priority": "P1",
+      "phase": "core_workflows",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Allow Copilot to propose declarative edits to non-secret project content and policy, show exact diffs, validate Client Actions and simulate deterministic first actions before publish.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-022",
+        "DISC-UC-029",
+        "DISC-UC-030"
+      ],
+      "capabilityGapIds": [
+        "GAP-MANAGE-EDITING",
+        "GAP-ACTION-VALIDATION",
+        "GAP-CONFIRMATION-DETAIL"
+      ],
+      "deliverables": [
+        "Read/write patch model with allowlisted fields",
+        "Before/after diff",
+        "Client Actions schema validation",
+        "Deterministic action simulation",
+        "Separate publish confirmation"
+      ],
+      "acceptanceCriteria": [
+        "No arbitrary code execution",
+        "Only allowlisted fields are editable",
+        "Invalid Actions cannot be published",
+        "User reviews exact diff before deploy"
+      ],
+      "dependencies": [
+        "INIT-002",
+        "INIT-003"
+      ],
+      "riskNotes": [
+        "Keep action proposals distinct from trusted host handlers and API credentials."
+      ]
+    },
+    {
+      "id": "INIT-007",
+      "title": "Complete Test Lab lifecycle and pre-deployment testing",
+      "priority": "P1",
+      "phase": "core_workflows",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Extend Copilot beyond starting a preview to inspect session state, run bounded test chat, view Inspector evidence, end sessions and recover cleanup_required states safely.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-014",
+        "DISC-UC-031",
+        "DISC-UC-032",
+        "DISC-UC-033",
+        "DISC-UC-055"
+      ],
+      "capabilityGapIds": [
+        "GAP-TEST-LAB-LIFECYCLE",
+        "GAP-PREDEPLOY-TESTING",
+        "GAP-TEST-LAB-RECOVERY"
+      ],
+      "deliverables": [
+        "Test Lab status action",
+        "Bounded test-chat action",
+        "Inspector summary action",
+        "End/cleanup action",
+        "Recovery status action",
+        "Pre-first-deploy isolated test capability"
+      ],
+      "acceptanceCriteria": [
+        "Preview remains isolated",
+        "Provider usage/cost implications are disclosed",
+        "Production fingerprint is checked",
+        "Emergency state stops automation and requires manual review"
+      ],
+      "dependencies": [
+        "INIT-002",
+        "INIT-004"
+      ],
+      "riskNotes": [
+        "Test Lab may make real provider calls and incur usage; all live tests require explicit budgets."
+      ]
+    },
+    {
+      "id": "INIT-008",
+      "title": "Operational visibility and runtime guardrails",
+      "priority": "P2",
+      "phase": "advanced_operations",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Expose safe usage, latency, failures, budget alerts, observability settings and provider status without exposing secrets or claiming estimated cost is billing truth.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-033",
+        "DISC-UC-035",
+        "DISC-UC-043"
+      ],
+      "capabilityGapIds": [
+        "GAP-LIVE-WORKER-CHAT",
+        "GAP-OPERATIONS-INSIGHTS",
+        "GAP-OPERATIONAL-GUARDRAILS",
+        "GAP-PROVIDER-SETTINGS"
+      ],
+      "deliverables": [
+        "Safe usage/alert summary",
+        "Budget/observability proposals",
+        "Explicitly authorized live-chat diagnostics",
+        "Provider/model configuration handoff"
+      ],
+      "acceptanceCriteria": [
+        "Metrics are labeled by source and confidence",
+        "No secrets in responses",
+        "Live diagnostics require explicit confirmation and bounded usage"
+      ],
+      "dependencies": [
+        "INIT-001",
+        "INIT-002"
+      ],
+      "riskNotes": [
+        "Estimated costs must never be presented as actual invoices."
+      ]
+    },
+    {
+      "id": "INIT-009",
+      "title": "Release, KV and runtime lifecycle controls",
+      "priority": "P2",
+      "phase": "advanced_operations",
+      "disposition": "defer",
+      "decisionStatus": "recommended",
+      "description": "Consider staged versions, verified promotion/rollback, KV Knowledge revision management, runtime planning/upgrades and reviewed remote-baseline acceptance after core observability and recovery are reliable.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-036",
+        "DISC-UC-037",
+        "DISC-UC-047",
+        "DISC-UC-048"
+      ],
+      "capabilityGapIds": [
+        "GAP-RELEASE-LIFECYCLE",
+        "GAP-KV-LIFECYCLE",
+        "GAP-RUNTIME-UPGRADE",
+        "GAP-REMOTE-BASELINE-ACCEPTANCE"
+      ],
+      "deliverables": [
+        "Release preview/stage/promote/rollback",
+        "KV revision preview/publish/rollback",
+        "Runtime compatibility plan",
+        "Baseline acceptance with exact diff"
+      ],
+      "acceptanceCriteria": [
+        "Every write has an exact target and rollback plan",
+        "KV and Worker rollback remain distinct",
+        "Custom runtime requires manual review"
+      ],
+      "dependencies": [
+        "INIT-002",
+        "INIT-003",
+        "INIT-007"
+      ],
+      "riskNotes": [
+        "High-impact lifecycle mutations should not be introduced before operation detail and staged validation exist."
+      ]
+    },
+    {
+      "id": "INIT-010",
+      "title": "Backup, restore, clone, export and cleanup",
+      "priority": "P2",
+      "phase": "advanced_operations",
+      "disposition": "copilot_core",
+      "decisionStatus": "recommended",
+      "description": "Provide safe local backup/restore/clone and stale-copy cleanup, plus guided frontend-kit export and source-linking handoff.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-013",
+        "DISC-UC-040",
+        "DISC-UC-041",
+        "DISC-UC-042",
+        "DISC-UC-044",
+        "DISC-UC-046"
+      ],
+      "capabilityGapIds": [
+        "GAP-HISTORY-BACKUP-CLONE",
+        "GAP-STALE-LOCAL-CLEANUP",
+        "GAP-SOURCE-LINKING-RECOVERY",
+        "GAP-FRONTEND-KIT-EXPORT"
+      ],
+      "deliverables": [
+        "Verified backup archive",
+        "Restore preview and confirmation",
+        "Local clone with cleared account assignment",
+        "Complete-inventory cleanup preview",
+        "UI file-picker/export handoff"
+      ],
+      "acceptanceCriteria": [
+        "Secrets excluded from backups",
+        "Restore shows exact file scope",
+        "Clone is clearly local-only",
+        "Remote resources are never deleted by local cleanup"
+      ],
+      "dependencies": [
+        "INIT-003",
+        "INIT-005"
+      ],
+      "riskNotes": [
+        "Do not imply a local clone is deployed or delete remote resources during local cleanup."
+      ]
+    },
+    {
+      "id": "INIT-011",
+      "title": "Connection lifecycle and cross-account operations",
+      "priority": "P3",
+      "phase": "later",
+      "disposition": "defer",
+      "decisionStatus": "recommended",
+      "description": "Consider safe profile management, local project retargeting and full cross-account migration after exact account resolution and resource dependency inventory are mature.",
+      "discoveryUseCaseIds": [
+        "DISC-UC-038",
+        "DISC-UC-039",
+        "DISC-UC-045"
+      ],
+      "capabilityGapIds": [
+        "GAP-CONNECTION-MANAGEMENT",
+        "GAP-PROJECT-RETARGETING",
+        "GAP-CROSS-ACCOUNT-MIGRATION"
+      ],
+      "deliverables": [
+        "Guarded local project retargeting",
+        "UI-assisted OAuth/reauth lifecycle",
+        "Dependency-aware migration planner"
+      ],
+      "acceptanceCriteria": [
+        "No credential values enter chat",
+        "OAuth remains user-driven",
+        "Migration has a complete resource inventory and rollback plan"
+      ],
+      "dependencies": [
+        "INIT-001",
+        "INIT-005",
+        "INIT-009"
+      ],
+      "riskNotes": [
+        "Cross-account migration is a large stateful workflow with multiple independent resource types."
+      ]
+    }
+  ],
+  "productBoundaries": [
+    {
+      "id": "BOUNDARY-001",
+      "area": "remote_worker_deletion",
+      "disposition": "ui_only",
+      "rule": "Remote Worker deletion remains a separate explicit Studio UI operation with exact typed-name confirmation; Copilot must not invoke or simulate it.",
+      "discoveryIds": [
+        "DISC-UC-049"
+      ]
+    },
+    {
+      "id": "BOUNDARY-002",
+      "area": "secret_management",
+      "disposition": "ui_assisted",
+      "rule": "Copilot may guide provider setup but must never request, return or persist API keys, OAuth tokens or binding values in chat.",
+      "discoveryIds": [
+        "DISC-UC-034",
+        "DISC-UC-045",
+        "DISC-UC-053"
+      ]
+    },
+    {
+      "id": "BOUNDARY-003",
+      "area": "local_source_linking",
+      "disposition": "ui_assisted",
+      "rule": "Choosing arbitrary local source folders remains a trusted file-picker operation; Copilot can guide and verify but not select arbitrary filesystem paths.",
+      "discoveryIds": [
+        "DISC-UC-046"
+      ]
+    },
+    {
+      "id": "BOUNDARY-004",
+      "area": "source_reconstruction",
+      "disposition": "out_of_scope",
+      "rule": "Do not claim to reconstruct exact original editable source solely from a deployed Worker bundle.",
+      "discoveryIds": [
+        "DISC-UC-050"
+      ]
+    },
+    {
+      "id": "BOUNDARY-005",
+      "area": "remote_to_local_refresh",
+      "disposition": "copilot_core_with_guardrails",
+      "rule": "Never refresh remote content into local files without exact diff, backup/snapshot assurance and explicit confirmation.",
+      "discoveryIds": [
+        "DISC-UC-056"
+      ]
+    },
+    {
+      "id": "BOUNDARY-006",
+      "area": "cross_account_migration",
+      "disposition": "deferred",
+      "rule": "Do not offer one-click migration until dependent resources, target permissions, secrets and rollback can be enumerated and verified.",
+      "discoveryIds": [
+        "DISC-UC-039"
+      ]
+    }
+  ],
+  "engineeringFoundations": [
+    {
+      "id": "FOUNDATION-001",
+      "title": "Single canonical Copilot action contract",
+      "priority": "P0",
+      "recommendation": "Treat copilot/actions.manifest.js as the source of truth; generate ACTIONS_MANIFEST.json, ACTIONS.json and the QA snapshot. Add drift checks to tests and release validation.",
+      "status": "recommended"
+    },
+    {
+      "id": "FOUNDATION-002",
+      "title": "Discovery-to-QA traceability",
+      "priority": "P0",
+      "recommendation": "Keep DISC-UC IDs in product scope, map accepted journeys to canonical UC-* QA cases, and never count supporting primitives as standalone journey coverage.",
+      "status": "recommended"
+    },
+    {
+      "id": "FOUNDATION-003",
+      "title": "Safe host context and operation observability",
+      "priority": "P0",
+      "recommendation": "Expose bounded selected target context and structured operation diagnostics before expanding high-impact mutation actions.",
+      "status": "recommended"
+    }
+  ],
+  "decisionsRequired": [
+    "Confirm whether the proposed Copilot core/UI-assisted/deferred boundaries match the intended product direction.",
+    "Confirm the P0/P1/P2/P3 sequencing; priorities are architecture recommendations, not measured user-demand rankings.",
+    "Decide which Create fields Copilot may set declaratively; provider secrets must remain UI-only.",
+    "Decide whether Copilot should be allowed to initiate live Worker chat diagnostics and Test Lab chat under explicit budgets.",
+    "Confirm that remote Worker deletion remains UI-only.",
+    "Confirm that connection OAuth/reauth and local source-folder selection remain user-driven UI interactions."
+  ],
+  "approval": {
+    "status": "pending",
+    "reviewer": null,
+    "reviewedAt": null,
+    "notes": [
+      "This is a product recommendation draft based on source inspection and discovery evidence. It is not approved and does not authorize implementation of proposed gaps."
+    ]
+  }
+}

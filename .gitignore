@@ -15,3 +15,7 @@ falco-launcher-*.exe
 .falco-connections.json.*.tmp
 .falco-operations/
 .falco-test-lab/
+
+# Falco QA run reports are generated artifacts; keep the directory marker only.
+falco-qa/*/reports/*.json
+!falco-qa/*/reports/.gitkeep

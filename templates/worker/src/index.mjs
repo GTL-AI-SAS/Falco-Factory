@@ -11,7 +11,7 @@ const MAX_MESSAGE = 2000;
 const MAX_HISTORY = 8;
 const MAX_HISTORY_ITEM = 1000;
 const MAX_REPLY = 4000;
-const RUNTIME_VERSION = '1.10.1';
+const RUNTIME_VERSION = '1.11.0';
 
 function responseJson(obj, status = 200, headers = {}) {
   return new Response(JSON.stringify(obj), {
@@ -103,7 +103,7 @@ export default {
         console.warn(JSON.stringify({ event: 'falco_configuration_failure', code }));
         return responseJson({ status: 'degraded', service: 'falco', error: code, runtimeVersion: RUNTIME_VERSION }, 503, cors);
       }
-      return responseJson({ status: 'ok', service: 'falco', business: env.BUSINESS_NAME, runtimeVersion: RUNTIME_VERSION }, 200, cors);
+      return responseJson({ status: 'ok', service: 'falco', business: env.BUSINESS_NAME, runtimeVersion: RUNTIME_VERSION, actionProtocolVersion: 3 }, 200, cors);
     }
     if (path !== '/chat') return error('not_found', 404, cors);
     if (request.method !== 'POST') return error('method_not_allowed', 405, { ...cors, Allow: 'POST, OPTIONS' });
@@ -126,8 +126,9 @@ export default {
       if (limits?.maintenance || env.FALCO_MAINTENANCE === 'true') return error(status = 'maintenance', 503, diagnosticHeaders);
       if (limits && !await botVerified(request, env, limits, parsed.body.turnstileToken)) return error(status = 'bot_verification_required', 403, diagnosticHeaders);
       const actions = readActions(env, { strict: true });
+      const actionProtocol = parsed.body.actionProtocol === 3 ? 3 : parsed.body.actionProtocol === 2 ? 2 : 1;
       if (parsed.body.actionResult !== undefined) {
-        if (parsed.body.actionProtocol !== 2) return error(status = 'invalid_action_result', 400, diagnosticHeaders);
+        if (actionProtocol < 2) return error(status = 'invalid_action_result', 400, diagnosticHeaders);
         const result = validateActionResult(parsed.body.actionResult, actions);
         if (!result) return error(status = 'invalid_action_result', 400, diagnosticHeaders);
         payload.actionResult = result;
@@ -151,8 +152,8 @@ export default {
         `Business instructions:\n${knowledge.instructions || '(none)'}\n\nBusiness FAQs (reference information):\n${knowledge.faq || '(none)'}`;
       const report = metrics => { usage = metrics; };
       if (actions.length) {
-        const result = await askActionProvider({ env, instructions, ...payload, actions, report });
-        if (result.action && interactiveAction(actions.find(a => a.id === result.action.id)) && parsed.body.actionProtocol !== 2) {
+        const result = await askActionProvider({ env, instructions, ...payload, actions, actionProtocol, report });
+        if (result.action && interactiveAction(actions.find(a => a.id === result.action.id)) && actionProtocol < 2) {
           status = 'ok';
           return responseJson({reply:'Esta acción necesita la versión actualizada del asistente de la página. Actualiza el frontend kit antes de enviar la solicitud.'},200,diagnosticHeaders);
         }

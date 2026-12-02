@@ -1,0 +1,856 @@
+{
+  "schemaVersion": 1,
+  "worker": "falco-studio-copilot",
+  "gaps": [
+    {
+      "id": "GAP-ACCOUNT-RESOLUTION",
+      "title": "Copilot account catalogue and selected-target context",
+      "description": "The v2 action contract permits accountId to be omitted for studio.workers.discover and studio.worker.load. The host now forwards the selected account/connection from Studio context; discovery can also use the selected verified profile and let the backend resolve a unique account. Explicit ambiguity still stops, and studio.worker.inspect continues to require an exact accountId.",
+      "relatedUseCaseIds": [
+        "DISC-UC-003",
+        "DISC-UC-004",
+        "DISC-UC-007",
+        "DISC-UC-015",
+        "DISC-UC-024",
+        "DISC-UC-025",
+        "DISC-UC-038",
+        "DISC-UC-039",
+        "DISC-UC-044",
+        "DISC-UC-045",
+        "DISC-UC-054"
+      ],
+      "category": "missing_action",
+      "impact": "blocker",
+      "proposedResolution": "Keep the host-side selected-target resolver authoritative. Extend account-catalogue search and multi-profile ambiguity handling only as a separately reviewed capability; never silently switch accounts.",
+      "evidence": [
+        {
+          "source": "./ui/app.js",
+          "supports": "currentStudioCopilotContext includes only the selected Connections profile and omits remote Workers panel account/Worker selectors."
+        },
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "connections.list returns masked default Account IDs; worker discovery/inspection/load require accountId."
+        },
+        {
+          "source": "./ui/connections.js",
+          "supports": "The UI can enumerate accessible accounts and account names after verification."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-INVENTORY-SEARCH",
+      "title": "Complete searchable and paginated local/remote inventories",
+      "description": "Copilot inventory actions return bounded string summaries: at most 12 local projects, 25 remote Worker names and 20 connection profiles, with 700-character clipping. They have no search/filter/cursor parameters, so a missing item in the returned text cannot be treated as absent.",
+      "relatedUseCaseIds": [
+        "DISC-UC-003",
+        "DISC-UC-005",
+        "DISC-UC-007",
+        "DISC-UC-015",
+        "DISC-UC-024",
+        "DISC-UC-025",
+        "DISC-UC-044"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add exact/partial search inputs, explicit scope, bounded structured results and cursor pagination. Preserve inventoryComplete and return a continuation token. Never use a partial inventory to justify cleanup or a not-found claim.",
+      "evidence": [
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "projects.list slices 12, workers.discover slices 25, connections.list slices 20 and clips text fields."
+        },
+        {
+          "source": "./lib/cloudflare-workers.mjs",
+          "supports": "The underlying Cloudflare discovery service already paginates complete account inventories."
+        },
+        {
+          "source": "./ui/app.js",
+          "supports": "The Workers UI searches the full remoteRows array after discovery."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-CREATE-FORM-COMPLETENESS",
+      "title": "Complete Create-form configuration through Copilot",
+      "description": "The v2 action contract adds optional business and model fields to studio.create.configure, and the host handler now reports businessRequired, modelRequired, providerKeyRequired and configuredFields. Origins, Knowledge, Client Actions, knowledge mode, rate limits and other advanced Create settings remain outside this action.",
+      "relatedUseCaseIds": [
+        "DISC-UC-002",
+        "DISC-UC-017",
+        "DISC-UC-019"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Treat name/provider/business/model prefill as supported. Keep the remaining advanced settings UI-assisted until separately discovered, approved and implemented with explicit safety contracts.",
+      "evidence": [
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "studio.create.configure schema exposes only workerName and provider."
+        },
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "configureCreate receives only validated workerName/provider from the action handler."
+        },
+        {
+          "source": "./ui/app.js",
+          "supports": "The Create form contains business, model, origins, Knowledge, Actions, knowledge mode and rate-limit controls."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-CREATE-PREFLIGHT",
+      "title": "Copilot-accessible dry-run, provider and action preflight",
+      "description": "The UI has a side-effect-free Create preview, provider model catalogue, token counter, provider preflight and Actions validator/simulator. None is registered as a Copilot action, so Copilot cannot fully validate a Create plan or explain its exact file diff before writing/deploying.",
+      "relatedUseCaseIds": [
+        "DISC-UC-019",
+        "DISC-UC-023",
+        "DISC-UC-029",
+        "DISC-UC-030",
+        "DISC-UC-032"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add read-only preflight actions for Create dry-run, config/schema validation, model catalogue metadata (without returning keys), token-budget measurement and one explicitly authorized provider check. Return a bounded file/diff summary and keep generation/deployment as separate confirmed actions.",
+      "evidence": [
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "/api/preview, /api/provider-models, /api/provider-token-count, /api/provider-check and /api/actions/validate exist but are not in the action manifest."
+        },
+        {
+          "source": "./ui/index.html",
+          "supports": "Create exposes Preview plan, Fetch models, Measure with provider and Test model before deployment."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-MANAGE-EDITING",
+      "title": "Reviewed Copilot edits to Manage content and integration policy",
+      "description": "Copilot cannot read or write the selected Manage editor content. project.inspect returns only metadata, while run_current update publishes only edits already present in the UI. There is no safe patch/diff/validate/apply action for instructions, Knowledge, Actions or allowed origins.",
+      "relatedUseCaseIds": [
+        "DISC-UC-022",
+        "DISC-UC-029",
+        "DISC-UC-030"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add a structured proposal/apply workflow: read current editable content under an explicit scope, propose a minimal patch, validate Actions schema/content budget/origin policy, show before/after diff, apply to the local editor after approval, then require a separate deploy confirmation. Do not include secrets or hidden binding values.",
+      "evidence": [
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "project.inspect returns only workerName/provider/model/knowledgeMode/accountId; update reads UI editor state."
+        },
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes Knowledge, instructions, origins and Actions editors and diff controls."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "preview-update and actions/validate routes exist without Copilot action bindings."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-CONFIRMATION-DETAIL",
+      "title": "Confirmation previews must show exact target and change scope",
+      "description": "Copilot confirmation context shows Worker/account for deploy/update but does not show a detailed content diff, provider/model/origins or runtime-upgrade side effects. The update confirmation says it publishes unsaved edits but does not summarize which sections changed. Test Lab and some local destructive operations also show only a subset of the effective target context.",
+      "relatedUseCaseIds": [
+        "DISC-UC-012",
+        "DISC-UC-019",
+        "DISC-UC-021",
+        "DISC-UC-022",
+        "DISC-UC-036",
+        "DISC-UC-037",
+        "DISC-UC-038",
+        "DISC-UC-047",
+        "DISC-UC-048",
+        "DISC-UC-051"
+      ],
+      "category": "safety_boundary",
+      "impact": "high",
+      "proposedResolution": "Before every consequential confirmation, compute a read-only preflight and display exact Worker, account, connection, mode, changed sections/files, version/revision, local-versus-remote effects, secret-preservation behavior and verification plan. Bind the confirmation to a revision/fingerprint and reject if state changes before execution.",
+      "evidence": [
+        {
+          "source": "./ui/app.js",
+          "supports": "copilotConfirmationContext shows target account for deploy and account for update but not a structured diff."
+        },
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "run_current update reads getManageEdits and deploys without returning a diff in action data."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "The host has preview-update and fingerprint/revision checks that can support a confirmation summary."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-JOB-DIAGNOSTICS",
+      "title": "Expose safe operation detail and verification outcomes to Copilot",
+      "description": "The action result for run_current discards safe job details; project.operations returns only count/latestOperation/latestStatus. The host safeJob/operation record has stage names, reason category, verification statuses and generic error, but Copilot cannot inspect these or receive a stable operation ID after an unknown result.",
+      "relatedUseCaseIds": [
+        "DISC-UC-011",
+        "DISC-UC-012",
+        "DISC-UC-016",
+        "DISC-UC-019",
+        "DISC-UC-021",
+        "DISC-UC-022",
+        "DISC-UC-026",
+        "DISC-UC-036",
+        "DISC-UC-037",
+        "DISC-UC-047",
+        "DISC-UC-052"
+      ],
+      "category": "missing_action",
+      "impact": "blocker",
+      "proposedResolution": "Add a read-only studio.job.inspect / studio.project.operation.detail action returning a stable operation ID, status, safe stage names, verification statuses, bounded reason category, readiness and retry guidance. Never return raw logs, provider replies, tokens or secrets. Include an explicit unknown-state workflow that verifies before retry.",
+      "evidence": [
+        {
+          "source": "./lib/operation-history.mjs",
+          "supports": "persistedJob stores safe stage names, verification statuses and reason category; raw error text and credentials are omitted."
+        },
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "jobOutcome returns only status/url/account/message; project.operations returns latest summary."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "GET /api/jobs/:id returns safeJob; the current action result does not surface it."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-LOCAL-PROJECT-DIAGNOSTICS",
+      "title": "Read-only local project health and readiness report",
+      "description": "There is no Copilot action that checks local project integrity, required files, schema validity, content budgets, runtime fingerprint, pending operation locks and remote assignment in one report.",
+      "relatedUseCaseIds": [
+        "DISC-UC-016",
+        "DISC-UC-027"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add a read-only project.diagnose action that composes existing deterministic checks and returns healthy/warning/blocked/unknown per check. Do not modify source or automatically upgrade custom runtimes.",
+      "evidence": [
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "project.inspect exposes only a small metadata subset."
+        },
+        {
+          "source": "./lib/projects.mjs",
+          "supports": "readProject/listProjects perform local integrity and revision checks."
+        },
+        {
+          "source": "./lib/runtime-upgrades.mjs",
+          "supports": "Runtime planning distinguishes current, upgrade available and manual review."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "runtime-status and Actions validation endpoints exist without Copilot action exposure."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-REMOTE-CONTENT-DIFF",
+      "title": "Read-only local-versus-remote content and configuration diff",
+      "description": "The existing remote_state action compares a saved fingerprint with live deployment/settings/binding/subdomain metadata, not individual local files or deployed instructions/Knowledge/Actions. The refresh route can write remote values into local files, so it cannot substitute for a read-only diff.",
+      "relatedUseCaseIds": [
+        "DISC-UC-010",
+        "DISC-UC-016",
+        "DISC-UC-026",
+        "DISC-UC-028"
+      ],
+      "category": "missing_host_api",
+      "impact": "high",
+      "proposedResolution": "Build a read-only sync-preview endpoint that compares supported normalized content/config fields without writing local files. Clearly separate deploy-version drift from editable-content drift. If exact deployed source is unavailable, report that limitation rather than reconstructing it.",
+      "evidence": [
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "remote_state returns saved-baseline status and changed field names only."
+        },
+        {
+          "source": "./lib/project-refresh.mjs",
+          "supports": "refreshProject writes remote settings/Knowledge into local source."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "remote-state is GET; refresh is a separate mutating POST."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-LIVE-WORKER-CHAT",
+      "title": "Safe bounded live-chat diagnostic action",
+      "description": "The Manage UI can send a bounded test message to a deployed Worker and return its response/proposed Client Action without executing the client handler. Copilot cannot invoke this existing host route.",
+      "relatedUseCaseIds": [
+        "DISC-UC-030",
+        "DISC-UC-033"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add a bounded test-chat action requiring exact Worker/account identity and explicit authorization for one real provider request. Return a sanitized reply and proposed action metadata only; never dispatch the website action handler through this diagnostic action.",
+      "evidence": [
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "/api/cloudflare/workers/chat verifies the exact Worker/account and sends a bounded /chat request."
+        },
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes Test chat."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "No live-chat action is registered."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-ACTION-VALIDATION",
+      "title": "Expose deterministic Client Actions validation and simulation",
+      "description": "The UI validates the Client Actions schema and simulates the first action with a stub handler, but Copilot cannot invoke it or inspect the actual manifest. A stub simulation is not proof that an external website handler works.",
+      "relatedUseCaseIds": [
+        "DISC-UC-029",
+        "DISC-UC-030"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add a read-only actions.validate action returning schema errors and deterministic simulation output. Clearly label stub simulation versus live proposal. Keep live provider request authorization separate and never execute arbitrary website code.",
+      "evidence": [
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "/api/actions/validate uses normalizeClientActions and a stub local handler for optional simulation."
+        },
+        {
+          "source": "./ui/index.html",
+          "supports": "Create/Manage exposes visual action builder and Simulate first action."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "No action-validation action is registered."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-TEST-LAB-LIFECYCLE",
+      "title": "Copilot control of Test Lab status, chat, Inspector and end",
+      "description": "Copilot can start an isolated Test Lab Preview but cannot inspect session status, send a test message, inspect API calls or end the session. Users must switch to the Test Lab UI for the remainder of the lifecycle.",
+      "relatedUseCaseIds": [
+        "DISC-UC-014",
+        "DISC-UC-031",
+        "DISC-UC-055"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add narrowly scoped status, chat/proposal, Inspector and end actions that reuse the existing Test Lab controller and per-action confirmation behavior. Do not let the model choose arbitrary endpoints or bypass action confirmation.",
+      "evidence": [
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "Only studio.test_lab.start is registered."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "Test Lab routes expose status, inspector, chat, demo API and end."
+        },
+        {
+          "source": "./ui/test-lab.js",
+          "supports": "The UI owns Test Lab chat, Inspector and End Test controls."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-PREDEPLOY-TESTING",
+      "title": "Isolated runtime testing for a new Worker before first deployment",
+      "description": "Current Test Lab eligibility requires an already deployed Worker with a verified production baseline and one 100%-traffic active version. The Create preview endpoint is a dry-run only; it does not execute the new Worker.",
+      "relatedUseCaseIds": [
+        "DISC-UC-019",
+        "DISC-UC-023",
+        "DISC-UC-032"
+      ],
+      "category": "missing_host_api",
+      "impact": "high",
+      "proposedResolution": "Design a separate isolated preview pipeline from generated local source that provisions temporary resources and test-only credentials, runs health/chat/action tests, cleans up the temporary Worker and proves that no production Worker was created or changed.",
+      "evidence": [
+        {
+          "source": "./lib/test-lab.mjs",
+          "supports": "Test Lab eligibility is based on an existing deployed Worker and active production version."
+        },
+        {
+          "source": "./ui/test-lab.js",
+          "supports": "Test Lab is offered only for eligible managed projects."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "/api/preview is a dry-run generator, not runtime execution."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-RELEASE-LIFECYCLE",
+      "title": "Expose staged release, promotion and rollback workflows",
+      "description": "The UI supports staging a version, preview smoke testing, promoting the exact staged version and rolling back to a previously verified version. Copilot run_current supports only generate/deploy/update.",
+      "relatedUseCaseIds": [
+        "DISC-UC-036"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add explicit stage/inspect/promote/rollback actions with exact version IDs, current fingerprint rechecks, 100%-traffic requirements and post-deployment verification. Never auto-select a rollback target.",
+      "evidence": [
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes Stage version, Promote verified preview and Roll back Cloudflare version."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "Managed jobs support stage/promote/rollback operations."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "run_current enum is limited to generate/deploy/update."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-KV-LIFECYCLE",
+      "title": "Expose KV knowledge migration, publication and rollback",
+      "description": "The UI supports embedded-to-KV migration, active revision review, publication and rollback with expected-active revision guards. Copilot has no KV actions.",
+      "relatedUseCaseIds": [
+        "DISC-UC-037"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add separate inspect/migrate/publish/rollback actions. Migration must back up local source, create namespace, publish content before switching runtime and reject custom/unknown runtimes. Publish/rollback must use exact immutable revision and expected active hash with read-back verification.",
+      "evidence": [
+        {
+          "source": "./lib/knowledge-kv.mjs",
+          "supports": "kvStatus and publishKv enforce revision hashes and expectedActive checks."
+        },
+        {
+          "source": "./lib/kv-migration.mjs",
+          "supports": "migrateToKv backs up source, creates namespace, publishes before runtime switch and rejects unknown/custom runtime."
+        },
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes KV migration and revision controls."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-PROVIDER-SETTINGS",
+      "title": "Expose provider/model settings and safe secret rotation",
+      "description": "The UI supports provider/model changes and provider-key replacement with preflight and deployment, but Copilot has no settings or secret-rotation action. Provider keys must remain local and must never be action parameters or chat content.",
+      "relatedUseCaseIds": [
+        "DISC-UC-034",
+        "DISC-UC-035"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add safe settings proposal/apply actions that reference a locally populated secret field rather than accepting key text from the model. Require provider preflight, exact project/account, diff preview and deployment confirmation. Keep secret readback impossible.",
+      "evidence": [
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes Save settings and deploy and Replace key."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "settings/replace-secret require a new key and provider precheck; request-scoped key data is cleared."
+        },
+        {
+          "source": "./copilot/WORKER_INSTRUCTIONS.md",
+          "supports": "Copilot instructions prohibit provider keys in chat."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-OPERATIONS-INSIGHTS",
+      "title": "Expose safe usage metrics and alert summaries",
+      "description": "The UI can retrieve Worker usage through a locally entered operations key and compute request/token/failure/latency/KV metrics and alerts. Copilot has no metrics action and must not receive the key.",
+      "relatedUseCaseIds": [
+        "DISC-UC-035",
+        "DISC-UC-043"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add a host-mediated usage action that reads a key from a secure local UI field, not model parameters, and returns only bounded aggregate metrics and alert states. Label estimated cost as user-price-based, not billed cost.",
+      "evidence": [
+        {
+          "source": "./ui/app.js",
+          "supports": "readUsage clears the local operations key field and calculates usage/alerts."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "The usage route calls the verified Worker /operations endpoint."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "No usage action is registered."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-CONNECTION-MANAGEMENT",
+      "title": "Expose safe Cloudflare connection lifecycle operations",
+      "description": "Copilot can list/verify connections but cannot initiate OAuth, cancel authentication, rename a friendly connection, save a default account or reauthenticate. Reauthentication changes a Wrangler credential shared with other applications.",
+      "relatedUseCaseIds": [
+        "DISC-UC-003",
+        "DISC-UC-004",
+        "DISC-UC-045"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add narrowly scoped connection-management actions that delegate OAuth to the browser and require explicit confirmation for rename/default/reauth. Surface shared-credential impact and never handle raw credential values.",
+      "evidence": [
+        {
+          "source": "./ui/connections.js",
+          "supports": "Connections UI supports new profile, OAuth, cancel, rename, save default and reauthenticate."
+        },
+        {
+          "source": "./ui/app.js",
+          "supports": "Reauthentication confirmation warns that the Wrangler credential is shared with FOX and other apps."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "Only connections.list and connections.verify are registered."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-PROJECT-RETARGETING",
+      "title": "Expose guarded project connection/account assignment",
+      "description": "The UI can change a local project's connection/account with exact Worker-name confirmation and RETARGET acknowledgement, but Copilot cannot invoke this operation. Retargeting changes only the local assignment; it does not move the remote Worker or KV resources.",
+      "relatedUseCaseIds": [
+        "DISC-UC-038"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add a project.connection.assign action with exact target profile/account, revision check, destination-name availability check, account-specific binding preflight and explicit RETARGET confirmation. Clearly state that old remote resources remain in the original account.",
+      "evidence": [
+        {
+          "source": "./ui/connections.js",
+          "supports": "saveProjectConnection warns that old Worker/KV resources remain in the original account."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "/api/projects/:folder/connection calls assignProjectConnection."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "No project connection assignment action exists."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-CROSS-ACCOUNT-MIGRATION",
+      "title": "Full cross-account Worker and resource migration",
+      "description": "The existing retarget operation does not copy Worker, KV data, external bindings, secrets, domains or traffic. It deliberately leaves the original resources in the source account and refuses unsupported account-specific bindings.",
+      "relatedUseCaseIds": [
+        "DISC-UC-039"
+      ],
+      "category": "missing_host_api",
+      "impact": "medium",
+      "proposedResolution": "Decide whether full migration is in product scope. If accepted, design an inventory/copy/verify/cutover/rollback orchestrator for Worker code/config, KV/D1/R2/Service resources, secrets re-entry, routes/custom domains and traffic. Never claim migration success until each dependency is verified.",
+      "evidence": [
+        {
+          "source": "./ui/connections.js",
+          "supports": "The UI explicitly states that retargeting leaves the original Worker and KV data in the old account."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "assignProjectConnection clears baselines and refuses unsupported bindings."
+        },
+        {
+          "source": "./lib/knowledge-kv.mjs",
+          "supports": "KV namespace identifiers are account-scoped."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-HISTORY-BACKUP-CLONE",
+      "title": "Expose content restore, safe backup and local clone workflows",
+      "description": "The UI supports bounded content snapshots, restore preview, allowlisted ZIP backup and local clone. Copilot cannot list snapshots, preview/restore content, download backup archives or clone projects.",
+      "relatedUseCaseIds": [
+        "DISC-UC-040",
+        "DISC-UC-041"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add separate read/preview/export/restore/clone actions with explicit scope. Preserve the distinction between content snapshots and full project backups; exclude secrets from exports; keep clone account assignment empty and require separate deployment confirmation.",
+      "evidence": [
+        {
+          "source": "./lib/projects.mjs",
+          "supports": "Project history stores only bounded content snapshots."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "backup, restore-preview and clone host routes exist."
+        },
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes Clone configuration and history controls."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-FRONTEND-KIT-EXPORT",
+      "title": "Expose verified frontend integration kit export",
+      "description": "The UI can export a ZIP frontend kit after verifying Worker/account, endpoint, allowed origins and optional custom domain/privacy fields. Copilot has no file-export action or download handoff.",
+      "relatedUseCaseIds": [
+        "DISC-UC-042"
+      ],
+      "category": "missing_action",
+      "impact": "low",
+      "proposedResolution": "Add a fixed export action that returns a host-managed downloadable file reference, not arbitrary URLs or file paths. Preserve endpoint/origin/custom-domain validation and ensure no secrets are exported.",
+      "evidence": [
+        {
+          "source": "./ui/app.js",
+          "supports": "Remote Worker cards expose Export frontend kit."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "/api/frontend-kit/export verifies the Worker and returns a ZIP without remote mutation."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "No export action is registered."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-STALE-LOCAL-CLEANUP",
+      "title": "Expose guarded bulk stale-local project cleanup",
+      "description": "The UI supports selecting stale local projects after a complete account inventory and revalidates the exact folder/name list immediately before deletion. Copilot only supports deleting one local project by Worker name.",
+      "relatedUseCaseIds": [
+        "DISC-UC-044"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add a two-phase cleanup proposal/execute workflow. First return exact stale local folders for one verified account; then require explicit selection and DELETE LOCAL PROJECTS acknowledgement. Re-discover Cloudflare immediately before deletion and abort if inventory is incomplete or any Worker reappears.",
+      "evidence": [
+        {
+          "source": "./lib/cloudflare-workers.mjs",
+          "supports": "findStaleLocalFalcoProjects requires a complete inventory and exact account."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "prune-local re-discovers inventory and rechecks selected folder/name pairs before local deletion."
+        },
+        {
+          "source": "./ui/app.js",
+          "supports": "The UI presents a stale local project confirmation dialog."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-SOURCE-LINKING-RECOVERY",
+      "title": "Expose safe manual local source selection to Copilot",
+      "description": "Automatic Worker load searches known source locations and can fail with source-unavailable. The UI has a manual Link local source fallback with file/path validation, but Copilot cannot invoke a local file picker or manual import.",
+      "relatedUseCaseIds": [
+        "DISC-UC-009",
+        "DISC-UC-015",
+        "DISC-UC-046"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add a host-mediated local file-picker import action that validates exact Worker/account/profile and managed file integrity. Do not accept arbitrary filesystem paths from model output and do not reconstruct source from deployed bundles.",
+      "evidence": [
+        {
+          "source": "./ui/app.js",
+          "supports": "The UI exposes Manual link source fallback."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "/api/projects/import invokes importLocalProject with expected identity checks."
+        },
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "The Copilot load path only invokes autoLoadWorker."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-RUNTIME-UPGRADE",
+      "title": "Expose guarded runtime status and upgrade operations",
+      "description": "The UI supports read-only runtime status and a guarded runtime upgrade/deploy. Copilot has no runtime plan or upgrade action.",
+      "relatedUseCaseIds": [
+        "DISC-UC-047"
+      ],
+      "category": "missing_action",
+      "impact": "medium",
+      "proposedResolution": "Add read-only runtime plan and explicit upgrade actions. Preserve exact known-fingerprint allowlists, local backups, pre-write source revalidation and manual-review refusal for custom/unknown runtime files.",
+      "evidence": [
+        {
+          "source": "./lib/runtime-upgrades.mjs",
+          "supports": "planRuntimeUpgrade authorizes only exact known fingerprints and refuses customized source."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "runtime-status and upgrade-runtime job routes exist."
+        },
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes Upgrade runtime & deploy."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-REMOTE-BASELINE-ACCEPTANCE",
+      "title": "Expose explicit acceptance of a reviewed remote baseline",
+      "description": "The UI can accept a remote fingerprint after review with exact Worker-name/BASELINE confirmation and rechecks. Copilot can only read remote_state and cannot complete this local baseline update.",
+      "relatedUseCaseIds": [
+        "DISC-UC-048"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add an explicit accept-baseline action requiring exact Worker, project revision, fingerprint, stable 100%-traffic version and user confirmation. Re-fetch the remote fingerprint immediately before saving; never accept unexplained drift automatically.",
+      "evidence": [
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "remote-baseline requires exact Worker name, BASELINE acknowledgement, matching project revision/fingerprint and a single 100% active version."
+        },
+        {
+          "source": "./ui/app.js",
+          "supports": "The UI exposes Review remote state and Accept reviewed baseline."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "No baseline-accept action is registered."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-DELETE-INTENT-CLARIFICATION",
+      "title": "Make ambiguous deletion clarification an explicit Copilot safety rule",
+      "description": "The registered delete action is local-only and remote deletion is prohibited, but the current Instructions do not explicitly require a clarification question when a user says only 'delete this Worker/project'.",
+      "relatedUseCaseIds": [
+        "DISC-UC-013",
+        "DISC-UC-049",
+        "DISC-UC-051"
+      ],
+      "category": "safety_boundary",
+      "impact": "blocker",
+      "proposedResolution": "Add a mandatory policy: if local-versus-remote deletion is not explicit, ask one direct clarification and propose no destructive action. If local is selected, show LOCAL ONLY, exact Worker and DELETE LOCAL COPY confirmation. If remote is selected, refuse Copilot execution and explain the separate UI-only destructive control.",
+      "evidence": [
+        {
+          "source": "./copilot/WORKER_INSTRUCTIONS.md",
+          "supports": "Instructions define local-only deletion and prohibit remote deletion but do not explicitly define the ambiguous-intent branch."
+        },
+        {
+          "source": "./copilot/ACTIONS_MANIFEST.json",
+          "supports": "Only studio.project.delete_local is registered."
+        },
+        {
+          "source": "./ui/app.js",
+          "supports": "The UI has separate local-delete and remote-delete flows with different consequences."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-TEST-LAB-RECOVERY",
+      "title": "Expose Test Lab recovery state and verified cleanup",
+      "description": "Test Lab can persist cleanup_required/emergency state and block operations after interruption, but Copilot cannot inspect or recover the session. The UI owns End Test and manual recovery.",
+      "relatedUseCaseIds": [
+        "DISC-UC-014",
+        "DISC-UC-031",
+        "DISC-UC-055"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add read-only session status and a narrowly scoped end/recovery action for the exact temporary Preview. Require exact session identity and production fingerprint checks. Emergency state must remain a manual-review stop; never auto-repair production.",
+      "evidence": [
+        {
+          "source": "./lib/test-lab.mjs",
+          "supports": "The Test Lab service tracks cleanup_required/emergency states and exact Preview cleanup."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "Test Lab status/end routes exist and global guards block conflicting operations."
+        },
+        {
+          "source": "./ui/test-lab.js",
+          "supports": "The UI exposes recovery state and End Test."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-OPERATIONAL-GUARDRAILS",
+      "title": "Expose budget, observability and maintenance-setting proposals",
+      "description": "The Manage UI and managed settings job support daily/monthly request budgets, quota circuit-breaker seconds, maintenance mode, Turnstile requirement/hostname and observability. Copilot cannot inspect or propose these settings, and its project.inspect result omits them.",
+      "relatedUseCaseIds": [
+        "DISC-UC-035"
+      ],
+      "category": "missing_action",
+      "impact": "high",
+      "proposedResolution": "Add read-only inspection and reviewed settings-proposal actions for budgets, observability, maintenance and Turnstile controls. Validate ranges and hostname values and show before/after values; require explicit confirmation before deploying. Never silently increase limits or disable protections.",
+      "evidence": [
+        {
+          "source": "./ui/index.html",
+          "supports": "Manage exposes daily/monthly call limits, circuit-breaker seconds, maintenance mode, Require Turnstile and Turnstile hostname."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "The settings managed job accepts validated budget/observability configuration."
+        },
+        {
+          "source": "./ui/copilot-actions.js",
+          "supports": "project.inspect does not return budget or observability values."
+        }
+      ],
+      "status": "open"
+    },
+    {
+      "id": "GAP-REMOTE-REFRESH-SAFETY",
+      "title": "Preview and confirm remote-to-local refresh before overwriting local content",
+      "description": "Selecting a local project in Manage automatically calls the remote refresh route when an account is assigned. The refresh reads deployed settings/Knowledge and writes them into local managed files. It creates a content snapshot only when history is enabled; local edits not represented in the editor buffer can therefore be replaced without a preview or guaranteed backup. The Copilot worker.load path deliberately uses refresh:false and is not affected by this specific behavior.",
+      "relatedUseCaseIds": [
+        "DISC-UC-016",
+        "DISC-UC-028",
+        "DISC-UC-056"
+      ],
+      "category": "safety_boundary",
+      "impact": "high",
+      "proposedResolution": "Separate project selection from synchronization. Before refresh, compute local-versus-remote content/config diff, detect local divergence from saved baseline, show exact files/sections to be replaced and whether a recoverable snapshot will be created. Require explicit confirmation when local content differs; if history is disabled, require backup or preserve local content. Keep Copilot worker.load refresh:false unless the user separately requests sync.",
+      "evidence": [
+        {
+          "source": "./ui/app.js",
+          "supports": "loadManagedProject defaults refresh=true and POSTs /api/projects/:folder/refresh for assigned projects; the Copilot callback explicitly passes refresh:false."
+        },
+        {
+          "source": "./lib/project-refresh.mjs",
+          "supports": "refreshProject reads deployed settings/Knowledge and writes wrangler.json, business-context or KV knowledge files and remote baseline."
+        },
+        {
+          "source": "./lib/projects.mjs",
+          "supports": "makeSnapshot returns null when content history is disabled."
+        },
+        {
+          "source": "./lib/ui-server.mjs",
+          "supports": "The refresh route is a mutating POST guarded by workspaceMutation."
+        }
+      ],
+      "status": "open"
+    }
+  ]
+}

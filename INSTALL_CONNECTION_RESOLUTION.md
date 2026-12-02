@@ -1,11 +1,11 @@
-# Falco Factory v1.10.4 — Cloudflare connection-resolution patch
+# Falco Factory — Copilot connection resolution update
 
 1. Close Falco Studio completely.
-2. Back up the current Falco Factory repository. Preserve `.falco-connections.json`, `.generated/`, `.falco-operations/`, and any local projects.
-3. Extract this patch ZIP into the repository root (the folder containing `package.json`). Allow the included files to be replaced.
-4. Restart Falco Studio with the existing launcher. No dependency reinstall or Wrangler reauthentication is required.
-5. Separately update the deployed `falco-studio-copilot` Worker's Instructions/Knowledge using `copilot/CONNECTION_RESOLUTION_INSTRUCTIONS.md`. The local patch cannot change the deployed Worker's prompt by itself.
+2. Back up the repository and preserve `.falco-connections.json`, `.generated/`, `.falco-operations/`, `.falco-test-lab/`, and local projects.
+3. Apply the source update to the repository root (the folder containing `package.json`).
+4. Restart Falco Studio.
+5. The new Copilot already exists in Studio as `falco-studio-copilot` (the same Worker name as the deleted previous deployment). Apply `copilot/CONNECTION_RESOLUTION_INSTRUCTIONS.md` to this recreated Worker's Instructions/Knowledge only. Do not create a `-v2` Worker.
 
-The patch does not create or delete Wrangler profiles, modify Cloudflare account settings, deploy Workers, or change any remote Worker. It only improves how the local Studio bridge selects and verifies existing connections before remote read/import operations.
+The local bridge uses the selected Studio connection/account context for Worker discovery and local loading. It fails closed if the selected target is absent or ambiguous. `studio.worker.inspect` still requires an exact account ID. No default account or unrelated Wrangler profile is silently substituted.
 
-Run `npm test` after installation if you want to repeat the local automated validation.
+This source update does not create/delete Wrangler profiles, modify Cloudflare account settings, deploy Workers, or change any remote Worker. Run `npm run falco:qa:core:v2` to repeat deterministic validation.

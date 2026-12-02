@@ -95,7 +95,7 @@ test('browser controller runs only registered local handler, rejects forged requ
 });
 
 test('client returns safe action proposal but never executes it automatically',async()=>{
- const client=createFalcoClient({endpoint:ENDPOINT, fetchImpl:async()=>Response.json({reply:'Opening the overview.',action:good})});
+ const client=createFalcoClient({endpoint:ENDPOINT, actions:WORKSPACE_ACTIONS, fetchImpl:async()=>Response.json({reply:'Opening the overview.',action:good})});
  assert.deepEqual((await client.send('Open the overview')).action,good);
  assert.equal(client.getHistory().length,2);
 });

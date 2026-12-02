@@ -1,0 +1,387 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gtl-ai.example/schemas/product-spec.schema.json",
+  "title": "Falco product scope and implementation roadmap",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "specVersion",
+    "worker",
+    "status",
+    "sourceDiscoveryFingerprint",
+    "sourceCapabilityGapsFingerprint",
+    "scopeRecommendations",
+    "topJourneys",
+    "initiatives",
+    "approval"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "specVersion": {
+      "type": "string"
+    },
+    "worker": {
+      "type": "string",
+      "pattern": "^falco-[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "status": {
+      "enum": [
+        "not_started",
+        "draft_for_product_review",
+        "approved"
+      ]
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sourceDiscoveryFingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "sourceCapabilityGapsFingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "taxonomy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "recordType",
+          "meaning"
+        ],
+        "properties": {
+          "recordType": {
+            "enum": [
+              "user_journey",
+              "supporting_capability",
+              "cross_cutting_requirement",
+              "negative_scenario"
+            ]
+          },
+          "meaning": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "scopePrinciples": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scopeRecommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "discoveryId",
+          "recordType",
+          "priority",
+          "disposition",
+          "decisionStatus",
+          "rationale"
+        ],
+        "properties": {
+          "discoveryId": {
+            "type": "string",
+            "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+          },
+          "recordType": {
+            "enum": [
+              "user_journey",
+              "supporting_capability",
+              "cross_cutting_requirement",
+              "negative_scenario"
+            ]
+          },
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "disposition": {
+            "enum": [
+              "copilot_core",
+              "ui_assisted",
+              "defer",
+              "out_of_scope"
+            ]
+          },
+          "decisionStatus": {
+            "enum": [
+              "recommended",
+              "accepted",
+              "rejected",
+              "deferred"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "topJourneys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rank",
+          "discoveryId",
+          "reason"
+        ],
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "discoveryId": {
+            "type": "string",
+            "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "initiatives": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "priority",
+          "phase",
+          "disposition",
+          "decisionStatus",
+          "description",
+          "discoveryUseCaseIds",
+          "capabilityGapIds",
+          "deliverables",
+          "acceptanceCriteria",
+          "dependencies",
+          "riskNotes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^INIT-[0-9]{3}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "phase": {
+            "type": "string"
+          },
+          "disposition": {
+            "enum": [
+              "copilot_core",
+              "ui_assisted",
+              "defer",
+              "out_of_scope"
+            ]
+          },
+          "decisionStatus": {
+            "enum": [
+              "recommended",
+              "accepted",
+              "rejected",
+              "deferred"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "discoveryUseCaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+            }
+          },
+          "capabilityGapIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^GAP-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+            }
+          },
+          "deliverables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "acceptanceCriteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^INIT-[0-9]{3}$"
+            }
+          },
+          "riskNotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productArea": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "productBoundaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "area",
+          "disposition",
+          "rule",
+          "discoveryIds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          },
+          "disposition": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "discoveryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "engineeringFoundations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "priority",
+          "recommendation",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "recommended",
+              "accepted",
+              "rejected",
+              "deferred"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "decisionsRequired": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "approval": {
+      "type": "object",
+      "required": [
+        "status",
+        "reviewer",
+        "reviewedAt",
+        "notes"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ]
+        },
+        "reviewer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

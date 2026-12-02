@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateRawSync } from 'node:zlib';
-import { createFrontendKit, validateKitInfo } from '../lib/frontend-kit.mjs';
+import { createFrontendKit, validateKitInfo, detectActionProtocol } from '../lib/frontend-kit.mjs';
 import { createFalcoClient, FalcoError } from '../frontend-kit-template/core/falco-client.js';
 import { createUiServer } from '../lib/ui-server.mjs';
 import fs from 'node:fs/promises';
@@ -34,14 +34,51 @@ function unzipBuffer(buffer) {
 test('kit exports its public files, Windows launchers, mandatory agent instructions and no secrets', async () => {
   const kit = await createFrontendKit({ name: WORKER, endpoint: ENDPOINT, allowedOrigins: ['http://localhost:3000', 'https://gtl-ai-sas.github.io'] });
   const files = unzipBuffer(kit.bytes);
-  assert.equal(files.size, 24);
+  assert.ok(files.size > 35);
+  assert.equal(files.has('falco-qa/registry.json'), false);
+  assert.ok(files.has(`falco-qa/${WORKER}/use-cases.json`));
+  assert.ok(files.has(`falco-qa/${WORKER}/tests/contract/manifest.test.mjs`));
+  assert.ok(files.has(`falco-qa/${WORKER}/tests/simulation/workflows.test.mjs`));
+  assert.ok(files.has('falco-qa/lib/live-client.mjs'));
+  assert.ok(files.has('core/falco-workflow.js'));
+  assert.ok(files.has(`falco-qa/${WORKER}/tests/browser/widget-workflow.test.mjs`));
+  assert.ok(files.has('USE_CASE_DISCOVERY_AGENT.md'));
+  assert.ok(files.has('falco-qa/schemas/discovery-catalog.schema.json'));
+  assert.ok(files.has('falco-qa/schemas/capability-gaps.schema.json'));
+  assert.ok(files.has('falco-qa/schemas/product-spec.schema.json'));
+  assert.ok(files.has(`falco-qa/${WORKER}/product-spec.json`));
+  assert.ok(files.has(`falco-qa/${WORKER}/discovery/README.md`));
+  const discovery = JSON.parse(files.get(`falco-qa/${WORKER}/discovery/discovery-catalog.json`));
+  const gaps = JSON.parse(files.get(`falco-qa/${WORKER}/discovery/capability-gaps.json`));
+  assert.equal(discovery.worker, WORKER);
+  assert.equal(discovery.status, 'not_started');
+  assert.equal(discovery.schemaVersion, 2);
+  const productSpec = JSON.parse(files.get(`falco-qa/${WORKER}/product-spec.json`));
+  assert.equal(productSpec.worker, WORKER);
+  assert.equal(productSpec.status, 'not_started');
+  assert.equal(productSpec.approval.status, 'pending');
+  assert.equal(discovery.review.decision, 'pending');
+  assert.equal(gaps.worker, WORKER);
+  const exportedSpec = JSON.parse(files.get(`falco-qa/${WORKER}/falco-spec.json`));
+  assert.equal(exportedSpec.worker, WORKER);
+  assert.equal(exportedSpec.actionProtocolVersion, 2);
   assert.match(files.get('config/falco.config.js'), /https:\/\/falco-example-workspace\.gtl-ai\.workers\.dev\/chat/);
   assert.match(files.get('README.md'), /http:\/\/localhost:3000/);
   assert.match(files.get('ALLOWED_ORIGINS.md'), /gtl-ai-sas.github.io/);
   assert.match(files.get('AGENT_GUIDE.md'), /transport/);
   assert.match(files.get('AGENT_GUIDE.md'), /MANDATORY DELIVERY CONTRACT/);
+  assert.match(files.get('AGENT_GUIDE.md'), /discovery-first integration process/);
+  assert.match(files.get('AGENT_GUIDE.md'), /before implementation begins/i);
+  assert.match(files.get('USE_CASE_DISCOVERY_AGENT.md'), /Do not modify application code/);
+  assert.match(files.get('USE_CASE_DISCOVERY_AGENT.md'), /supported/);
+  assert.match(files.get('USE_CASE_DISCOVERY_AGENT.md'), /proposed/);
+  assert.match(files.get('USE_CASE_DISCOVERY_AGENT.md'), /unsupported/);
+  assert.match(files.get('USE_CASE_DISCOVERY_AGENT.md'), /cross_cutting_requirement/);
+  assert.match(files.get('USE_CASE_DISCOVERY_AGENT.md'), /scopeDisposition/);
+  assert.match(files.get('AGENT_GUIDE.md'), /product-spec.json/);
   assert.match(files.get('LEER_PRIMERO_AGENTE.md'), /ABRIR_DEMO\.cmd/);
   assert.match(files.get('LEER_PRIMERO_AGENTE.md'), /RAÍZ de la web FINAL/);
+  assert.match(files.get('LEER_PRIMERO_AGENTE.md'), /Descubrimiento obligatorio de casos de uso/);
   assert.match(files.get('LEER_PRIMERO_AGENTE.md'), /file:\/\//);
   assert.match(files.get('ABRIR_FALCO_KIT.cmd'), /node\.exe .*demo\\server\.mjs/);
   assert.match(files.get('integration/ABRIR_DEMO.cmd'), /node\.exe .*falco-static-server\.mjs/);
@@ -62,6 +99,26 @@ test('kit validates worker identity and safe HTTPS endpoint', () => {
   assert.throws(() => validateKitInfo({name:WORKER, endpoint:'http://external.example/chat'}), /HTTPS/);
   assert.throws(() => validateKitInfo({name:WORKER, endpoint:'https://example.com/chat?api_key=secret'}), /HTTPS/);
   assert.deepEqual(validateKitInfo({name:WORKER, endpoint:ENDPOINT, allowedOrigins:['http://localhost:3000']}).name, WORKER);
+  assert.throws(() => validateKitInfo({ name:WORKER, endpoint:ENDPOINT, actionProtocol:4 }), /protocol must be 2 or 3/);
+});
+
+
+test('frontend export detects action protocol from the read-only health endpoint and safely falls back to v2', async () => {
+  let requested;
+  const v3 = await detectActionProtocol(ENDPOINT, { fetcher: async url => { requested = url; return Response.json({ status:'ok', actionProtocolVersion:3 }); } });
+  assert.equal(v3, 3);
+  assert.equal(requested, 'https://falco-example-workspace.gtl-ai.workers.dev/health');
+  assert.equal(await detectActionProtocol(ENDPOINT, { fetcher: async () => Response.json({ status:'ok' }) }), 2);
+  assert.equal(await detectActionProtocol(ENDPOINT, { fetcher: async () => { throw new Error('network'); } }), 2);
+});
+
+test('frontend kit configures protocol v3 and bounded workflow steps only when the Worker advertises it', async () => {
+  const kit = await createFrontendKit({ name:WORKER, endpoint:ENDPOINT, allowedOrigins:['http://localhost:3000'], actionProtocol:3 });
+  const files = unzipBuffer(kit.bytes);
+  const config = files.get('config/falco.config.js');
+  assert.match(config, /"actionProtocol": 3/);
+  assert.match(config, /"maxWorkflowSteps": 5/);
+  assert.equal(JSON.parse(files.get('ACTIONS_MANIFEST.json')).actionProtocolVersion, 3);
 });
 
 test('core client sends bounded successful history, then resets', async () => {
@@ -116,7 +173,7 @@ test('Studio export endpoint sends an actual ZIP without changing Workers or usi
   assert.match(success.headers.get('content-type'),/application\/zip/);
   assert.match(success.headers.get('content-disposition'),/falco-example-workspace-frontend-kit.zip/);
   const files=unzipBuffer(Buffer.from(await success.arrayBuffer()));
-  assert.equal(files.size,24);
+  assert.ok(files.size > 35);
   assert.match(files.get('config/falco.config.js'),/gtl-ai\.workers\.dev\/chat/);
   assert.deepEqual(JSON.parse(files.get('ALLOWED_ORIGINS.json')).origins, ['http://localhost:3000','https://gtl-ai-sas.github.io']);
   assert.equal(endpointCount,1);

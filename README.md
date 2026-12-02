@@ -1,23 +1,67 @@
-# Falco Factory v1.10.4
+# Falco Factory v1.11.5
 
-Storage threshold audio cues, provider-calculated token usage, a four-part token composition graph, model input-limit meter, and Create Action manifest header alignment.
+Per-Falco discovery taxonomy, draft product specifications, prioritized implementation roadmaps, canonical Copilot action contracts, deterministic workflow QA and explicitly gated live evaluations.
 
 **Baseline:** v1.10.0 Shared Storage Budget patch.
 
-See [INSTALL.md](INSTALL.md) for the v1.10.4 direct-overlay installation instructions.
+See [INSTALL.md](INSTALL.md) for the v1.11.5 installation instructions.
 
-## Falco Studio Copilot — embedded operator
+## Falco Studio Copilot v2 — active embedded operator
 
-- Embeds the exported `falco-studio-copilot` assistant as a dark/mint floating widget with a left-sidebar shortcut.
-- Uses the pinned 13-action manifest from the supplied frontend-kit export and registers deterministic handlers for the existing Studio API.
+- Targets the recreated `falco-studio-copilot` Worker. The previous deployment with this name was deleted before recreation; `v2` identifies only this repository integration/QA package revision. The previous QA package is archived for historical comparison. Embeds the assistant as a dark/mint floating widget with a left-sidebar shortcut.
+- Uses the pinned 14-action v2 manifest from the supplied frontend-kit export and registers deterministic handlers for the existing Studio API.
 - Routes browser chat through a same-origin, local-token-protected proxy to the fixed public Copilot Worker endpoint. The browser does not call the Worker directly, so Studio does not depend on adding its random local port to the Worker CORS allowlist.
 - Keeps Wrangler credentials and provider API keys out of the assistant request. Provider keys are used only by existing local Studio operations.
 - Requires confirmation for deployments, local project deletion, Worker loading, and Test Lab Preview creation. Remote Worker deletion and arbitrary HTTP/shell/filesystem actions are not exposed.
 
-See [Falco Studio Copilot integration](docs/FALCO_STUDIO_COPILOT.md) for architecture, handler mapping, safety boundaries and tests.
+See [Falco Studio Copilot v2 integration](docs/FALCO_STUDIO_COPILOT.md) for architecture, handler mapping, safety boundaries and tests.
 
-Cloudflare remote actions resolve existing Studio Connections automatically, including friendly connection names such as `fox-main`; ambiguous targets fail closed rather than asking for Wrangler profile names. See [connection resolution instructions](copilot/CONNECTION_RESOLUTION_INSTRUCTIONS.md) for the matching deployed-Worker prompt update.
 
+
+## v1.11.5 — Explicit production reasoning-evaluation opt-in
+
+- Adds a separate `--allow-production` gate for the Copilot's 18-case live reasoning benchmark.
+- Requires `--confirm-live`, exact Worker-name confirmation, typing `PRODUCTION`, and an interactive terminal.
+- Restricts production evaluation to the `use-cases` suite and a hard maximum of 60 chat HTTP requests.
+- Requires the production target endpoint to exactly match the canonical Worker endpoint and requires action protocol v3.
+- Keeps action results synthetic: no Studio host handlers, Cloudflare mutations, deployments, deletions or Test Lab operations execute. Real model usage, Worker logs and rate-limit counters are still affected.
+- Newly generated Falco packages remain staging/isolated-only by default.
+- No Worker was deployed or modified as part of this release.
+
+See [v1.11.5 release notes](docs/releases/RELEASE_NOTES_v1.11.5.md).
+
+## v1.11.3 — Product scope and action-contract integrity
+
+- Extends discovery schema to v2 with four record types: `user_journey`, `supporting_capability`, `cross_cutting_requirement` and `negative_scenario`.
+- Adds product areas, P0–P3 priority recommendations, Copilot/UI-assisted/deferred/out-of-scope dispositions and explicit relationship metadata while preserving discovery IDs.
+- Backfills Falco Studio Copilot's 56 discovery records into 47 user journeys, 3 supporting capabilities, 3 cross-cutting requirements and 3 negative scenarios.
+- Adds Product Specification v1.0 (draft): 56/56 scope mappings, 10 top journeys, 12 implementation initiatives, product boundaries and pending human approval.
+- Adds product-spec schema validation, discovery/gap fingerprints and `falco qa product`.
+- Establishes `copilot/actions.manifest.js` as the single canonical action source. Generates `ACTIONS_MANIFEST.json` and `ACTIONS.json`; detects drift in tests and before packaging.
+- Makes QA generation consume the canonical action source and refuse stale JSON snapshots.
+- Extends every new Integration Kit export with the product-spec schema/template and mandatory discovery taxonomy/scope roadmap instructions.
+- No proposed capability gaps were implemented; product scope remains pending human review. No Cloudflare Worker was deployed or modified.
+
+See [Product Specification v1.0](docs/FALCO_STUDIO_COPILOT_PRODUCT_SPEC_v1.0.md), [Use-Case Discovery architecture](docs/FALCO_USE_CASE_DISCOVERY.md), [Falco QA architecture](docs/FALCO_QA.md) and [v1.11.3 release notes](docs/releases/RELEASE_NOTES_v1.11.3.md).
+
+## v1.11.2 — Discovery-first integration kits
+
+- Adds a dedicated read-only Use-Case Discovery Agent role to every exported Integration Kit. It runs before implementation, starts from user goals and product evidence, and is forbidden from modifying code or approving its own findings.
+- Requires a human scope-review checkpoint before implementation. Discovery candidates are classified as `supported`, `proposed` or `unsupported`, with independent draft/approved/deferred/rejected review status.
+- Adds per-Falco discovery artifacts: `discovery-catalog.json`, `capability-gaps.json` and `discovery-notes.md`, plus versioned JSON schemas.
+- Distinguishes product discovery from executable QA use cases. The Integration Agent maps approved discovery IDs into canonical `UC-*` records; QA then generates tests from implemented workflows.
+- Extends QA validation to check discovery identities, classifications, evidence, workflow action references, capability-gap references and human-review state.
+- Backfills the existing `falco-studio-copilot` QA package with 18 traceable candidate goals. This is explicitly marked as a legacy backfill and remains pending human review; it is not represented as fresh stakeholder research.
+
+See [Use-Case Discovery architecture](docs/FALCO_USE_CASE_DISCOVERY.md), [Falco QA architecture](docs/FALCO_QA.md), [v1.11.2 release notes](docs/releases/RELEASE_NOTES_v1.11.2.md) and [upgrade guide](docs/upgrades/UPGRADE_v1.11.2.md).
+
+## v1.11.1 — QA hardening and Studio workflow browser coverage
+
+Every exported frontend kit now includes a persistent per-Worker QA package: action-derived draft use cases, manifest fingerprints, action coverage, deterministic fixtures and executable contract/simulation tests. The Integration Kit requires host-specific workflow and browser tests. Live model evaluations remain behind an explicit, budgeted interactive QA command.
+
+This release fixes QA test-count aggregation, adds explicit per-step simulation assertions, reviews the initial Copilot use cases, and adds host-specific Playwright E2E for Create from Connections/Manage/Create plus cancellation. The Worker runtime adds action protocol v3 for bounded sequential action workflows. Protocol v2 remains supported for older deployments; frontend-kit export detects the Worker's advertised capability. Existing Workers are not upgraded automatically.
+
+See [Falco QA architecture](docs/FALCO_QA.md), [v1.11.1 release notes](docs/releases/RELEASE_NOTES_v1.11.1.md) and [upgrade guide](docs/upgrades/UPGRADE_v1.11.1.md).
 
 ## v1.10.4 — Manual local project deletion
 

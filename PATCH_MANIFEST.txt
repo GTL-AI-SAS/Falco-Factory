@@ -1,18 +1,38 @@
-Falco Factory v1.10.4 patch
+Falco Factory v1.11.2 source update — Discovery-first Integration Kit
 
-Files included:
-lib/projects.mjs
-lib/ui-server.mjs
-ui/index.html
-ui/app.js
-ui/styles.css
-tests/cli.test.mjs
-tests/local-project-delete.test.mjs
+New Integration Kit role and documentation:
+frontend-kit-template/USE_CASE_DISCOVERY_AGENT.md
+frontend-kit-template/AGENT_GUIDE.md
+frontend-kit-template/LEER_PRIMERO_AGENTE.md
+frontend-kit-template/ACTION_INTEGRATION_GUIDE.md
+frontend-kit-template/QA_CHECKLIST.md
+frontend-kit-template/README.md
+
+Per-Falco discovery package templates and schemas:
+falco-qa/schemas/discovery-catalog.schema.json
+falco-qa/schemas/capability-gaps.schema.json
+falco-qa/templates/discovery/
+falco-qa/falco-studio-copilot/discovery/
+
+Modified implementation:
+lib/frontend-kit.mjs
+falco-qa/lib/validate.mjs
+falco-qa/lib/cli.mjs
+scripts/generate-copilot-qa.mjs
+falco-qa/schemas/use-case.schema.json
+falco-qa/falco-studio-copilot/use-cases.json
+tests/frontend-kit.test.mjs
+tests/qa.test.mjs
+
+Release metadata and documentation:
+lib/args.mjs
 package.json
 package-lock.json
-lib/args.mjs
+ui/index.html
 README.md
 INSTALL.md
 PATCH_README.md
-docs/releases/RELEASE_NOTES_v1.10.4.md
-docs/upgrades/UPGRADE_v1.10.4.md
+docs/FALCO_QA.md
+docs/FALCO_USE_CASE_DISCOVERY.md
+docs/releases/RELEASE_NOTES_v1.11.2.md
+docs/upgrades/UPGRADE_v1.11.2.md

@@ -26,9 +26,9 @@ When the user asks to create or configure a new Falco Worker:
 ## Cloudflare Connections and Manage Workers
 
 1. Before asking about a connection or account, call `studio.connections.list`. It returns configured friendly connection names and verified account identifiers without credentials.
-2. For `studio.workers.discover`, `studio.worker.inspect`, and `studio.worker.load`, both `authProfile` and `accountId` are optional. Omit them when the Cloudflare Workers panel already has a selected target. The local bridge verifies and resolves the selected target.
+2. For `studio.workers.discover` and `studio.worker.load`, `authProfile` and `accountId` are optional. Omit them when the Cloudflare Workers panel already has a selected target; the local bridge resolves that context. `studio.worker.inspect` still requires the exact `accountId` parameter, which should come from the selected target context or a verified connection result.
 3. If the user names a friendly connection such as `fox-main`, pass that name in `authProfile`; do not ask for its internal Wrangler profile. If the user gives an exact Account ID but no connection, let the bridge find the unique verified connection that can access it.
-4. If no target is selected but one verified connection exposes exactly one account, the bridge may resolve it automatically. If multiple accounts or multiple matching connections remain, ask the user to choose using friendly connection/account names. Never infer from a Worker name.
+4. If no target is selected or the selected target cannot be resolved, ask the user to choose a friendly connection/account in Studio. Do not scan unrelated profiles, substitute the legacy default, or infer an account from a Worker name.
 5. If verification fails, explain that the existing connection needs attention in Studio's Connections panel. Do not create a profile, reauthenticate, request credentials, or silently fall back to another profile/account.
 6. Use `studio.workers.discover` for live remote inventory; use `studio.projects.list` for local Factory projects. These are different inventories.
 7. Use `studio.worker.inspect` to inspect a remote Worker and its safe health/deployment/binding metadata. Binding values and secrets are not available and must not be requested or exposed.

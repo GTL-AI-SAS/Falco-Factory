@@ -1,11 +1,11 @@
-# Falco backend contract — v0.6
+# Falco backend contract — v0.7
 
-`GET /health` returns `{ "status":"ok", "service":"falco", "business":"..." }` (no provider request).
+`GET /health` returns `{ "status":"ok", "service":"falco", "business":"...", "runtimeVersion":"...", "actionProtocolVersion":3 }` for the current runtime (no provider request). Older runtimes may omit `actionProtocolVersion`.
 
 `POST /chat` expects `Content-Type: application/json` and:
 
 ```json
-{ "message": "Hola", "history": [{ "role": "user", "content": "Buenos días" }] }
+{ "message": "Hola", "history": [{ "role": "user", "content": "Buenos días" }], "actionProtocol": 3 }
 ```
 
 Returns HTTP 200:
@@ -25,7 +25,9 @@ See `core/falco-client.js` for the executable contract.
 
 ## Client Actions v1.1 (optional, backwards-compatible)
 
-With actions enabled, a successful response MAY include a declared proposal, for example `{"reply":"I can create that ticket after confirmation.","action":{"id":"api.tickets.create","params":{"title":"API access issue","priority":"high"}}}`. The Worker validates the action against its manifest. The browser MUST validate it again and call only a registered handler. The handler may call a fixed method on the host application’s trusted API client; it must never accept arbitrary URLs, methods, headers or credentials from the model. Writes require confirmation and idempotency. `reply` never proves execution; `action` is only a proposal. Legacy clients can ignore it.
+With actions enabled, a successful response MAY include a declared proposal, for example `{"reply":"I can create that ticket after confirmation.","action":{"id":"api.tickets.create","params":{"title":"API access issue","priority":"high"}}}`. For interactive proposals, the Worker validates the action against its manifest and attaches a server-generated `actionRequestId` plus the exact registered `actionDefinition`. The browser MUST validate all three again and call only a registered handler. The handler may call a fixed method on the host application’s trusted API client; it must never accept arbitrary URLs, methods, headers or credentials from the model. Writes require confirmation and idempotency. `reply` never proves execution; `action` is only a proposal.
+
+After execution, the client reports `{ "actionResult": { "requestId":"...", "action":{...}, "status":"success|error|cancelled|unknown", "data":{...}, "message":"..." } }` with the next chat request. Result fields are restricted to the action's `resultFields`. Legacy clients can ignore interactive action metadata. Protocol 2 supports one action proposal per user turn. Protocol 3 permits one next action proposal only after a successful validated client-reported result; each proposal still passes the same manifest validation and local confirmation. `error`, `cancelled` and `unknown` results terminate continuation. The frontend enforces a maximum of five sequential actions, requires enough bounded history to retain the original goal and compact prior action results, and rejects repeated identical actions in the same workflow. The protocol is selected from the Worker's public `/health` capability; use protocol 2 when that capability is not advertised.
 
 
 ## Falco v1.2 — Diagnóstico seguro de errores

@@ -26,7 +26,7 @@ try {
   const opts = options(process.argv.slice(2));
   const autoClose = opts.open || opts.exitOnClose;
   const { app, url, reused } = await startOrReopenStudio({root:opts.root, port:opts.port,
-    createApp:() => createUiServer({ root:opts.root, port:opts.port, exitOnBrowserClose:autoClose })});
+    createApp:() => createUiServer({ root:opts.root, port:opts.port, exitOnBrowserClose:autoClose, protocolFetcher:fetch, copilotProtocolFetcher:fetch })});
   console.log(`\nFALCO FACTORY STUDIO v${VERSION}\n\nLocal UI: ${url}\nCloudflare deployments still use Wrangler.\nCloudflare stores provider credentials as Worker secrets.\nThis server listens on 127.0.0.1 only. ${autoClose ? 'Closing the last Studio tab stops the server after ongoing operations finish.' : 'Press Ctrl+C to stop.'}\n`);
   let closing = false;
   const stop = () => {

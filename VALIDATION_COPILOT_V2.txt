@@ -1,28 +1,18 @@
-Falco Studio Copilot v2.0 validation
-Date: 2026-12-01
+FALCO STUDIO COPILOT — QA PACKAGE REVISION V2
 
-Automated tests:
-- npm test
-- 339 tests total
-- 338 passed
-- 0 failed
-- 1 skipped
+- Actual Worker name: falco-studio-copilot
+- Previous deployment with this name: deleted before recreation (owner-confirmed)
+- Active QA package directory: falco-qa/falco-studio-copilot-v2
+- The v2 suffix identifies the integration/QA package revision only, not a Worker name.
+- Canonical endpoint: https://falco-studio-copilot.gtl-ai.workers.dev/chat
+- Required action protocol: v3 (must be verified by /health before live model calls)
+- Frontend-kit action definitions: 14
+- Canonical use cases: 18
+- Deterministic fixtures: 18
+- Discovery records carried forward: 56
+- Capability gaps: 30
+- Human product/discovery approval: pending where marked in the package
 
-Syntax checks:
-- node --check ui/app.js: PASS
-- node --check ui/copilot-actions.js: PASS
-- node --check tests/copilot.test.mjs: PASS
+The active QA registry maps Worker `falco-studio-copilot` to package directory `falco-studio-copilot-v2`. The pre-recreation QA package is archived and unregistered.
 
-Action contract:
-- 14 actions
-- 4,307 bytes after compact normalization
-- 4,800-byte shared limit: PASS
-- Actions.json, ACTIONS_MANIFEST.json, and actions.manifest.js: identical normalized action definitions
-- Every action has one deterministic local handler: PASS
-
-Browser E2E:
-- Not run. Playwright is not installed in this authoring environment.
-
-Deployment status:
-- Local source patch only; no Cloudflare Worker was deployed or modified.
-- The Actions, Knowledge, and Instructions files are prepared for manual import into falco-studio-copilot.
+Local deterministic tests and mocked browser tests do not prove live Gemini reasoning. The 18-case real-model benchmark is explicit opt-in, requires interactive production confirmation, checks health/protocol first, and has a 60 chat-request hard cap.

@@ -46,7 +46,7 @@ const FRIENDLY = {
   network_error: 'No se pudo conectar con Falco. Revisa tu conexión y el dominio autorizado.',
 };
 
-export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8, actions = [], fetchImpl = globalThis.fetch } = {}) {
+export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8, actions = [], fetchImpl = globalThis.fetch, actionProtocol = 2, maxWorkflowSteps = 5 } = {}) {
   let url;
   try { url = new URL(endpoint); } catch { throw new FalcoError('configuration_error', 'Set a valid Worker /chat URL.'); }
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) ||
@@ -56,11 +56,40 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
   if (typeof fetchImpl !== 'function') throw new FalcoError('configuration_error', 'Fetch API is required.');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) throw new FalcoError('configuration_error', 'timeoutMs must be 1,000–60,000.');
   if (!Number.isInteger(maxHistory) || maxHistory < 0 || maxHistory > 8) throw new FalcoError('configuration_error', 'maxHistory must be 0–8.');
+  if (![2, 3].includes(actionProtocol)) throw new FalcoError('configuration_error', 'actionProtocol must be 2 or 3.');
+  if (!Number.isInteger(maxWorkflowSteps) || maxWorkflowSteps < 1 || maxWorkflowSteps > 5) throw new FalcoError('configuration_error', 'maxWorkflowSteps must be 1–5.');
+  if (actionProtocol === 3 && maxHistory < maxWorkflowSteps + 2) throw new FalcoError('configuration_error', 'Protocol 3 needs maxHistory >= maxWorkflowSteps + 2 to preserve workflow context.');
   const manifest = normalizeActions(actions);
   const history = [];
   let actionPending = null;
   let completion = null;
   let pending = false;
+  let workflowSteps = 0;
+  let workflowOriginalMessage = null;
+  let workflowBaseHistory = [];
+  const workflowResults = [];
+  const completedActionSignatures = new Set();
+
+  function compactResultEntry(result) {
+    const data = result?.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {};
+    const priority = key => /id|name|status|url|version/i.test(key) ? 0 : 1;
+    const ordered = Object.entries(data).sort(([a], [b]) => priority(a) - priority(b));
+    const compact = { action: result?.action?.id, status: result?.status, ...(result?.message ? { message: result.message } : {}), data: {} };
+    for (const [key, value] of ordered) {
+      compact.data[key] = value;
+      if (JSON.stringify(compact).length > 900) { delete compact.data[key]; break; }
+    }
+    return { role: 'assistant', content: ('Action result: ' + JSON.stringify(compact)).slice(0, 1000) };
+  }
+  function workflowHistory({ reply, includeProposal = false } = {}) {
+    const entries = [...workflowBaseHistory];
+    if (workflowOriginalMessage) entries.push({ role: 'user', content: workflowOriginalMessage.slice(0, 1000) });
+    for (const result of workflowResults) entries.push(compactResultEntry(result));
+    if (includeProposal && actionPending) entries.push({ role: 'assistant', content: ('Action proposed: ' + JSON.stringify(actionPending.action)).slice(0, 1000) });
+    if (typeof reply === 'string' && reply.trim()) entries.push({ role: 'assistant', content: reply.slice(0, 1000) });
+    return maxHistory ? entries.slice(-maxHistory) : [];
+  }
+  function clearWorkflowContext() { workflowOriginalMessage = null; workflowBaseHistory = []; workflowResults.length = 0; }
 
   async function request(rawMessage, { signal, turnstileToken, actionResult } = {}) {
     if (actionPending && !actionResult) throw new FalcoError('action_pending', 'Confirm or cancel the pending action first.');
@@ -69,6 +98,14 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
     if (!message || message.length > 2000) throw new FalcoError('invalid_message', 'Enter a message of 1–2,000 characters.');
     if (turnstileToken !== undefined && (typeof turnstileToken !== 'string' || turnstileToken.length > 2048)) throw new FalcoError('invalid_verification', 'Invalid verification token.');
     if (signal?.aborted) throw new FalcoError('cancelled', 'Request cancelled.');
+    if (actionResult && (!actionPending || actionResult.requestId !== actionPending.requestId)) throw new FalcoError('invalid_action_result', 'There is no matching pending action.');
+    if (!actionResult) {
+      workflowSteps = 0;
+      completedActionSignatures.clear();
+      clearWorkflowContext();
+      workflowOriginalMessage = message.slice(0, 1000);
+      workflowBaseHistory = history.slice(-maxHistory);
+    }
     const aborter = new AbortController();
     const onAbort = () => aborter.abort();
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -78,8 +115,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
       const response = await fetchImpl(url.href, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // The Worker requires each history entry <= 1,000 characters and at most 8 entries.
-        body: JSON.stringify({ message, history: maxHistory ? history.slice(-maxHistory) : [], actionProtocol:2, ...(turnstileToken ? { turnstileToken } : {}), ...(actionResult ? { actionResult } : {}) }),
+        body: JSON.stringify({ message, history: maxHistory ? history.slice(-maxHistory) : [], actionProtocol, ...(turnstileToken ? { turnstileToken } : {}), ...(actionResult ? { actionResult } : {}) }),
         signal: aborter.signal,
         credentials: 'omit',
         redirect: 'error',
@@ -96,20 +132,51 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
       if (!data || typeof data.reply !== 'string' || !data.reply.trim()) {
         throw new FalcoError('invalid_response', 'The assistant returned an empty reply.', response.status);
       }
-      let action = actionResult ? null : data.action;
-      if (data.actionRequestId && !actionResult) {
-        action = validateAction(action,manifest);
-        const definition=manifest.find(a => a.id === action?.id);
-        if (!action || !requestIdValid(data.actionRequestId) || !interactiveAction(definition) || JSON.stringify(data.actionDefinition) !== JSON.stringify(definition)) throw new FalcoError('invalid_action', 'The action does not match this frontend kit. Re-export the kit after updating Worker actions.');
-        actionPending = {requestId:data.actionRequestId,action}; completion = null;
+      const canAcceptAction = !actionResult || (actionProtocol === 3 && actionResult.status === 'success');
+      let action = canAcceptAction ? data.action : null;
+      let nextPending = null;
+      if (data.actionRequestId !== undefined) {
+        action = validateAction(action, manifest);
+        const definition = manifest.find(item => item.id === action?.id);
+        if (!canAcceptAction || !action || !requestIdValid(data.actionRequestId) || !interactiveAction(definition) || JSON.stringify(data.actionDefinition) !== JSON.stringify(definition)) {
+          throw new FalcoError('invalid_action', 'The action does not match this frontend kit. Re-export the kit after updating Worker actions.');
+        }
+        if (actionResult && completedActionSignatures.has(JSON.stringify(action))) throw new FalcoError('repeated_action', 'Falco proposed an action that already succeeded in this workflow. The duplicate was not executed.');
+        if (workflowSteps + 1 > maxWorkflowSteps) throw new FalcoError('workflow_limit', `The workflow exceeded its ${maxWorkflowSteps}-action safety limit. No additional action was executed.`);
+        nextPending = { requestId: data.actionRequestId, action };
+      } else if (action) {
+        const definition = manifest.find(item => item.id === action.id);
+        if (!canAcceptAction || actionResult || !validateAction(action, manifest) || interactiveAction(definition)) {
+          throw new FalcoError('invalid_action', 'The action is missing validated execution metadata. Re-export the frontend kit.');
+        }
+      } else if (!canAcceptAction && data.action !== undefined) {
+        throw new FalcoError('invalid_action', 'A failed or cancelled action cannot authorize another action.');
+      }
+      // Only replace the old pending action after the provider has returned a valid response.
+      if (actionResult) {
+        actionPending = nextPending;
+        workflowSteps = nextPending ? workflowSteps + 1 : 0;
+        completion = null;
+      } else if (nextPending) {
+        actionPending = nextPending;
+        workflowSteps = 1;
+        completion = null;
+        const reserve = Math.min(maxHistory, maxWorkflowSteps + 2);
+        workflowBaseHistory = history.slice(-Math.max(0, maxHistory - reserve));
       }
       const reply = data.reply.slice(0, 4000);
-      // Record only successful turns. Truncating the replies is required by the Worker history contract.
-      history.push({ role: 'user', content: (actionResult ? 'Resultado reportado por la p?gina: ' + JSON.stringify(actionResult) : message).slice(0, 1000) },
-                   { role: 'assistant', content: (actionPending && !actionResult ? 'Acción propuesta, todavía sin ejecutar: '+JSON.stringify(actionPending.action) : reply).slice(0, 1000) });
-      if (history.length > maxHistory) history.splice(0, history.length - maxHistory);
-      // Do not execute actions in the transport. Leave authorization to the local controller.
-      return { reply, ...(actionPending && !actionResult ? {actionRequestId:actionPending.requestId} : {}), ...(action && typeof action === 'object' && !Array.isArray(action) ? { action } : {}) };
+      if (actionResult) {
+        history.splice(0, history.length, ...workflowHistory({ reply: nextPending ? undefined : reply }));
+        if (!nextPending) { clearWorkflowContext(); completedActionSignatures.clear(); }
+      } else if (nextPending) {
+        history.splice(0, history.length, ...workflowHistory({ includeProposal: true }));
+      } else {
+        history.push({ role: 'user', content: message.slice(0, 1000) }, { role: 'assistant', content: reply.slice(0, 1000) });
+        if (history.length > maxHistory) history.splice(0, history.length - maxHistory);
+        clearWorkflowContext();
+      }
+      // The transport validates proposals but never executes them. Authorization remains with the local controller.
+      return { reply, ...(actionPending ? { actionRequestId: actionPending.requestId, action: structuredClone(actionPending.action) } : {}), ...(!actionPending && action ? { action } : {}) };
     } catch (err) {
       if (err instanceof FalcoError) throw err;
       if (aborter.signal.aborted) throw new FalcoError(signal?.aborted ? 'cancelled' : 'timeout', signal?.aborted ? 'Request cancelled.' : FRIENDLY.timeout);
@@ -121,27 +188,42 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
       pending = false;
     }
   }
+
   async function completeAction(result, options = {}) {
-    const clean = validateActionResult(result,manifest);
-    if (!actionPending || !clean || clean.requestId !== actionPending.requestId || JSON.stringify(clean.action) !== JSON.stringify(actionPending.action)) throw new FalcoError('invalid_action_result','Result does not match the pending action.');
-    if (completion && JSON.stringify(completion) !== JSON.stringify(clean)) throw new FalcoError('invalid_action_result','The recorded outcome cannot be replaced.');
+    const clean = validateActionResult(result, manifest);
+    if (!actionPending || !clean || clean.requestId !== actionPending.requestId || JSON.stringify(clean.action) !== JSON.stringify(actionPending.action)) {
+      throw new FalcoError('invalid_action_result', 'Result does not match the pending action.');
+    }
+    if (completion && JSON.stringify(completion) !== JSON.stringify(clean)) throw new FalcoError('invalid_action_result', 'The recorded outcome cannot be replaced.');
     completion = clean;
-    const reply = await request('Explica el resultado reportado de la acci?n sin volver a ejecutarla.',{...options,actionResult:clean});
-    actionPending = null; completion = null;
-    return reply;
+    if (!workflowResults.some(item => item.requestId === clean.requestId)) workflowResults.push(clean);
+    if (clean.status === 'success') completedActionSignatures.add(JSON.stringify(clean.action));
+    history.splice(0, history.length, ...workflowHistory());
+    // Protocol 2 remains single-action. Protocol 3 permits one independently validated next proposal after success.
+    return request(workflowOriginalMessage || 'Explain the reported action result and continue the original request only if another step is necessary.', { ...options, actionResult: clean });
   }
+
   return {
-    send(message,options = {}) {return request(message,{signal:options.signal,turnstileToken:options.turnstileToken});},
+    send(message, options = {}) { return request(message, { signal: options.signal, turnstileToken: options.turnstileToken }); },
     completeAction,
-    retryActionResult(options) {return completeAction(completion,options);},
+    retryActionResult(options) { return completeAction(completion, options); },
     abandonActionResult(result) {
-      if (pending) throw new FalcoError('busy','Wait for the current reply.');
-      if(result){const clean=validateActionResult(result,manifest);if(!clean || clean.requestId!==actionPending?.requestId || JSON.stringify(clean.action)!==JSON.stringify(actionPending.action))throw new FalcoError('invalid_action_result','Result does not match the pending action.');completion=clean;}
-      if (completion && maxHistory) {history.push({role:'assistant',content:('Resultado reportado por la p?gina: '+JSON.stringify(completion)).slice(0,1000)});if(history.length>maxHistory)history.splice(0,history.length-maxHistory);}
-      actionPending=null;completion=null;
+      if (pending) throw new FalcoError('busy', 'Wait for the current reply.');
+      if (result) {
+        const clean = validateActionResult(result, manifest);
+        if (!clean || clean.requestId !== actionPending?.requestId || JSON.stringify(clean.action) !== JSON.stringify(actionPending.action)) throw new FalcoError('invalid_action_result', 'Result does not match the pending action.');
+        completion = clean;
+        if (!workflowResults.some(item => item.requestId === clean.requestId)) workflowResults.push(clean);
+      }
+      if (workflowOriginalMessage) history.splice(0, history.length, ...workflowHistory());
+      actionPending = null;
+      completion = null;
+      workflowSteps = 0;
+      completedActionSignatures.clear();
+      clearWorkflowContext();
     },
-    get pendingAction() {return actionPending ? structuredClone(actionPending) : null;},
-    reset() { if (pending) throw new FalcoError('busy', 'Wait for the current reply before resetting.'); history.length = 0; actionPending=null;completion=null; },
+    get pendingAction() { return actionPending ? structuredClone(actionPending) : null; },
+    reset() { if (pending) throw new FalcoError('busy', 'Wait for the current reply before resetting.'); history.length = 0; actionPending = null; completion = null; workflowSteps = 0; completedActionSignatures.clear(); clearWorkflowContext(); },
     getHistory() { return history.map(item => ({ ...item })); },
     get pending() { return pending; },
   };

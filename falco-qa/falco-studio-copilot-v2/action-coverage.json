@@ -1,0 +1,116 @@
+{
+  "worker": "falco-studio-copilot",
+  "schemaVersion": 1,
+  "actionCoverage": [
+    {
+      "actionId": "studio.navigate",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-NAVIGATE",
+        "UC-CREATE-FROM-OTHER-TAB"
+      ]
+    },
+    {
+      "actionId": "studio.connections.list",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-CONNECTIONS-LIST",
+        "UC-REMOTE-WORKER-LOAD-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.connections.verify",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-CONNECTIONS-VERIFY",
+        "UC-REMOTE-WORKER-LOAD-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.projects.list",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-PROJECTS-LIST",
+        "UC-LOCAL-PROJECT-REVIEW-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.project.inspect",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-PROJECT-INSPECT",
+        "UC-LOCAL-PROJECT-REVIEW-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.workers.discover",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-WORKERS-DISCOVER",
+        "UC-REMOTE-WORKER-LOAD-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.worker.inspect",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-WORKER-INSPECT",
+        "UC-REMOTE-WORKER-LOAD-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.worker.load",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-WORKER-LOAD",
+        "UC-REMOTE-WORKER-LOAD-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.project.remote_state",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-PROJECT-REMOTE-STATE",
+        "UC-LOCAL-PROJECT-REVIEW-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.project.operations",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-PROJECT-OPERATIONS",
+        "UC-LOCAL-PROJECT-REVIEW-FLOW"
+      ]
+    },
+    {
+      "actionId": "studio.create.configure",
+      "status": "covered",
+      "useCaseIds": [
+        "UC-STUDIO-CREATE-CONFIGURE",
+        "UC-CREATE-FROM-OTHER-TAB",
+        "UC-CREATE-FROM-CREATE"
+      ]
+    },
+    {
+      "actionId": "studio.project.run_current",
+      "status": "draft",
+      "useCaseIds": [
+        "UC-STUDIO-PROJECT-RUN-CURRENT"
+      ]
+    },
+    {
+      "actionId": "studio.project.delete_local",
+      "status": "draft",
+      "useCaseIds": [
+        "UC-STUDIO-PROJECT-DELETE-LOCAL"
+      ]
+    },
+    {
+      "actionId": "studio.test_lab.start",
+      "status": "draft",
+      "useCaseIds": [
+        "UC-STUDIO-TEST-LAB-START"
+      ]
+    }
+  ]
+}

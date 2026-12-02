@@ -3,10 +3,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zipFiles } from '../lib/zip.mjs';
 import { VERSION, WRANGLER_VERSION } from '../lib/args.mjs';
+import { inspectCopilotManifestSync } from './sync-copilot-manifest.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const actionSync = await inspectCopilotManifestSync(root);
+if (!actionSync.valid) throw new Error('Refusing to package with Copilot action-contract drift:\n' + actionSync.errors.join('\n'));
 const excludes = new Set(['.git','node_modules','.generated','.wrangler','.falco-test-lab','.falco-operations','.falco-connections.json','dist','coverage','test-results']);
-const includes = new Set(['.github','assets','bin','copilot','docs','examples','frontend-kit-template','lib','scripts','templates','tests','ui']);
+const includes = new Set(['.github','assets','bin','copilot','docs','examples','falco-qa','frontend-kit-template','lib','scripts','templates','tests','ui']);
 const selected = new Map();
 let packageLockCurrent = false;
 try {

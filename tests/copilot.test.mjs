@@ -7,7 +7,7 @@ import { createUiServer } from '../lib/ui-server.mjs';
 import { createStudioCopilotHandlers } from '../ui/copilot-actions.js';
 import { falcoActions } from '../copilot/actions.manifest.js';
 import { falcoConfig, COPILOT_CHAT_ENDPOINT } from '../copilot/config.js';
-import { normalizeActions, validateAction } from '../frontend-kit-template/actions/action-contract.js';
+import { normalizeActions } from '../frontend-kit-template/actions/action-contract.js';
 
 const ACTIONS = normalizeActions(falcoActions);
 const ACCOUNT = 'a'.repeat(32);
@@ -40,6 +40,7 @@ test('Studio serves the embedded Copilot widget, manifest, config and handler mo
     ['/copilot/widget/falco-widget.html','data-falco-widget','text/html'],
     ['/copilot/widget/falco-widget.css','falco__panel','text/css'],
     ['/copilot/core/falco-client.js','createFalcoClient','javascript'],
+    ['/copilot/core/falco-workflow.js','runSequentialActionWorkflow','javascript'],
     ['/copilot/actions/action-controller.js','createActionController','javascript'],
     ['/copilot/actions/action-contract.js','validateActionResult','javascript'],
     ['/copilot/actions/actions.manifest.js','studio.project.run_current','javascript'],
@@ -53,6 +54,20 @@ test('Studio serves the embedded Copilot widget, manifest, config and handler mo
   }
   assert.equal(falcoConfig.endpoint,COPILOT_CHAT_ENDPOINT);
   assert.equal(ACTIONS.length,14);
+  const workerManifest = JSON.parse(await fs.readFile(new URL('../copilot/ACTIONS_MANIFEST.json', import.meta.url), 'utf8'));
+  assert.equal(workerManifest.worker,'falco-studio-copilot');
+  assert.equal(workerManifest.endpoint,COPILOT_CHAT_ENDPOINT);
+  assert.equal(workerManifest.actionProtocolVersion,3);
+  assert.deepEqual(normalizeActions(workerManifest.actions),ACTIONS, 'Worker JSON and embedded JavaScript action manifests must remain synchronized.');
+  const importReadyActions = JSON.parse(await fs.readFile(new URL('../copilot/ACTIONS.json', import.meta.url), 'utf8'));
+  assert.deepEqual(normalizeActions(importReadyActions), ACTIONS, 'Import-ready Actions.json must be generated from the canonical JavaScript manifest.');
+  const qaManifest = JSON.parse(await fs.readFile(new URL('../falco-qa/falco-studio-copilot-v2/actions-manifest.json', import.meta.url), 'utf8'));
+  assert.equal(qaManifest.worker,'falco-studio-copilot');
+  assert.equal(qaManifest.endpoint,COPILOT_CHAT_ENDPOINT);
+  assert.deepEqual(normalizeActions(qaManifest.actions), ACTIONS, 'Per-Falco QA snapshot must match the canonical action contract.');
+  assert.ok(Buffer.byteLength(JSON.stringify(ACTIONS)) <= 4800, 'Copilot Actions manifest must remain within the 4.8 KB budget.');
+  assert.equal(falcoConfig.actionProtocol,3);
+  assert.equal(falcoConfig.maxWorkflowSteps,5);
 });
 
 test('Copilot proxy is local-token protected and forwards only bounded chat to the fixed Worker endpoint', async t => {
@@ -82,6 +97,21 @@ test('Copilot proxy is local-token protected and forwards only bounded chat to t
   assert.equal(calls[0].options.headers['X-Falco-Local-Token'],undefined);
   const forwarded = JSON.parse(calls[0].options.body);
   assert.deepEqual(forwarded,{message:'Open Manage',history:[{role:'user',content:'Earlier'}],actionProtocol:2});
+});
+
+
+test('Copilot proxy negotiates protocol v3 from Worker health and downgrades safely for older Workers', async t => {
+  for (const [workerProtocol, expectedProtocol] of [[3,3],[2,2]]) {
+    let forwarded;
+    const runner = {
+      copilotProtocolFetcher: async url => { assert.equal(url, 'https://falco-studio-copilot.gtl-ai.workers.dev/health'); return Response.json({ actionProtocolVersion: workerProtocol }); },
+      chatFetch: async (_url, options) => { forwarded = JSON.parse(options.body); return Response.json({ reply: 'Ready.' }); }
+    };
+    const env = await withServer(t, runner);
+    const response = await env.post('/api/copilot/chat', { message:'Continue the workflow.', history:[], actionProtocol:3 });
+    assert.equal(response.status,200);
+    assert.equal(forwarded.actionProtocol,expectedProtocol);
+  }
 });
 
 test('Copilot proxy validates action results and sanitizes upstream errors', async t => {
@@ -125,279 +155,95 @@ test('all exported Copilot actions have a deterministic local Studio handler', (
   assert.deepEqual(Object.keys(handlers).sort(),ACTIONS.map(action=>action.id).sort());
 });
 
-test('the v2.0 action manifest stays within the shared compact action limit', () => {
-  assert.equal(ACTIONS.length,14);
-  assert.ok(Buffer.byteLength(JSON.stringify(ACTIONS)) <= 4800);
-});
 
-test('remote Worker actions allow Studio to resolve omitted account and profile from verified UI context', () => {
-  for (const id of ['studio.workers.discover','studio.worker.inspect','studio.worker.load']) {
-    const action=ACTIONS.find(item=>item.id===id);
-    assert.equal(action.parameters.authProfile.required,false);
-    assert.equal(action.parameters.accountId.required,false);
-  }
-  assert.ok(validateAction({id:'studio.workers.discover',params:{}},ACTIONS));
-  assert.ok(validateAction({id:'studio.worker.inspect',params:{workerName:'falco-existing'}},ACTIONS));
-  assert.ok(validateAction({id:'studio.worker.load',params:{workerName:'falco-existing'}},ACTIONS));
-});
-
-test('Create configure action prefills only the requested fields and never starts a job', async () => {
-  const calls=[];
-  let configured=null;
-  const handlers=createStudioCopilotHandlers({
-    api:async (url,options={})=>{calls.push({url,options});throw new Error('Create prefill must not call the job API.');},
-    navigate:view=>view==='create',
-    configureCreateForm:async value=>{configured=value;return {
-      business:'',model:'',businessRequired:true,modelRequired:true,providerKeyRequired:true,
-      configuredFields:'worker name, provider'
-    };}
+test('v2 Create configuration action forwards optional business/model and reports remaining form requirements', async () => {
+  let configured;
+  const handlers = createStudioCopilotHandlers({
+    api: async () => ({}),
+    configureCreate: params => { configured = params; return { ok:true, data:{
+      workerName:params.workerName, provider:params.provider, business:params.business,
+      businessRequired:false, modelRequired:true, providerKeyRequired:true,
+      configuredFields:['workerName','provider','business']
+    }, message:'The Create form was populated. No files were generated and nothing was deployed.' }; }
   });
-  const result=await handlers['studio.create.configure']({workerName:'falco-test-final-2',provider:'gemini'});
-  assert.deepEqual(configured,{workerName:'falco-test-final-2',provider:'gemini'});
+  const spec = ACTIONS.find(action => action.id === 'studio.create.configure');
+  assert.equal(spec.requiresConfirmation,true);
+  assert.ok(spec.parameters.business && spec.parameters.model, 'v2 contract exposes the optional business and model fields.');
+  const params = { workerName:'falco-test-final-2', provider:'gemini', business:'GTL AI QA', model:'gemini-2.5-flash' };
+  const result = await handlers['studio.create.configure'](params);
   assert.equal(result.ok,true);
+  assert.deepEqual(configured,params);
   assert.equal(result.data.workerName,'falco-test-final-2');
   assert.equal(result.data.provider,'gemini');
-  assert.equal(result.data.businessRequired,true);
+  assert.equal(result.data.business,'GTL AI QA');
+  assert.equal(result.data.businessRequired,false);
   assert.equal(result.data.modelRequired,true);
   assert.equal(result.data.providerKeyRequired,true);
-  assert.match(result.message,/No project files were generated and no Cloudflare resources were changed/);
-  assert.equal(calls.length,0);
+  assert.equal(result.data.configuredFields,'workerName,provider,business');
+  assert.match(result.message,/No files were generated/);
+  assert.doesNotMatch(JSON.stringify(result),/local-provider-key|secret-value|credential-value/i);
 });
 
-test('Create configure rejects invalid Worker names and unsupported providers before touching the UI', async () => {
-  let configured=0;
-  const handlers=createStudioCopilotHandlers({api:async()=>({}),configureCreateForm:async()=>{configured++;return {};}});
-  await assert.rejects(handlers['studio.create.configure']({workerName:'test-final-2',provider:'gemini'}),/falco-/);
-  await assert.rejects(handlers['studio.create.configure']({workerName:'falco-test-final-2',provider:'mock'}),/Anthropic, OpenAI, or Gemini/);
-  assert.equal(configured,0);
+test('Create configuration action refuses to populate a form when Studio is not on Create', async () => {
+  const handlers = createStudioCopilotHandlers({ api:async()=>({}), configureCreate:()=>({ ok:false, code:'create_view_required', message:'Open Create first.' }) });
+  const result = await handlers['studio.create.configure']({ workerName:'falco-test-final-2', provider:'gemini' });
+  assert.equal(result.ok,false);
+  assert.equal(result.code,'create_view_required');
 });
 
-const ACCOUNT_B = 'b'.repeat(32);
-const connection = (authProfile, name) => ({ authProfile, name, available:true, defaultAccountId:'' });
-const diagnostic = (authProfile, accounts, overrides = {}) => ({
-  connected:true, factoryCompatible:true, authMethod:authProfile ? 'oauth' : 'api_token', secureStorage:Boolean(authProfile),
-  accounts, selectedAccount:accounts.length === 1 ? accounts[0].id : '',
-  permissions:{ workersRead:{ status:'passed' } }, recommendation:'Connection verified.', ...overrides
-});
-function connectionApi({ connections, accountsByProfile, calls = [], diagnosticOverrides = {}, workerResult = {} }) {
-  return async (url, options = {}) => {
-    calls.push({url,options});
-    if (url === '/api/connections') return { connections };
-    if (url === '/api/connections/status') return { wranglerReady:true, version:'4.166.0', installedVersion:'4.166.0' };
-    if (url === '/api/connections/verify') {
-      const profile = options.data?.authProfile || '';
-      const accounts = accountsByProfile[profile] || [];
-      const overrides = diagnosticOverrides[profile] || {};
-      if (overrides.throw) throw new Error(overrides.throw);
-      return diagnostic(profile, accounts, overrides);
-    }
-    if (url.startsWith('/api/cloudflare/workers?')) return { accountId:ACCOUNT, workers:[{name:'falco-one'},{name:'falco-two'}], inventoryComplete:true, ...workerResult };
-    if (url.startsWith('/api/cloudflare/workers/inspect?')) return { health:{status:'healthy'}, deployment:{versions:[]}, settings:{bindings:[]} };
-    if (url === '/api/cloudflare/workers/load') return { folder:'falco-imported', status:'loaded' };
-    if (url === '/api/projects') return { projects:[] };
-    throw new Error('Unexpected route '+url);
-  };
-}
-
-test('worker discovery resolves the only configured profile with access to the requested account', async () => {
-  const calls=[], connections=[connection('falco-team','fox-main')];
+test('worker discovery is account-scoped and uses the selected local Wrangler profile', async () => {
+  const calls=[];
   const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-team':[{id:ACCOUNT,name:'Main account'}]},calls})
+    api:async (url,options={})=>{calls.push({url,options});return {accountId:ACCOUNT,workers:[{name:'falco-one'},{name:'falco-two'}],inventoryComplete:true};},
+    getSelectedAuthProfile:()=> 'falco-team'
   });
   const result=await handlers['studio.workers.discover']({accountId:ACCOUNT});
   assert.equal(result.ok,true);
   assert.equal(result.data.workerCount,2);
   assert.equal(result.data.inventoryComplete,true);
-  const discovery=calls.find(call=>call.url.startsWith('/api/cloudflare/workers?'));
-  assert.match(discovery.url,/accountId=/);
-  assert.match(discovery.url,/authProfile=falco-team/);
-  assert.equal(calls.filter(call=>call.url==='/api/connections/verify').length,1);
+  assert.match(calls[0].url,/accountId=/);
+  assert.match(calls[0].url,/authProfile=falco-team/);
 });
 
-test('worker discovery checks every configured profile and selects the only one that can access the requested account', async () => {
-  const calls=[], connections=[connection('falco-one','fox-main'),connection('falco-two','fox-backup')];
+test('v2 Worker discovery resolves an omitted accountId from the selected Studio target context', async () => {
+  const calls=[];
   const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[], 'falco-two':[{id:ACCOUNT,name:'Main account'}]},calls})
-  });
-  const result=await handlers['studio.workers.discover']({accountId:ACCOUNT});
-  assert.equal(result.ok,true);
-  const discovery=calls.find(call=>call.url.startsWith('/api/cloudflare/workers?'));
-  assert.match(discovery.url,/authProfile=falco-two/);
-  assert.equal(calls.filter(call=>call.url==='/api/connections/verify').length,2);
-});
-
-test('when multiple profiles access an account, the currently selected remote-panel profile is preferred', async () => {
-  const calls=[], connections=[connection('falco-one','fox-main'),connection('falco-two','fox-backup')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[{id:ACCOUNT,name:'Main'}], 'falco-two':[{id:ACCOUNT,name:'Main'}]},calls}),
-    getRemoteSelection:()=>({authProfile:'falco-two',accountId:''})
-  });
-  const result=await handlers['studio.workers.discover']({accountId:ACCOUNT});
-  assert.equal(result.ok,true);
-  const discovery=calls.find(call=>call.url.startsWith('/api/cloudflare/workers?'));
-  assert.match(discovery.url,/authProfile=falco-two/);
-});
-
-test('ambiguous matching profiles require friendly-name disambiguation instead of guessing', async () => {
-  const calls=[], connections=[connection('falco-one','fox-main'),connection('falco-two','fox-backup')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[{id:ACCOUNT,name:'Main'}], 'falco-two':[{id:ACCOUNT,name:'Main'}]},calls})
-  });
-  await assert.rejects(handlers['studio.workers.discover']({accountId:ACCOUNT}),/Several verified connections.*fox-main, fox-backup/);
-  assert.equal(calls.some(call=>call.url.startsWith('/api/cloudflare/workers?')),false);
-});
-
-test('an explicitly requested friendly connection name is resolved, but an inaccessible profile never falls back', async () => {
-  const calls=[], connections=[connection('falco-one','fox-main'),connection('falco-two','fox-backup')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[{id:ACCOUNT,name:'Main'}], 'falco-two':[]},calls})
-  });
-  const result=await handlers['studio.workers.discover']({authProfile:'fox-main',accountId:ACCOUNT});
-  assert.equal(result.ok,true);
-  assert.match(calls.find(call=>call.url.startsWith('/api/cloudflare/workers?')).url,/authProfile=falco-one/);
-  calls.length=0;
-  await assert.rejects(handlers['studio.workers.discover']({authProfile:'falco-two',accountId:ACCOUNT}),/does not have verified access.*No other connection/);
-  assert.equal(calls.some(call=>call.url.startsWith('/api/cloudflare/workers?')),false);
-  assert.equal(calls.filter(call=>call.url==='/api/connections/verify').length,1);
-});
-
-test('an account that no configured profile can access is rejected without default or environment fallback', async () => {
-  const calls=[], connections=[connection('falco-one','fox-main'),connection('falco-two','fox-backup')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[], 'falco-two':[]},calls})
-  });
-  await assert.rejects(handlers['studio.workers.discover']({accountId:ACCOUNT}),/None of the configured Cloudflare connections.*no default, environment account or alternate profile/);
-  assert.equal(calls.some(call=>call.url.startsWith('/api/cloudflare/workers?')),false);
-});
-
-test('multiple verified accounts without a selected account require the user to choose', async () => {
-  const connections=[connection('falco-one','fox-main')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[{id:ACCOUNT,name:'Main'},{id:ACCOUNT_B,name:'Backup'}]}})
-  });
-  await assert.rejects(handlers['studio.workers.discover']({workerName:'falco-one'}),/Several verified Cloudflare accounts.*Main.*Backup/);
-});
-
-test('named Wrangler profiles without verified secure OAuth storage are blocked', async () => {
-  const calls=[], connections=[connection('falco-one','fox-main')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[{id:ACCOUNT,name:'Main'}]},calls,
-      diagnosticOverrides:{'falco-one':{secureStorage:false,factoryCompatible:false}}})
-  });
-  await assert.rejects(handlers['studio.workers.discover']({accountId:ACCOUNT}),/secure OS storage/);
-  assert.equal(calls.some(call=>call.url.startsWith('/api/cloudflare/workers?')),false);
-});
-
-test('connection discovery or verification failures do not infer a profile', async () => {
-  const handlers=createStudioCopilotHandlers({api:async url=>{
-    if(url==='/api/connections') throw new Error('network unavailable');
-    throw new Error('Unexpected route '+url);
-  }});
-  await assert.rejects(handlers['studio.workers.discover']({accountId:ACCOUNT}),/could not read its configured Cloudflare connections/);
-});
-
-test('verification network failure for a listed profile blocks remote operations without trying another route', async () => {
-  const calls=[], connections=[connection('falco-one','fox-main'),connection('falco-two','fox-backup')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-one':[{id:ACCOUNT,name:'Main'}], 'falco-two':[{id:ACCOUNT,name:'Main'}]},calls,
-      diagnosticOverrides:{'falco-one':{throw:'network unavailable'},'falco-two':{throw:'network unavailable'}}})
-  });
-  await assert.rejects(handlers['studio.workers.discover']({accountId:ACCOUNT}),/could not be verified: network unavailable/);
-  assert.equal(calls.some(call=>call.url.startsWith('/api/cloudflare/workers?')),false);
-});
-
-test('worker inspection uses the resolved friendly connection and exact account', async () => {
-  const calls=[], connections=[connection('falco-team','fox-main')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-team':[{id:ACCOUNT,name:'Main'}]},calls})
-  });
-  const result=await handlers['studio.worker.inspect']({authProfile:'fox-main',accountId:ACCOUNT,workerName:'falco-existing'});
-  assert.equal(result.ok,true);
-  const inspect=calls.find(call=>call.url.startsWith('/api/cloudflare/workers/inspect?'));
-  assert.match(inspect.url,/accountId=/);
-  assert.match(inspect.url,/authProfile=falco-team/);
-});
-
-test('a named connection selected in the remote panel resolves its only verified account without asking for profile or account ID', async () => {
-  const calls=[], connections=[connection('falco-team','fox-main')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-team':[{id:ACCOUNT,name:'Main account'}]},calls}),
-    getRemoteSelection:()=>({authProfile:'falco-team',accountId:''})
+    api:async (url,options={})=>{calls.push({url,options});return {accountId:ACCOUNT,workers:[{name:'falco-one'}],inventoryComplete:true};},
+    getSelectedCloudflareContext:()=>({accountId:ACCOUNT,authProfile:'falco-selected'})
   });
   const result=await handlers['studio.workers.discover']({});
   assert.equal(result.ok,true);
-  assert.match(calls.find(call=>call.url.startsWith('/api/cloudflare/workers?')).url,/accountId=/);
-  assert.match(calls.find(call=>call.url.startsWith('/api/cloudflare/workers?')).url,/authProfile=falco-team/);
-});
-
-test('legacy default connection is resolved from the selected remote account without asking for profile or account ID', async () => {
-  const calls=[], connections=[connection('','Legacy default')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'':[{id:ACCOUNT,name:'Main account'}]},calls}),
-    getRemoteSelection:()=>({authProfile:'',accountId:ACCOUNT})
-  });
-  const result=await handlers['studio.worker.load']({workerName:'falco-existing'});
-  assert.equal(result.ok,true);
-  const load=calls.find(call=>call.url==='/api/cloudflare/workers/load');
-  assert.deepEqual(load.options.data,{accountId:ACCOUNT,name:'falco-existing',authProfile:''});
-});
-
-test('duplicate empty/default profiles are treated as ambiguous instead of choosing the first', async () => {
-  const connections=[connection('','Default one'),connection('','Default two')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'':[{id:ACCOUNT,name:'Main account'}]}}),
-    getRemoteSelection:()=>({authProfile:'',accountId:ACCOUNT})
-  });
-  await assert.rejects(handlers['studio.workers.discover']({}),/More than one default Cloudflare connection/);
-});
-
-test('the Legacy default display label is accepted as an alias for the empty Wrangler profile', async () => {
-  const calls=[], connections=[connection('','Legacy default')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'':[{id:ACCOUNT,name:'Main account'}]},calls})
-  });
-  const result=await handlers['studio.workers.discover']({authProfile:'Legacy default'});
-  assert.equal(result.ok,true);
-  assert.ok(calls.some(call=>call.url.startsWith('/api/cloudflare/workers?')));
-});
-
-test('connections.list returns friendly connection names and verified account IDs but no credential values', async () => {
-  const calls=[], connections=[connection('falco-team','fox-main')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-team':[{id:ACCOUNT,name:'Main account'}]},calls})
-  });
-  const result=await handlers['studio.connections.list']({});
-  assert.equal(result.ok,true);
-  assert.match(result.data.profiles,/fox-main/);
-  assert.match(result.data.profiles,/falco-team/);
-  assert.match(result.data.profiles,new RegExp(ACCOUNT));
-  assert.doesNotMatch(JSON.stringify(result),/oauth-token|api-secret|Bearer /i);
-});
-
-test('connections.verify without a supplied profile verifies the configured connection instead of asking for its Wrangler name', async () => {
-  const calls=[], connections=[connection('falco-team','fox-main')];
-  const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-team':[{id:ACCOUNT,name:'Main account'}]},calls})
-  });
-  const result=await handlers['studio.connections.verify']({});
-  assert.equal(result.ok,true);
-  assert.equal(result.data.authProfile,'falco-team');
-  assert.equal(result.data.connected,true);
   assert.equal(result.data.accountId,ACCOUNT);
+  assert.match(calls[0].url,/accountId=/);
+  assert.match(calls[0].url,/authProfile=falco-selected/);
 });
 
-test('worker load resolves the selected connection and only imports local source without remote mutation', async () => {
-  const calls=[], connections=[connection('falco-team','fox-main')];
+test('v2 Worker discovery refuses to substitute a default account when no target is selected', async () => {
+  let calls=0;
+  const handlers=createStudioCopilotHandlers({api:async()=>{calls++;return {accountId:ACCOUNT,workers:[]};}});
+  await assert.rejects(handlers['studio.workers.discover']({}),/No default account will be substituted/);
+  assert.equal(calls,0);
+});
+
+test('v2 Worker load resolves an omitted accountId from the selected Studio target and remains local-only', async () => {
+  const calls=[];
   const handlers=createStudioCopilotHandlers({
-    api:connectionApi({connections,accountsByProfile:{'falco-team':[{id:ACCOUNT,name:'Main'}]},calls}),
-    refreshProjects:async()=>{}, navigate:()=>false
+    api:async (url,options={})=>{calls.push({url,options}); if(url==='/api/cloudflare/workers/load') return {folder:'falco-example',status:'loaded'}; throw new Error('Unexpected route '+url);},
+    getSelectedCloudflareContext:()=>({accountId:ACCOUNT,authProfile:'falco-selected'}),
+    refreshProjects:async()=>{}
   });
-  const result=await handlers['studio.worker.load']({authProfile:'fox-main',accountId:ACCOUNT,workerName:'falco-existing'});
+  const result=await handlers['studio.worker.load']({workerName:'falco-example'});
   assert.equal(result.ok,true);
   assert.equal(result.data.remoteResourcesChanged,false);
-  const load=calls.find(call=>call.url==='/api/cloudflare/workers/load');
-  assert.deepEqual(load.options.data,{accountId:ACCOUNT,name:'falco-existing',authProfile:'falco-team'});
-  assert.equal(calls.some(call=>call.url==='/api/jobs'),false);
+  assert.equal(calls[0].options.data.accountId,ACCOUNT);
+  assert.equal(calls[0].options.data.authProfile,'falco-selected');
+});
+
+test('v2 Worker load refuses to guess an account when no selected target is available', async () => {
+  const calls=[];
+  const handlers=createStudioCopilotHandlers({api:async (...args)=>{calls.push(args);return {};}});
+  await assert.rejects(handlers['studio.worker.load']({workerName:'falco-example'}),/Cloudflare account ID/);
+  assert.equal(calls.length,0);
 });
 
 test('Create deployment action uses the exact current target and clears the key only after Studio accepts the job', async () => {
@@ -423,20 +269,9 @@ test('Create deployment action uses the exact current target and clears the key 
   assert.equal(cleared,1);
   const posted=calls.find(call=>call.url==='/api/jobs');
   assert.equal(posted.options.data.accountId,ACCOUNT);
-  assert.equal(posted.options.data.authProfile,'falco-team');
   assert.equal(posted.options.data.apiKey,'local-provider-key');
   assert.equal(result.data.url,'https://falco-new-assistant.example.workers.dev');
   assert.doesNotMatch(JSON.stringify(result),/local-provider-key/,'provider credentials must not enter Copilot action results');
-});
-
-test('Create deploy is blocked when its exact account target is not selected', async () => {
-  const calls=[];
-  const handlers=createStudioCopilotHandlers({
-    api:async (url,options={})=>{calls.push({url,options});throw new Error('Unexpected API call '+url);},
-    getCreateConfig:()=>{ throw new Error('Choose the exact Cloudflare deployment account in the Create panel before deploying.'); }
-  });
-  await assert.rejects(handlers['studio.project.run_current']({workerName:'falco-new-assistant',mode:'deploy'}),/exact Cloudflare deployment account/);
-  assert.equal(calls.length,0);
 });
 
 test('local project deletion confirms exact local identity and reports the Cloudflare Worker retained', async () => {

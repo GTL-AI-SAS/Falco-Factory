@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "workers": [
+    {
+      "worker": "falco-studio-copilot",
+      "path": "falco-studio-copilot-v2",
+      "manifestPath": "copilot/ACTIONS_MANIFEST.json",
+      "role": "active-recreated-worker-integration"
+    }
+  ]
+}

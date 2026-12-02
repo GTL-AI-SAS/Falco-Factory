@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gtl-ai.example/schemas/capability-gaps.schema.json",
+  "title": "Falco capability gap register",
+  "type": "object",
+  "required": ["schemaVersion", "worker", "gaps"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "worker": { "type": "string", "pattern": "^falco-[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "description", "relatedUseCaseIds", "category", "impact", "proposedResolution", "evidence", "status"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^GAP-[A-Z0-9]+(?:-[A-Z0-9]+)*$" },
+          "title": { "type": "string", "minLength": 1 },
+          "description": { "type": "string", "minLength": 1 },
+          "relatedUseCaseIds": { "type": "array", "items": { "type": "string", "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$" } },
+          "category": { "enum": ["missing_action", "missing_handler", "missing_host_api", "unknown_business_rule", "permission_or_auth", "safety_boundary", "product_decision", "other"] },
+          "impact": { "enum": ["blocker", "high", "medium", "low"] },
+          "proposedResolution": { "type": "string", "minLength": 1 },
+          "evidence": { "type": "array", "items": { "type": "string" } },
+          "status": { "enum": ["open", "accepted", "resolved", "deferred", "wont_fix"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

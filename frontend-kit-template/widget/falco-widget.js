@@ -4,6 +4,7 @@
  * To build a completely custom UI, import createFalcoClient directly (see AGENT_GUIDE.md).
  */
 import { createFalcoClient } from '../core/falco-client.js';
+import { runSequentialActionWorkflow } from '../core/falco-workflow.js';
 import { falcoConfig } from '../config/falco.config.js';
 import { createActionController } from '../actions/action-controller.js';
 import { falcoActions } from '../actions/actions.manifest.js';
@@ -60,7 +61,7 @@ export async function mountFalcoWidget(target, overrides = {}) {
     privacy.hidden = !privacy.textContent.trim();
   }
   input.placeholder = config.placeholder || 'Write a message';
-  const client = createFalcoClient({ endpoint: config.endpoint, timeoutMs: config.timeoutMs, maxHistory: config.maxHistory, actions:falcoActions, fetchImpl:config.fetchImpl });
+  const client = createFalcoClient({ endpoint: config.endpoint, timeoutMs: config.timeoutMs, maxHistory: config.maxHistory, actions:falcoActions, fetchImpl:config.fetchImpl, actionProtocol:config.actionProtocol ?? 2, maxWorkflowSteps:config.maxWorkflowSteps ?? 5 });
   const actions = createActionController(falcoActions, overrides.actionHandlers ?? {});
   let destroyed = false;
   let busy = false;
@@ -98,29 +99,62 @@ export async function mountFalcoWidget(target, overrides = {}) {
   }
 
   async function runInteractiveAction(action, requestId) {
-    const spec=actions.definition(action.id);
-    if(!spec){client.abandonActionResult();throw new Error('This Studio action is not configured in the local application.');}
-    const confirmed=spec.requiresConfirmation ? await confirmAction(action,spec) : false;
-    if(destroyed)return;
-    const execution=spec.requiresConfirmation && !confirmed
-      ? {result:{requestId,action,status:'cancelled'}}
-      : await actions.dispatch(action,{requestId,confirmed,signal:lifecycle.signal,timeoutMs:config.actionTimeoutMs ?? 30000});
-    if(destroyed)return;
-    if(!execution.result){client.abandonActionResult();throw new Error('Studio did not execute the action. Check its configuration and parameters.');}
-    status.textContent='Preparing the result…';
-    try {
-      const turnstileToken=typeof config.getTurnstileToken==='function'?await config.getTurnstileToken():undefined;
-      const result=await client.completeAction(execution.result,{signal:lifecycle.signal,turnstileToken});
-      if(!destroyed){status.textContent='';message('assistant',result.reply);}
-    } catch {
-      const result=execution.result;
-      client.abandonActionResult(execution.result);
-      if(!destroyed){
-        const summary=result.status==='success'?'Studio confirmed the operation.':result.status==='cancelled'?'The operation was cancelled.':result.status==='unknown'?'The outcome could not be confirmed. Check its state before trying again.':'Studio reported that the operation did not complete.';
-        message('assistant',summary+(result.message?' '+result.message:'')+(result.data?' '+JSON.stringify(result.data):''));
-        status.dataset.error='true';status.textContent='Falco could not explain the result; the status reported by Studio is shown above.';
+    const maxSteps = Number.isInteger(config.maxWorkflowSteps) ? Math.max(1, Math.min(5, config.maxWorkflowSteps)) : 5;
+    const workflow = await runSequentialActionWorkflow({
+      action,
+      requestId,
+      maxSteps,
+      execute: async (currentAction, currentRequestId) => {
+        const spec = actions.definition(currentAction.id);
+        if (!spec) throw new Error('This Studio action is not configured in the local application.');
+        const confirmed = spec.requiresConfirmation ? await confirmAction(currentAction, spec) : false;
+        if (destroyed) return { stop: true };
+        return spec.requiresConfirmation && !confirmed
+          ? { result: { requestId: currentRequestId, action: currentAction, status: 'cancelled' } }
+          : actions.dispatch(currentAction, { requestId: currentRequestId, confirmed, signal: lifecycle.signal, timeoutMs: config.actionTimeoutMs ?? 30000 });
+      },
+      complete: async result => {
+        status.textContent = 'Preparing the result…';
+        const turnstileToken = typeof config.getTurnstileToken === 'function' ? await config.getTurnstileToken() : undefined;
+        return client.completeAction(result, { signal: lifecycle.signal, turnstileToken });
+      },
+      abandon: result => client.abandonActionResult(result),
+      onStep: event => {
+        if (!destroyed && event.phase === 'execute' && event.step > 1) status.textContent = `Continuing workflow · step ${event.step} of ${maxSteps}…`;
       }
+    });
+    if (destroyed || workflow.status === 'aborted') return;
+    if (workflow.status === 'complete' || workflow.status === 'stopped') {
+      message('assistant', workflow.reply);
+      if (workflow.status === 'stopped') status.dataset.error = 'true';
+      return;
     }
+    if (workflow.status === 'limit') {
+      message('assistant', `The workflow reached its safety limit of ${maxSteps} actions. No additional action was executed.`);
+      status.dataset.error = 'true';
+      return;
+    }
+    if (workflow.status === 'repeated_action') {
+      message('assistant', 'Falco proposed the same action twice in one workflow. The duplicate was not executed. Review the current state before continuing.');
+      status.dataset.error = 'true';
+      return;
+    }
+    if (workflow.status === 'unvalidated_next_action') {
+      message('assistant', workflow.reply + ' A further action was not executed because it did not include validated execution metadata.');
+      status.dataset.error = 'true';
+      return;
+    }
+    if (workflow.status === 'completion_error') {
+      const result = workflow.results.at(-1);
+      const summary = result?.status === 'success' ? 'Studio confirmed the operation.' : result?.status === 'cancelled' ? 'The operation was cancelled.' : result?.status === 'unknown' ? 'The outcome could not be confirmed. Check its state before trying again.' : 'Studio reported that the operation did not complete.';
+      message('assistant', summary + (result?.message ? ' ' + result.message : '') + (result?.data ? ' ' + JSON.stringify(result.data) : ''));
+      status.dataset.error = 'true';
+      status.textContent = 'Falco could not continue the workflow; the actual action result is shown above.';
+      return;
+    }
+    const detail = workflow.error?.message ?? (workflow.status === 'missing_result' ? 'Studio did not return an action result.' : 'The workflow could not be completed.');
+    message('assistant', detail);
+    status.dataset.error = 'true';
   }
 
   function message(role, content) {

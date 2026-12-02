@@ -1,4 +1,4 @@
-// Public endpoint and presentation settings for the Falco Studio Copilot.
+// Public endpoint and presentation settings for Falco Studio Copilot integration v2.
 // Browser requests use the authenticated local Studio proxy; the endpoint here is
 // retained as provenance and as the public Worker identity.
 export const COPILOT_CHAT_ENDPOINT = "https://falco-studio-copilot.gtl-ai.workers.dev/chat";
@@ -12,6 +12,8 @@ export const falcoConfig = Object.freeze({
   timeoutMs: 22000,
   actionTimeoutMs: 120000,
   maxHistory: 8,
+  actionProtocol: 3,
+  maxWorkflowSteps: 5,
   confirmationTitle: "Confirm Studio operation",
   confirmLabel: "Confirm operation",
   cancelLabel: "Cancel",

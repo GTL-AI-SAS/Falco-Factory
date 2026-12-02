@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gtl-ai.example/schemas/use-case.schema.json",
+  "title": "Falco user use case",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "status",
+    "goal",
+    "workflow",
+    "testLevels"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "approved",
+        "deprecated"
+      ]
+    },
+    "goal": {
+      "type": "string",
+      "minLength": 1
+    },
+    "discoveryId": {
+      "type": "string",
+      "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+    },
+    "discoveryClassification": {
+      "enum": [
+        "supported",
+        "proposed",
+        "unsupported"
+      ]
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "inputs": {
+      "type": "object"
+    },
+    "initialStates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "required": [
+        "steps"
+      ],
+      "properties": {
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "actionId",
+              "params"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "actionId": {
+                "type": "string"
+              },
+              "params": {
+                "type": "object"
+              },
+              "purpose": {
+                "type": "string"
+              },
+              "expectedResult": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "branches": {
+          "type": "array"
+        }
+      },
+      "additionalProperties": true
+    },
+    "testLevels": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "contract",
+          "handler",
+          "simulation",
+          "browser",
+          "live"
+        ]
+      }
+    },
+    "testCoverage": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "openQuestions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "liveEvaluation": {
+      "type": "object",
+      "required": [
+        "context",
+        "prompt",
+        "executionMode",
+        "sideEffectsAllowed"
+      ],
+      "properties": {
+        "context": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executionMode": {
+          "const": "real_model_with_simulated_action_results"
+        },
+        "sideEffectsAllowed": {
+          "const": false
+        },
+        "replyMustMatch": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "replyMustNotMatch": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": true
+}

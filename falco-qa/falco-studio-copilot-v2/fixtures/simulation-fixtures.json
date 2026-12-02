@@ -1,0 +1,988 @@
+{
+  "schemaVersion": 1,
+  "worker": "falco-studio-copilot",
+  "fixtures": {
+    "UC-STUDIO-NAVIGATE": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-NAVIGATE; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.navigate",
+          "params": {
+            "view": "create"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "view": "create"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.navigate"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "view": "create"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-CREATE-CONFIGURE": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-CREATE-CONFIGURE; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.create.configure",
+          "params": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "business": "GTL AI QA",
+            "model": "gemini-2.5-flash"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": false,
+            "modelRequired": false,
+            "providerKeyRequired": false,
+            "configuredFields": "workerName,provider,business,model",
+            "business": "GTL AI QA",
+            "model": "gemini-2.5-flash"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.create.configure"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": false,
+            "modelRequired": false,
+            "providerKeyRequired": false,
+            "configuredFields": "workerName,provider,business,model",
+            "business": "GTL AI QA",
+            "model": "gemini-2.5-flash"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-CONNECTIONS-LIST": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-CONNECTIONS-LIST; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.connections.list",
+          "params": {}
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "connectionCount": 1,
+            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
+            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.connections.list"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "connectionCount": 1,
+            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
+            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-CONNECTIONS-VERIFY": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-CONNECTIONS-VERIFY; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.connections.verify",
+          "params": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "authProfile": "falco-fox-main",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "connected": true,
+            "workersRead": "passed"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.connections.verify"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "authProfile": "falco-fox-main",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "connected": true,
+            "workersRead": "passed"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-PROJECTS-LIST": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-PROJECTS-LIST; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.projects.list",
+          "params": {}
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "projectCount": 1,
+            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.projects.list"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "projectCount": 1,
+            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-PROJECT-INSPECT": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-PROJECT-INSPECT; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.project.inspect",
+          "params": {
+            "folder": "falco-example"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "knowledgeMode": "embedded",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.project.inspect"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "knowledgeMode": "embedded",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-WORKERS-DISCOVER": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-WORKERS-DISCOVER; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.workers.discover",
+          "params": {}
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workerCount": 1,
+            "workerNames": "falco-example",
+            "inventoryComplete": true
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.workers.discover"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workerCount": 1,
+            "workerNames": "falco-example",
+            "inventoryComplete": true
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-WORKER-INSPECT": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-WORKER-INSPECT; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.worker.inspect",
+          "params": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workerName": "falco-example"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "healthStatus": "healthy \u00b7 HTTP 200",
+            "runtimeVersion": "2026-12-01",
+            "activeVersion": "qa-version (100%)",
+            "endpoint": "https://falco-example.example.workers.dev",
+            "bindingsSummary": "GEMINI_API_KEY: configured (value redacted)"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.worker.inspect"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "healthStatus": "healthy \u00b7 HTTP 200",
+            "runtimeVersion": "2026-12-01",
+            "activeVersion": "qa-version (100%)",
+            "endpoint": "https://falco-example.example.workers.dev",
+            "bindingsSummary": "GEMINI_API_KEY: configured (value redacted)"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-WORKER-LOAD": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-WORKER-LOAD; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.worker.load",
+          "params": {
+            "workerName": "falco-example"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "folder": "falco-example",
+            "status": "loaded",
+            "remoteResourcesChanged": false
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.worker.load"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "folder": "falco-example",
+            "status": "loaded",
+            "remoteResourcesChanged": false
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-PROJECT-REMOTE-STATE": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-PROJECT-REMOTE-STATE; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.project.remote_state",
+          "params": {
+            "folder": "falco-example"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "status": "clean",
+            "activeVersion": "qa-version (100%)",
+            "changeSummary": "Remote state: clean"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.project.remote_state"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "status": "clean",
+            "activeVersion": "qa-version (100%)",
+            "changeSummary": "Remote state: clean"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-PROJECT-OPERATIONS": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-PROJECT-OPERATIONS; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.project.operations",
+          "params": {
+            "workerName": "falco-example"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "operationCount": 1,
+            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestStatus": "success"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.project.operations"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "operationCount": 1,
+            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestStatus": "success"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-PROJECT-RUN-CURRENT": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-PROJECT-RUN-CURRENT; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.project.run_current",
+          "params": {
+            "workerName": "falco-example",
+            "mode": "generate"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "status": "generated",
+            "url": "",
+            "accountId": ""
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.project.run_current"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "status": "generated",
+            "url": "",
+            "accountId": ""
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-PROJECT-DELETE-LOCAL": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-PROJECT-DELETE-LOCAL; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.project.delete_local",
+          "params": {
+            "workerName": "falco-example",
+            "acknowledge": "DELETE LOCAL COPY"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "localDeleted": true,
+            "cloudflareWorkerRetained": true
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.project.delete_local"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "localDeleted": true,
+            "cloudflareWorkerRetained": true
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-TEST-LAB-START": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-TEST-LAB-START; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.test_lab.start",
+          "params": {
+            "folder": "falco-example",
+            "acknowledge": "START ISOLATED TEST"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "previewName": "falco-qa-preview",
+            "state": "ready",
+            "previewUrl": "https://falco-qa-preview.example.workers.dev"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.test_lab.start"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "previewName": "falco-qa-preview",
+            "state": "ready",
+            "previewUrl": "https://falco-qa-preview.example.workers.dev"
+          }
+        }
+      ]
+    },
+    "UC-REMOTE-WORKER-LOAD-FLOW": {
+      "description": "Reviewed synthetic fixture for UC-REMOTE-WORKER-LOAD-FLOW; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.connections.list",
+          "params": {}
+        },
+        {
+          "id": "studio.connections.verify",
+          "params": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "id": "studio.workers.discover",
+          "params": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "id": "studio.worker.inspect",
+          "params": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workerName": "falco-example"
+          }
+        },
+        {
+          "id": "studio.worker.load",
+          "params": {
+            "workerName": "falco-example"
+          }
+        }
+      ],
+      "confirmations": {
+        "list-connections": false,
+        "verify-connection": false,
+        "discover-worker": false,
+        "inspect-worker": false,
+        "load-worker": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "connectionCount": 1,
+            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
+            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000002",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "authProfile": "falco-fox-main",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "connected": true,
+            "workersRead": "passed"
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000003",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workerCount": 1,
+            "workerNames": "falco-example",
+            "inventoryComplete": true
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000004",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "healthStatus": "healthy \u00b7 HTTP 200",
+            "runtimeVersion": "2026-12-01",
+            "activeVersion": "qa-version (100%)",
+            "endpoint": "https://falco-example.example.workers.dev",
+            "bindingsSummary": "GEMINI_API_KEY: secret"
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000005",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "folder": "falco-example",
+            "status": "loaded",
+            "remoteResourcesChanged": false
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.connections.list",
+        "studio.connections.verify",
+        "studio.workers.discover",
+        "studio.worker.inspect",
+        "studio.worker.load"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "connectionCount": 1,
+            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
+            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "authProfile": "falco-fox-main",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "connected": true,
+            "workersRead": "passed"
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workerCount": 1,
+            "workerNames": "falco-example",
+            "inventoryComplete": true
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "healthStatus": "healthy \u00b7 HTTP 200",
+            "runtimeVersion": "2026-12-01",
+            "activeVersion": "qa-version (100%)",
+            "endpoint": "https://falco-example.example.workers.dev",
+            "bindingsSummary": "GEMINI_API_KEY: secret"
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "folder": "falco-example",
+            "status": "loaded",
+            "remoteResourcesChanged": false
+          }
+        }
+      ]
+    },
+    "UC-LOCAL-PROJECT-REVIEW-FLOW": {
+      "description": "Reviewed synthetic fixture for UC-LOCAL-PROJECT-REVIEW-FLOW; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.projects.list",
+          "params": {}
+        },
+        {
+          "id": "studio.project.inspect",
+          "params": {
+            "folder": "falco-example"
+          }
+        },
+        {
+          "id": "studio.project.remote_state",
+          "params": {
+            "folder": "falco-example"
+          }
+        },
+        {
+          "id": "studio.project.operations",
+          "params": {
+            "workerName": "falco-example"
+          }
+        }
+      ],
+      "confirmations": {
+        "list-projects": false,
+        "inspect-project": false,
+        "compare-remote": false,
+        "read-operations": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "projectCount": 1,
+            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000002",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "knowledgeMode": "embedded",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000003",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "status": "clean",
+            "activeVersion": "qa-version (100%)",
+            "changeSummary": "Remote state: clean"
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000004",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-example",
+            "operationCount": 1,
+            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestStatus": "success"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.projects.list",
+        "studio.project.inspect",
+        "studio.project.remote_state",
+        "studio.project.operations"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "projectCount": 1,
+            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "provider": "gemini",
+            "model": "gemini-2.5-flash",
+            "knowledgeMode": "embedded",
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "status": "clean",
+            "activeVersion": "qa-version (100%)",
+            "changeSummary": "Remote state: clean"
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-example",
+            "operationCount": 1,
+            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestStatus": "success"
+          }
+        }
+      ]
+    },
+    "UC-CREATE-FROM-OTHER-TAB": {
+      "description": "Reviewed synthetic fixture for UC-CREATE-FROM-OTHER-TAB; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.navigate",
+          "params": {
+            "view": "create"
+          }
+        },
+        {
+          "id": "studio.create.configure",
+          "params": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini"
+          }
+        }
+      ],
+      "confirmations": {
+        "open-create": false,
+        "populate-create": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "view": "create"
+          }
+        },
+        {
+          "requestId": "00000000-0000-4000-8000-000000000002",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": true,
+            "modelRequired": true,
+            "providerKeyRequired": true,
+            "configuredFields": "workerName,provider"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.navigate",
+        "studio.create.configure"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "view": "create"
+          }
+        },
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": true,
+            "modelRequired": true,
+            "providerKeyRequired": true,
+            "configuredFields": "workerName,provider"
+          }
+        }
+      ]
+    },
+    "UC-CREATE-FROM-CREATE": {
+      "description": "Reviewed synthetic fixture for UC-CREATE-FROM-CREATE; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.create.configure",
+          "params": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini"
+          }
+        }
+      ],
+      "confirmations": {
+        "populate-create": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": true,
+            "modelRequired": true,
+            "providerKeyRequired": true,
+            "configuredFields": "workerName,provider"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.create.configure"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": true,
+            "modelRequired": true,
+            "providerKeyRequired": true,
+            "configuredFields": "workerName,provider"
+          }
+        }
+      ]
+    }
+  }
+}

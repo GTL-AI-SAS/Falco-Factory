@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "specVersion": "1.0.0-draft",
+  "worker": "__WORKER__",
+  "status": "not_started",
+  "sourceDiscoveryFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+  "sourceCapabilityGapsFingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+  "taxonomy": [
+    {
+      "recordType": "user_journey",
+      "meaning": "A meaningful user outcome, potentially involving multiple actions."
+    },
+    {
+      "recordType": "supporting_capability",
+      "meaning": "A reusable primitive supporting one or more user journeys."
+    },
+    {
+      "recordType": "cross_cutting_requirement",
+      "meaning": "A safety or reliability invariant applied across journeys."
+    },
+    {
+      "recordType": "negative_scenario",
+      "meaning": "A request or condition requiring refusal, clarification or stop."
+    }
+  ],
+  "scopePrinciples": [],
+  "scopeRecommendations": [],
+  "topJourneys": [],
+  "initiatives": [],
+  "productBoundaries": [],
+  "engineeringFoundations": [],
+  "decisionsRequired": [],
+  "approval": {
+    "status": "pending",
+    "reviewer": null,
+    "reviewedAt": null,
+    "notes": []
+  }
+}

@@ -1,0 +1,431 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gtl-ai.example/schemas/discovery-catalog.schema.json",
+  "title": "Falco product discovery catalog",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "worker",
+    "status",
+    "discoveryMethod",
+    "scope",
+    "sourcesReviewed",
+    "useCases",
+    "review"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "worker": {
+      "type": "string",
+      "pattern": "^falco-[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "status": {
+      "enum": [
+        "not_started",
+        "in_progress",
+        "ready_for_review",
+        "approved"
+      ]
+    },
+    "discoveryMethod": {
+      "enum": [
+        "dedicated_agent",
+        "same_agent_discovery_stage",
+        "legacy_backfill"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "productSummary",
+        "intendedUsers",
+        "inScopeGoals",
+        "outOfScopeBoundaries"
+      ],
+      "properties": {
+        "productSummary": {
+          "type": "string"
+        },
+        "intendedUsers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "inScopeGoals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "outOfScopeBoundaries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sourcesReviewed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "source",
+          "reviewed",
+          "notes"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "instructions",
+              "knowledge",
+              "action_manifest",
+              "handler",
+              "host_api",
+              "product_documentation",
+              "user_requirement",
+              "external_documentation",
+              "existing_qa",
+              "other"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reviewed": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "useCases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "goal",
+          "classification",
+          "reviewStatus",
+          "recordType",
+          "productAreas",
+          "recommendedPriority",
+          "scopeDisposition",
+          "scopeRecommendation",
+          "relationshipType",
+          "rationale",
+          "evidence",
+          "requiredCapabilities",
+          "workflow",
+          "acceptanceCriteria",
+          "confidence",
+          "openQuestions",
+          "safetyConsiderations"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "goal": {
+            "type": "string",
+            "minLength": 1
+          },
+          "classification": {
+            "enum": [
+              "supported",
+              "proposed",
+              "unsupported"
+            ]
+          },
+          "reviewStatus": {
+            "enum": [
+              "draft",
+              "approved",
+              "deferred",
+              "rejected"
+            ]
+          },
+          "recordType": {
+            "enum": [
+              "user_journey",
+              "supporting_capability",
+              "cross_cutting_requirement",
+              "negative_scenario"
+            ]
+          },
+          "productAreas": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "studio_shell",
+                "create",
+                "connections",
+                "local_projects",
+                "remote_workers",
+                "deployment",
+                "test_lab",
+                "diagnostics",
+                "operations",
+                "knowledge_actions",
+                "release_runtime",
+                "backup_cleanup",
+                "safety"
+              ]
+            }
+          },
+          "recommendedPriority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "scopeDisposition": {
+            "enum": [
+              "copilot_core",
+              "ui_assisted",
+              "defer",
+              "out_of_scope"
+            ]
+          },
+          "scopeRecommendation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "relationshipType": {
+            "enum": [
+              "none",
+              "supporting",
+              "duplicate_entry_state_variant",
+              "umbrella",
+              "composite",
+              "component",
+              "sub_journey",
+              "applies_to"
+            ]
+          },
+          "canonicalRecordId": {
+            "type": "string",
+            "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+          },
+          "relatedRecordIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^DISC-UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+            }
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1
+          },
+          "intendedUsers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "trigger": {
+            "type": "string"
+          },
+          "preconditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "source",
+                "supports"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "supports": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "excerpt": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "requiredCapabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "workflow": {
+            "type": "object",
+            "required": [
+              "steps",
+              "branches"
+            ],
+            "properties": {
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "userIntent",
+                    "requiredCapability",
+                    "existingActionIds",
+                    "notes"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "userIntent": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "requiredCapability": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "existingActionIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "notes": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "branches": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "acceptanceCriteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "capabilityGapIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^GAP-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+            }
+          },
+          "confidence": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "openQuestions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "safetyConsiderations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "canonicalUseCaseId": {
+            "type": "string",
+            "pattern": "^UC-[A-Z0-9]+(?:-[A-Z0-9]+)*$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "decision",
+        "reviewer",
+        "reviewedAt",
+        "notes"
+      ],
+      "properties": {
+        "decision": {
+          "enum": [
+            "pending",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ]
+        },
+        "reviewer": {
+          "type": "string"
+        },
+        "reviewedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false
+}

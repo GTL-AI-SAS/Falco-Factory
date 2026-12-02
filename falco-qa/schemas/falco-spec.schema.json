@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gtl-ai.example/schemas/falco-spec.schema.json",
+  "title": "Falco QA specification",
+  "type": "object",
+  "required": ["schemaVersion", "specVersion", "worker", "generatedAt", "actionManifestFingerprint", "actionCount", "liveTargets", "policy"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "specVersion": { "type": "string" },
+    "worker": { "type": "string", "pattern": "^falco-[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "endpoint": { "type": "string" },
+    "actionProtocolVersion": { "enum": [2, 3] },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "actionManifestFingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "actionCount": { "type": "integer", "minimum": 0 },
+    "liveTargets": { "type": "array", "items": { "type": "object", "required": ["name", "environment", "endpoint"], "properties": { "name": { "type": "string" }, "environment": { "enum": ["staging", "isolated", "production"] }, "endpoint": { "type": "string", "format": "uri" } }, "additionalProperties": false } },
+    "policy": { "type": "object" }
+  },
+  "additionalProperties": true
+}

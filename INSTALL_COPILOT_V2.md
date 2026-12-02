@@ -1,62 +1,60 @@
-# Falco Studio Copilot v2.0 — installation and deployment
+# Verify and integrate the recreated Falco Studio Copilot — QA package v2
 
-This update has two parts. Both are required for the new Create form action to work:
+The new Copilot has already been created through Falco Studio. Its actual Worker name is **`falco-studio-copilot`**, exactly the same name as the previous deployment, which was deleted before recreation. The `v2` label in this repository refers only to the new local integration and QA-package revision. **Do not create another Worker and do not use a `-v2` Worker name.**
 
-1. **Local Falco Factory bridge patch:** registers and executes `studio.create.configure`, resolves Cloudflare connection/account context, and validates the 14-action contract.
-2. **Deployed `falco-studio-copilot` configuration:** publishes the matching Actions, Knowledge, and Instructions to the remote Copilot Worker.
+## 1. Verify the existing Worker in Studio
 
-## A. Install the local bridge patch
+1. Open Falco Studio and confirm the current Worker is `falco-studio-copilot`.
+2. Confirm Gemini and the intended model are configured.
+3. Confirm the 14 Actions from `copilot/ACTIONS.json` are integrated.
+4. Apply `copilot/WORKER_INSTRUCTIONS.md` and `copilot/WORKER_KNOWLEDGE.md` to the existing recreated Worker if those exact contents have not already been applied.
+5. Do not redeploy or overwrite the Worker merely to follow this checklist; first inspect its current state and identify any required changes.
 
-1. Close Falco Studio completely.
-2. Back up the current Factory repository. Preserve `.falco-connections.json`, `.generated/`, `.falco-operations/`, local projects, and any local changes.
-3. Extract the supplied `Falco-Factory-v1.10.4-Copilot-Bridge-v2-Patch.zip` into the repository root (the folder containing `package.json`), allowing the listed source files to be replaced.
-4. Restart Studio with the existing launcher.
-5. From the repository root, run `npm test` if you want to repeat the validation. The prepared source passed 337 tests: 336 passed, 1 skipped, 0 failed.
+Do not paste provider or Cloudflare credentials into chat, source files or QA fixtures.
 
-The patch does not include or replace `.falco-connections.json`, provider keys, Wrangler credentials, generated projects, or operation history. It does not deploy or change any Cloudflare Worker by itself.
+## 2. Verify the deployed runtime
 
-## B. Update the deployed Copilot Worker
+Check the health endpoint:
 
-**Important:** Apply these three configuration files to `falco-studio-copilot`, not to `falco-movens-admin` or another Falco Worker.
+`https://falco-studio-copilot.gtl-ai.workers.dev/health`
 
-1. In Studio, open Manage Workers and confirm that the selected local project is exactly `falco-studio-copilot`.
-2. The earlier `studio.worker.load` attempt for `falco-studio-copilot` returned `unknown`; do not assume it loaded. Check `studio.projects.list` / the local project list first. If it is not linked locally, select the remote `falco-studio-copilot` Worker and load it. Loading is a local import and does not modify Cloudflare.
-3. In Manage, import:
-   - `copilot/ACTIONS.json` into **Actions**.
-   - `copilot/WORKER_KNOWLEDGE.md` into **Knowledge**.
-   - `copilot/WORKER_INSTRUCTIONS.md` into **Instructions**.
-4. Review the three fields and confirm the project identity and Cloudflare deployment target are for `falco-studio-copilot`.
-5. Save & Deploy that project. This is the step that updates the remote Copilot Worker. Preserve the existing provider credential; never paste a provider key into Copilot chat or these files.
+It must return HTTP 200 with `status: "ok"`, `service: "falco"`, and `actionProtocolVersion: 3`. Also verify that a normal Gemini chat request works. If Studio reports a different endpoint, update `copilot/config.js`, `copilot/ACTIONS_MANIFEST.json`, `falco-qa/falco-studio-copilot-v2/actions-manifest.json`, and `falco-qa/falco-studio-copilot-v2/falco-spec.json` consistently, then run the action drift check and QA validation.
 
-The Actions file contains 14 definitions and normalizes to 4,307 bytes, below Falco's 4,800-byte compact action-manifest limit. The new action is not available on the deployed Worker until this step is completed.
+## 3. Run deterministic QA
 
-## C. Acceptance tests in Studio
+From the Factory root:
 
-### Create form
+```bash
+npm test
+npm run falco:check-actions
+npm run falco:qa:validate:v2
+npm run falco:qa:contract:v2
+npm run falco:qa:handler:v2
+npm run falco:qa:simulate:v2
+npm run falco:qa:browser:v2
+```
 
-Ask: `Create falco-test-final-2 with Gemini.`
+For browser E2E, install dependencies and Chromium first:
 
-Expected:
-- Copilot navigates to Create if needed.
-- It proposes `studio.create.configure` and, after confirmation, fills the Worker name and Gemini provider.
-- It does not generate files or deploy.
-- It explains that the user must enter the Gemini key locally, fetch the live model list, select a model, and provide the organization/project name if blank.
-- It asks whether to generate local files or deploy only if the requested outcome is still ambiguous.
+```bash
+npm ci
+npx playwright install chromium
+```
 
-### Manage Workers and connection reuse
+The full non-live command is `npm run falco:qa:full`; it refuses to count an entirely skipped browser suite as complete.
 
-Ask: `Load falco-movens-admin locally.`
+## 4. Run the 18-case live Gemini benchmark
 
-Expected:
-- Copilot uses the currently selected Cloudflare Workers panel target when available.
-- It does not ask for an internal Wrangler profile or Account ID if Studio can resolve them.
-- If there is one verified match, it proceeds to the existing load confirmation.
-- After confirmation, it links local source only; the remote Worker is not deployed or modified.
+Only after the existing Worker's health/protocol check succeeds:
 
-### Unknown result
+```bash
+npm run falco:qa:live:v2
+```
 
-If an operation returns `unknown`, Copilot must inspect local project inventory and operation history before suggesting a retry. It must not retry automatically.
+The CLI rechecks `/health`, requires typing the exact Worker name `falco-studio-copilot` and `PRODUCTION`, and caps the suite at 60 chat HTTP requests. It runs the 18 canonical reasoning cases using synthetic action results; it does not execute Studio handlers or Cloudflare mutations. Expected use is 44 chat HTTP requests. This is a real provider-usage test and may affect Worker logs/rate limits.
 
-## D. Rollback
+The supplemental clarification, safety and failure-recovery live tests are for a separately configured staging/isolated target. No staging/isolated target is currently configured.
 
-If the local bridge causes a regression, close Studio and restore the backed-up versions of the source files replaced by the patch. The deployed Worker configuration is separate: restore the prior Actions, Knowledge, and Instructions values in Manage and deploy only if you intentionally want to roll back the remote Copilot configuration.
+## Historical package
+
+The pre-recreation QA package is retained under `falco-qa/archive/` for historical comparison only. It is not registered or used by the active QA CLI. The actual recreated Worker and active QA package are explicitly mapped in `falco-qa/registry.json`.

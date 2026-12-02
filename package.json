@@ -1,7 +1,7 @@
 {
   "name": "@gtl-ai/falco-factory",
   "private": true,
-  "version": "1.10.4",
+  "version": "1.11.5",
   "description": "Falco Factory Studio with per-project Cloudflare connections and secure named OAuth profiles",
   "type": "module",
   "engines": {
@@ -14,6 +14,7 @@
     "falco:new": "node ./bin/falco.mjs new",
     "falco:ui": "node ./bin/falco-ui.mjs",
     "falco:smoke": "node ./bin/falco.mjs smoke",
+    "falco:qa": "node ./bin/falco.mjs qa",
     "test": "node --test ./tests/*.test.mjs",
     "test:worker": "node --test ./tests/worker.test.mjs ./tests/providers.test.mjs",
     "falco:doctor": "node ./bin/falco.mjs doctor",
@@ -27,7 +28,17 @@
     "falco:auth:secure": "node ./bin/falco.mjs auth secure",
     "falco:auth:status": "node ./bin/falco.mjs auth status",
     "test:connections-browser": "node ./tests/e2e/connections.mjs",
-    "test:release": "node ./tests/e2e/release.mjs"
+    "test:release": "node ./tests/e2e/release.mjs",
+    "falco:sync-actions": "node ./scripts/sync-copilot-manifest.mjs",
+    "falco:check-actions": "node ./scripts/sync-copilot-manifest.mjs --check",
+    "falco:qa:full": "npm test && npm run falco:check-actions && node ./falco-qa/cli.mjs validate --worker falco-studio-copilot && node ./falco-qa/cli.mjs contract --worker falco-studio-copilot && node ./falco-qa/cli.mjs handler --worker falco-studio-copilot && node ./falco-qa/cli.mjs simulate --worker falco-studio-copilot && node ./falco-qa/cli.mjs browser --worker falco-studio-copilot",
+    "falco:qa:live:v2": "node ./falco-qa/cli.mjs live --worker falco-studio-copilot --target production --suite use-cases --max-requests 60 --confirm-live --allow-production",
+    "falco:qa:validate:v2": "node ./falco-qa/cli.mjs validate --worker falco-studio-copilot",
+    "falco:qa:contract:v2": "node ./falco-qa/cli.mjs contract --worker falco-studio-copilot",
+    "falco:qa:simulate:v2": "node ./falco-qa/cli.mjs simulate --worker falco-studio-copilot",
+    "falco:qa:browser:v2": "node ./falco-qa/cli.mjs browser --worker falco-studio-copilot",
+    "falco:qa:handler:v2": "node ./falco-qa/cli.mjs handler --worker falco-studio-copilot",
+    "falco:qa:core:v2": "npm test && npm run falco:check-actions && node ./falco-qa/cli.mjs validate --worker falco-studio-copilot && node ./falco-qa/cli.mjs contract --worker falco-studio-copilot && node ./falco-qa/cli.mjs handler --worker falco-studio-copilot && node ./falco-qa/cli.mjs simulate --worker falco-studio-copilot"
   },
   "devDependencies": {
     "playwright": "1.62.1",
