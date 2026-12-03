@@ -1,6 +1,6 @@
 # Live model evaluations — explicit production opt-in
 
-`use-cases.live.test.mjs` evaluates all 18 canonical use cases (15 approved, 3 draft) against the recreated `falco-studio-copilot` Worker and its configured Gemini model. The test suite lives in the v2 QA-package revision; `v2` is not a separate Worker name. It checks exact action sequences and parameters, confirmation requirements, workflow continuation, and final user-facing responses.
+`use-cases.live.test.mjs` evaluates all 18 canonical use cases (15 approved, 3 draft) against the recreated `falco-studio-copilot` Worker and its configured Gemini model. The test suite lives in the v2 QA-package revision; `v2` is not a separate Worker name. It checks exact action sequences and parameters, confirmation requirements, workflow continuation, and final user-facing responses in English or Spanish. A final-response assertion is not allowed to weaken action/parameter correctness.
 
 ## What this proves — and what it does not
 
@@ -10,7 +10,11 @@
 - Consumes real `/chat` request/provider usage and may create normal Worker request logs.
 - Reports exact chat HTTP requests; internal Gemini call counts and token usage are unknown unless the Worker exposes them.
 
-The 18 canonical scenarios are expected to use 44 chat HTTP requests. Production budget is hard-capped at 60; no automatic retries are performed.
+The 18 canonical scenarios are expected to use 44 chat HTTP requests. Each production run first performs one side-effect-free provider canary, so a complete run is expected to consume 45 chat HTTP requests. The hard cap remains 60. The canary must return a non-empty final reply and must not propose an action.
+
+The live runner spaces request starts by 8.5 seconds, below the default 10 requests/minute/IP rate limit, and waits one full interval after the canary before starting the scenarios. Do not use the Copilot chat from the same public IP while the benchmark is running. No automatic retries are performed. A Worker-level HTTP 429 (`rate_limited`) is distinguished from a provider-level rate limit (`provider_rate_limited`, usually HTTP 503 with `providerStatus: 429`). The live circuit breaker stops additional scenarios after a rate-limit response, or after two consecutive provider/network infrastructure failures. Remaining scenarios are reported as skipped rather than generating more doomed requests.
+
+Each scenario emits a redacted action trace in TAP output and the JSON report. Traces include action IDs, safe parameter summaries, confirmation decisions and synthetic result statuses; account IDs, credentials, tokens and secret-like values are redacted.
 
 ## Preflight
 

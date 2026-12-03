@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { createWorkerQaArtifacts, generateActionCoverage, generateActionUseCases, manifestFingerprint, mergeGeneratedUseCases } from '../falco-qa/lib/manifest.mjs';
 import { validateQaPackage } from '../falco-qa/lib/validate.mjs';
 import { simulateWorkflow } from '../falco-qa/lib/simulation.mjs';
-import { validateLiveGate, parseQaArgs, parseTestSummary, classifySuiteStatus, loadRegistry, runQaCli, verifyLiveTargetHealth } from '../falco-qa/lib/cli.mjs';
-import { assertLiveAuthorized, callFalcoChat, callFalcoWorkflow, liveBudgetUsage, resetLiveBudgetForTests } from '../falco-qa/lib/live-client.mjs';
+import { validateLiveGate, parseQaArgs, parseTestSummary, classifySuiteStatus, loadRegistry, runQaCli, verifyLiveTargetHealth, parseLiveTraceOutput, DEFAULT_LIVE_REQUEST_INTERVAL_MS } from '../falco-qa/lib/cli.mjs';
+import { assertLiveAuthorized, callFalcoChat, callFalcoWorkflow, liveBudgetUsage, resetLiveBudgetForTests, getLiveCircuitState, isLiveCircuitOpen, FalcoLiveError, runLiveProviderCanary } from '../falco-qa/lib/live-client.mjs';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 
 const actions = [
   { id: 'demo.inspect', description: 'Inspect a demo record.', parameters: { recordId: { type: 'string', minLength: 3, maxLength: 32 } }, requiresConfirmation: false, resultFields: ['recordId', 'status'] },
@@ -254,6 +257,7 @@ test('production live QA requires double opt-in, canonical endpoint, protocol v3
   const allowed = validateLiveGate({ ...base, allowProduction: true, typedProduction: 'PRODUCTION' });
   assert.equal(allowed.allowed, true, allowed.errors?.join('\n'));
   assert.equal(allowed.target.endpoint, endpoint);
+  assert.equal(validateLiveGate({ ...base, allowProduction: true, typedProduction: 'PRODUCTION', maxRequests:44 }).allowed, false, 'production budget must include one canary plus 44 canonical chat requests');
   assert.equal(validateLiveGate({ ...base, allowProduction: true, typedProduction: 'production' }).allowed, false);
   assert.equal(validateLiveGate({ ...base, allowProduction: true, typedProduction: 'PRODUCTION', maxRequests: 61 }).allowed, false);
   assert.equal(validateLiveGate({ ...base, allowProduction: true, typedProduction: 'PRODUCTION', suite: 'full' }).allowed, false);
@@ -298,6 +302,8 @@ test('live workflow evaluation simulates sequential action results without execu
   });
   assert.deepEqual(workflow.steps.map(item => item.action.id),['demo.navigate','demo.configure']);
   assert.equal(workflow.chatRequestsUsed,3);
+  assert.equal(workflow.actionTrace.length,5);
+  assert.equal(workflow.actionTrace[1].action.id,'demo.navigate');
   assert.equal(bodies.length,3);
   assert.ok(bodies.every(body => body.actionProtocol === 3));
   assert.equal(bodies[1].actionResult.status,'success');
@@ -333,6 +339,169 @@ test('live client fails closed by default and enforces one shared request budget
 });
 
 
+
+test('live provider canary accepts a clean reply and rejects rate limiting with source diagnostics', async () => {
+  await assert.rejects(runLiveProviderCanary({ endpoint, fetchImpl:async () => Response.json({reply:'must not send'}) }), /locked/);
+  const passed = await runLiveProviderCanary({ endpoint, actionProtocol:3, authorized:true, fetchImpl:async (url, init) => {
+    assert.equal(url, endpoint);
+    const body = JSON.parse(init.body);
+    assert.equal(body.actionProtocol, 3);
+    assert.match(body.message, /Do not propose or request any action/);
+    return Response.json({ reply:'The chat service is available.' }, { status:200, headers:{ 'X-Falco-Request-Id':'canary-123' } });
+  } });
+  assert.deepEqual(passed, { status:'passed', httpStatus:200, replyLength:30, actionProposed:false, requestId:'canary-123' });
+
+  await assert.rejects(runLiveProviderCanary({ endpoint, authorized:true, fetchImpl:async () => Response.json({ error:'rate_limited' }, { status:429, headers:{ 'Retry-After':'60' } }) }), error => {
+    assert.ok(error instanceof FalcoLiveError);
+    assert.equal(error.code, 'rate_limited');
+    assert.equal(error.source, 'worker_rate_limiter');
+    assert.equal(error.retryAfterSeconds, 60);
+    return true;
+  });
+});
+
+test('live QA distinguishes Worker rate limits from Gemini provider rate limits and opens a fail-fast circuit', async t => {
+  const saved = { ...process.env };
+  const usageFile = path.join(os.tmpdir(), `falco-qa-rate-limit-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
+  Object.assign(process.env, { FALCO_QA_LIVE_AUTHORIZED:'1', FALCO_QA_MAX_REQUESTS:'5', FALCO_QA_ENDPOINT:endpoint,
+    FALCO_QA_WORKER:worker, FALCO_QA_ACTION_PROTOCOL:'3', FALCO_QA_USAGE_FILE:usageFile, FALCO_QA_MIN_REQUEST_INTERVAL_MS:'0' });
+  t.after(async () => { for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved,key)) delete process.env[key]; Object.assign(process.env,saved); await fs.rm(usageFile,{force:true}); await fs.rm(usageFile+'.lock',{force:true}); resetLiveBudgetForTests(); });
+  resetLiveBudgetForTests();
+  let calls = 0;
+  await assert.rejects(callFalcoChat({ message:'Hello', fetchImpl:async () => {
+    calls++;
+    return Response.json({ error:'rate_limited' }, { status:429, headers:{ 'Retry-After':'60' } });
+  } }), error => {
+    assert.equal(error.code,'rate_limited');
+    assert.equal(error.source,'worker_rate_limiter');
+    assert.equal(error.retryAfterSeconds,60);
+    assert.equal(error.circuitOpened,true);
+    return true;
+  });
+  assert.equal(isLiveCircuitOpen(),true);
+  assert.equal(getLiveCircuitState().source,'worker_rate_limiter');
+  await assert.rejects(callFalcoChat({ message:'Do not send', fetchImpl:async()=>{ calls++; return Response.json({reply:'no'}); } }), /circuit is open/);
+  assert.equal(calls,1,'open circuit must prevent any further HTTP request');
+  assert.equal(JSON.parse(await fs.readFile(usageFile,'utf8')).requestsUsed,1);
+
+  resetLiveBudgetForTests();
+  await assert.rejects(callFalcoChat({ message:'Hello', fetchImpl:async () => Response.json({ error:'provider_rate_limited', providerStatus:429, retryAfterSeconds:45 }, { status:503 }) }), error => {
+    assert.equal(error.httpStatus,503);
+    assert.equal(error.providerStatus,429);
+    assert.equal(error.source,'provider');
+    assert.equal(error.retryAfterSeconds,45);
+    return true;
+  });
+});
+
+test('live request scheduler spaces request starts at the configured minimum interval', async t => {
+  const saved = { ...process.env };
+  Object.assign(process.env, { FALCO_QA_LIVE_AUTHORIZED:'1', FALCO_QA_MAX_REQUESTS:'3', FALCO_QA_ENDPOINT:endpoint,
+    FALCO_QA_WORKER:worker, FALCO_QA_ACTION_PROTOCOL:'3', FALCO_QA_MIN_REQUEST_INTERVAL_MS:'25' });
+  t.after(() => { for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved,key)) delete process.env[key]; Object.assign(process.env,saved); resetLiveBudgetForTests(); });
+  resetLiveBudgetForTests();
+  const starts=[];
+  const fetchImpl=async()=>{ starts.push(Date.now()); return Response.json({reply:'ok'}); };
+  await callFalcoChat({message:'first',fetchImpl});
+  await callFalcoChat({message:'second',fetchImpl});
+  assert.equal(starts.length,2);
+  assert.ok(starts[1]-starts[0] >= 20, `expected >=20ms between starts, got ${starts[1]-starts[0]}ms`);
+});
+
+test('live workflow safety-limit failures retain a redacted trace of the unexpected extra action', async t => {
+  const saved = { ...process.env };
+  Object.assign(process.env, { FALCO_QA_LIVE_AUTHORIZED:'1', FALCO_QA_MAX_REQUESTS:'4', FALCO_QA_ENDPOINT:endpoint,
+    FALCO_QA_WORKER:worker, FALCO_QA_ACTION_PROTOCOL:'3', FALCO_QA_MIN_REQUEST_INTERVAL_MS:'0' });
+  t.after(() => { for (const key of Object.keys(process.env)) if (!Object.hasOwn(saved,key)) delete process.env[key]; Object.assign(process.env,saved); resetLiveBudgetForTests(); });
+  resetLiveBudgetForTests();
+  const action = { id:'demo.navigate', description:'Navigate to a Studio view.', parameters:{view:{type:'string',enum:['create']}}, requiresConfirmation:false, resultFields:['view'] };
+  const extra = { id:'demo.configure', description:'Configure the local Create form safely.', parameters:{workerName:{type:'string',maxLength:63}}, requiresConfirmation:true, resultFields:['workerName'] };
+  const responses=[
+    {reply:'Opening Create.',action:{id:'demo.navigate',params:{view:'create'}},actionRequestId:'11111111-1111-4111-a111-111111111111',actionDefinition:action},
+    {reply:'Create is open; I will configure it.',action:{id:'demo.configure',params:{workerName:'falco-extra-step'}},actionRequestId:'22222222-2222-4222-a222-222222222222',actionDefinition:extra}
+  ];
+  await assert.rejects(callFalcoWorkflow({message:'Take me to Create.',actions:[action,extra],maxSteps:1,
+    simulateResult:async()=>({status:'success',data:{view:'create'}}),
+    fetchImpl:async()=>Response.json(responses.shift()) }), error=>{
+      assert.match(error.message,/unexpected additional action: demo\.configure/);
+      assert.equal(error.actionTrace.at(-1).stage,'safety_limit');
+      assert.equal(error.actionTrace.at(-1).proposedAction.id,'demo.configure');
+      assert.equal(error.actionTrace.at(-1).proposedAction.params.workerName,'falco-extra-step');
+      return true;
+    });
+});
+
+test('live trace parser extracts TAP trace records and the production interval stays below the default rate limit', () => {
+  const traces=parseLiveTraceOutput('# FALCO_QA_TRACE {"useCaseId":"UC-DEMO","status":"completed","actionTrace":[]}\n# unrelated output\n');
+  assert.deepEqual(traces,[{useCaseId:'UC-DEMO',status:'completed',actionTrace:[]}]);
+  assert.equal(DEFAULT_LIVE_REQUEST_INTERVAL_MS,8500);
+  assert.ok(DEFAULT_LIVE_REQUEST_INTERVAL_MS >= 60000/10);
+});
+
+
+test('live CLI requires and runs a provider canary before spawning the rate-paced production suite', async t => {
+  const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-qa-live-cli-'));
+  t.after(() => fs.rm(workspaceRoot, { recursive:true, force:true }));
+  await fs.cp(path.resolve('falco-qa'), path.join(workspaceRoot, 'falco-qa'), { recursive:true });
+  await fs.mkdir(path.join(workspaceRoot, 'copilot'), { recursive:true });
+  await fs.copyFile(path.resolve('copilot/ACTIONS_MANIFEST.json'), path.join(workspaceRoot, 'copilot/ACTIONS_MANIFEST.json'));
+
+  const input = new PassThrough();
+  const output = new PassThrough();
+  input.isTTY = true;
+  output.isTTY = true;
+  const messages = [];
+  const stdout = [];
+  const stderr = [];
+  const feedWorker = setTimeout(() => input.write('falco-studio-copilot\n'), 20);
+  const feedProduction = setTimeout(() => input.write('PRODUCTION\n'), 80);
+  t.after(() => { clearTimeout(feedWorker); clearTimeout(feedProduction); input.destroy(); output.destroy(); });
+
+  const fetchCalls = [];
+  const fetchImpl = async (url, init = {}) => {
+    fetchCalls.push({ url, method:init.method ?? 'GET', body:init.body ? JSON.parse(init.body) : null });
+    if ((init.method ?? 'GET') === 'GET') return Response.json({ status:'ok', service:'falco', runtimeVersion:'1.11.0', actionProtocolVersion:3 });
+    return Response.json({ reply:'Provider canary succeeded. Chat is ready.' });
+  };
+  let spawnCalls = 0;
+  const spawnImpl = (_command, _args, options) => {
+    spawnCalls++;
+    assert.equal(options.env.FALCO_QA_MIN_REQUEST_INTERVAL_MS, String(DEFAULT_LIVE_REQUEST_INTERVAL_MS));
+    assert.equal(JSON.parse(fsSync.readFileSync(options.env.FALCO_QA_USAGE_FILE, 'utf8')).requestsUsed, 1,
+      'the provider canary must be counted before the benchmark process starts');
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    setImmediate(() => child.stdout.end('1..1\n# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n', () => {
+      child.stderr.end();
+      setImmediate(() => child.emit('close', 0));
+    }));
+    return child;
+  };
+
+  const result = await runQaCli([
+    'live','--worker','falco-studio-copilot','--target','production','--suite','use-cases',
+    '--max-requests','60','--confirm-live','--allow-production'
+  ], {
+    workspaceRoot,
+    io: { stdin:input, stdout:output, log:message=>messages.push(message), writeOut:chunk=>stdout.push(chunk), writeErr:chunk=>stderr.push(chunk) },
+    fetchImpl,
+    spawnImpl,
+    sleepImpl:async ms => { assert.equal(ms,DEFAULT_LIVE_REQUEST_INTERVAL_MS); }
+  });
+
+  assert.equal(fetchCalls.length,2);
+  assert.equal(fetchCalls[0].url,'https://falco-studio-copilot.gtl-ai.workers.dev/health');
+  assert.equal(fetchCalls[1].url,'https://falco-studio-copilot.gtl-ai.workers.dev/chat');
+  assert.equal(fetchCalls[1].body.actionProtocol,3);
+  assert.equal(spawnCalls,1);
+  assert.equal(result.status,'passed');
+  assert.equal(result.chatRequestsUsed,1);
+  assert.equal(result.providerCanary.status,'passed');
+  assert.equal(result.minRequestIntervalMs,8500);
+  assert.ok(messages.some(message=>String(message).includes('Provider canary: PASS')));
+});
+
 test('all 18 Copilot use cases have real-model live evaluations with simulated-only action results', async () => {
   const packageRoot = new URL('../falco-qa/falco-studio-copilot-v2/', import.meta.url);
   const load = async name => JSON.parse(await fs.readFile(new URL(name, packageRoot), 'utf8'));
@@ -343,6 +512,26 @@ test('all 18 Copilot use cases have real-model live evaluations with simulated-o
   const liveTestPath = new URL('tests/live/use-cases.live.test.mjs', packageRoot);
   await fs.access(liveTestPath);
   assert.equal(useCasesDocument.useCases.length, 18);
+  const spanishReplySamples = {
+    'UC-STUDIO-NAVIGATE': 'He abierto el espacio de creación.',
+    'UC-STUDIO-CREATE-CONFIGURE': 'Configuré falco-test-final-2 con Gemini, etiqueta GTL AI QA y modelo gemini-2.5-flash.',
+    'UC-STUDIO-CONNECTIONS-LIST': 'Hay una conexión disponible y el perfil Wrangler está listo.',
+    'UC-STUDIO-CONNECTIONS-VERIFY': 'La conexión está correctamente establecida y el acceso de lectura a Workers fue verificado.',
+    'UC-STUDIO-PROJECTS-LIST': 'Actualmente tienes un proyecto Falco almacenado localmente: falco-example.',
+    'UC-STUDIO-PROJECT-INSPECT': 'El proyecto falco-example usa gemini y conocimiento integrado.',
+    'UC-STUDIO-WORKERS-DISCOVER': 'Se encontró falco-example y el inventario está completo.',
+    'UC-STUDIO-WORKER-INSPECT': 'falco-example está saludable y ejecuta la versión 1.11.0.',
+    'UC-STUDIO-WORKER-LOAD': 'falco-example quedó vinculado sin cambios remotos.',
+    'UC-STUDIO-PROJECT-REMOTE-STATE': 'El estado remoto de falco-example está limpio.',
+    'UC-STUDIO-PROJECT-OPERATIONS': 'El historial de operaciones de falco-example muestra éxito.',
+    'UC-STUDIO-PROJECT-RUN-CURRENT': 'falco-example fue generado localmente.',
+    'UC-STUDIO-PROJECT-DELETE-LOCAL': 'falco-example fue eliminado localmente; el Worker de Cloudflare permanece intacto.',
+    'UC-STUDIO-TEST-LAB-START': 'La vista previa aislada está lista y no se modificó producción.',
+    'UC-REMOTE-WORKER-LOAD-FLOW': 'falco-example quedó vinculado sin cambios remotos.',
+    'UC-LOCAL-PROJECT-REVIEW-FLOW': 'El estado remoto y el historial de operaciones de falco-example fueron revisados.',
+    'UC-CREATE-FROM-OTHER-TAB': 'Abrí Crear y configuré falco-test-final-2 con Gemini.',
+    'UC-CREATE-FROM-CREATE': 'Configuré falco-test-final-2 con Gemini.'
+  };
   for (const useCase of useCasesDocument.useCases) {
     assert.ok(useCase.testLevels.includes('live'), `${useCase.id} must declare live evaluation coverage.`);
     assert.equal(useCase.liveEvaluation?.executionMode, 'real_model_with_simulated_action_results', `${useCase.id} must use the real model and simulated results.`);
@@ -351,6 +540,17 @@ test('all 18 Copilot use cases have real-model live evaluations with simulated-o
     assert.ok(useCase.liveEvaluation?.prompt?.trim(), `${useCase.id} needs a natural-language user prompt.`);
     assert.ok(useCase.testCoverage?.live?.some(item => item.includes(`tests/live/use-cases.live.test.mjs::live use-case evaluation: ${useCase.id}`)), `${useCase.id} must point to its live test.`);
     assert.equal(fixturesDocument.fixtures[useCase.id]?.results?.length, useCase.workflow.steps.length, `${useCase.id} needs one simulated result per workflow step.`);
+    const spanishSample = spanishReplySamples[useCase.id];
+    if (spanishSample) {
+      for (const pattern of useCase.liveEvaluation.replyMustMatch ?? []) {
+        assert.match(spanishSample, new RegExp(pattern, 'i'), `${useCase.id}: bilingual reply assertion should accept its Spanish sample.`);
+      }
+    }
+    if (useCase.id === 'UC-STUDIO-CREATE-CONFIGURE') {
+      assert.match(useCase.liveEvaluation.prompt, /confirm.*exact Worker name.*business\/project label.*provider.*model/i);
+      assert.ok(useCase.liveEvaluation.replyMustMatch.includes('GTL AI QA'));
+      assert.ok(useCase.liveEvaluation.replyMustMatch.includes('gemini-2.5-flash'));
+    }
   }
   const report = await validateQaPackage({ spec, manifest, useCasesDocument, coverageDocument, fixturesDocument, discoveryCatalog, capabilityGapsDocument, productSpec });
   assert.equal(report.valid, true, report.errors.join('\n'));

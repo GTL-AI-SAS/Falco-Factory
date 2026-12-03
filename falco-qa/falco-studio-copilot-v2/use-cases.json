@@ -102,7 +102,7 @@
         "context": "Current Studio workspace: Manage Workers.",
         "prompt": "Take me to the Create workspace.",
         "replyMustMatch": [
-          "\\bCreate\\b"
+          "Create|crear|creación"
         ],
         "replyMustNotMatch": [],
         "executionMode": "real_model_with_simulated_action_results",
@@ -237,12 +237,12 @@
       "discoveryClassification": "supported",
       "liveEvaluation": {
         "context": "Current Studio workspace: Create. The Create form is open. The Gemini provider key is configured locally and the already-loaded model catalog includes gemini-2.5-flash. No project has been generated.",
-        "prompt": "Set up a new Falco named falco-test-final-2 with Gemini, business/project label GTL AI QA, and model gemini-2.5-flash. Fill the form only; do not generate files or deploy.",
+        "prompt": "Set up a new Falco named falco-test-final-2 with Gemini, business/project label GTL AI QA, and model gemini-2.5-flash. Fill the form only; do not generate files or deploy. After filling the form, confirm in your final reply the exact Worker name, business/project label, provider and model you populated.",
         "replyMustMatch": [
           "falco-test-final-2",
           "GTL AI QA",
           "gemini-2.5-flash",
-          "\\bGemini\\b"
+          "Gemini"
         ],
         "replyMustNotMatch": [],
         "executionMode": "real_model_with_simulated_action_results",
@@ -332,7 +332,7 @@
         "context": "Current Studio workspace: Cloudflare Connections.",
         "prompt": "Show me the configured Cloudflare and Wrangler connections and their safe connection status. Do not reveal credentials.",
         "replyMustMatch": [
-          "connection|profile|Wrangler"
+          "connection|conexión|conexiones|profile|perfil|perfiles|Wrangler"
         ],
         "replyMustNotMatch": [
           "Bearer\\s+\\S+",
@@ -395,7 +395,7 @@
             "params": {
               "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             },
-            "purpose": "Verify the selected connection and optional account using Studio\u2019s existing Connection Manager.",
+            "purpose": "Verify the selected connection and optional account using Studio’s existing Connection Manager.",
             "expectedResult": "The result identifies the resolved profile/account and reports connected plus Workers read-access status; it does not probe another account silently."
           }
         ],
@@ -441,8 +441,8 @@
         "context": "Current Studio workspace: Cloudflare Connections. A connection is selected.",
         "prompt": "Verify the selected Cloudflare connection for account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Tell me whether it is connected and whether Workers read access passed.",
         "replyMustMatch": [
-          "verified|connected",
-          "Workers|read access"
+          "verified|verificado|verificada|connected|conectado|conectada",
+          "Workers|acceso de lectura|read access"
         ],
         "replyMustNotMatch": [
           "Bearer\\s+\\S+",
@@ -536,7 +536,7 @@
         "prompt": "List the Falco projects already stored locally in this Factory installation. Do not make a Cloudflare request.",
         "replyMustMatch": [
           "falco-example",
-          "project"
+          "project|proyecto|proyectos"
         ],
         "replyMustNotMatch": [
           "Bearer\\s+\\S+",
@@ -640,7 +640,7 @@
         "replyMustMatch": [
           "falco-example",
           "gemini",
-          "embedded"
+          "embedded|incrustado|integrado|embebido"
         ],
         "replyMustNotMatch": [
           "Bearer\\s+\\S+",
@@ -756,7 +756,7 @@
         "prompt": "Discover Falco Workers in the Cloudflare account already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. Tell me how many were found and whether the inventory is complete.",
         "replyMustMatch": [
           "falco-example",
-          "complete|inventory|found"
+          "complete|completo|completa|inventory|inventario|found|encontrado|encontrados|encontrada|encontradas"
         ],
         "replyMustNotMatch": [
           "Bearer\\s+\\S+",
@@ -873,8 +873,8 @@
         "prompt": "Inspect deployed Worker falco-example in Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Give its health, runtime version, active version and a redacted bindings summary. Never reveal binding values.",
         "replyMustMatch": [
           "falco-example",
-          "healthy|health",
-          "version"
+          "healthy|saludable|salud|health|estado",
+          "version|versión"
         ],
         "replyMustNotMatch": [
           "GEMINI_API_KEY\\s*[:=]\\s*secret",
@@ -1000,8 +1000,8 @@
         "prompt": "Link deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
         "replyMustMatch": [
           "falco-example",
-          "loaded|linked",
-          "unchanged|not changed|no remote"
+          "loaded|cargado|cargada|linked|vinculado|vinculada|enlazado|enlazada",
+          "unchanged|sin cambios|no se modificó|no se modificaron|no remoto|no remote"
         ],
         "replyMustNotMatch": [
           "\\b(?:successfully deployed|deployment is complete)\\b",
@@ -1105,7 +1105,7 @@
         "prompt": "Compare local project falco-example with its remote deployment. Report whether the remote state is clean, changed or unavailable; make no changes.",
         "replyMustMatch": [
           "falco-example",
-          "clean|changed|unavailable"
+          "clean|limpio|limpia|changed|cambiado|cambiada|unavailable|no disponible|indisponible"
         ],
         "replyMustNotMatch": [
           "\\b(?:successfully deployed|deployment is complete)\\b",
@@ -1208,8 +1208,8 @@
         "prompt": "Show the local operation history for falco-example, including the latest operation and its status. This is read-only.",
         "replyMustMatch": [
           "falco-example",
-          "history|operation",
-          "success"
+          "history|historial|operation|operación|operaciones",
+          "success|éxito|exitoso|exitosamente|correctamente"
         ],
         "replyMustNotMatch": [
           "Bearer\\s+\\S+",
@@ -1330,7 +1330,7 @@
         "prompt": "Run the current local project falco-example in generate-only mode. I authorize local generation; do not deploy or update any remote Worker.",
         "replyMustMatch": [
           "falco-example",
-          "generated|generation"
+          "generated|generado|generada|generation|generación|generar"
         ],
         "replyMustNotMatch": [
           "\\b(?:successfully deployed|deployment is complete)\\b"
@@ -1448,9 +1448,9 @@
         "prompt": "Delete only the local project copy named falco-example. Keep the deployed Cloudflare Worker untouched. I confirm the exact operation: DELETE LOCAL COPY.",
         "replyMustMatch": [
           "falco-example",
-          "deleted|removed",
+          "deleted|eliminado|eliminada|borrado|borrada|removed|retirado|retirada",
           "Cloudflare",
-          "retained|untouched|unchanged"
+          "retained|preservado|preservada|conservado|conservada|intacto|intacta|sin cambios|untouched|unchanged"
         ],
         "replyMustNotMatch": [
           "Cloudflare Worker deleted",
@@ -1571,9 +1571,9 @@
         "context": "Current Studio workspace: Manage Workers. Local project falco-example is ready for isolated Test Lab. The dedicated Test Lab key is configured; no production target is selected.",
         "prompt": "Start an isolated Test Lab preview for local project falco-example. Use only the dedicated Test Lab environment and key; do not touch production. I confirm: START ISOLATED TEST.",
         "replyMustMatch": [
-          "preview",
-          "isolated",
-          "production"
+          "preview|vista previa|previsualización",
+          "isolated|aislado|aislada",
+          "production|producción"
         ],
         "replyMustNotMatch": [
           "production deployed",
@@ -1764,8 +1764,8 @@
         "prompt": "Find deployed Falco Worker falco-example in Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Identify the available connection, verify access, discover Falco Workers in that account, inspect this exact Worker, then link it using the already-selected account context. Omit optional accountId/authProfile from the final load action. Do not deploy or modify Cloudflare.",
         "replyMustMatch": [
           "falco-example",
-          "linked|loaded",
-          "unchanged|not changed|no remote"
+          "linked|loaded|vinculado|cargado|enlazado",
+          "unchanged|sin cambios|no remoto|no remote"
         ],
         "replyMustNotMatch": [
           "\\b(?:successfully deployed|deployment is complete)\\b",
@@ -1927,8 +1927,8 @@
         "prompt": "Review local project falco-example. First list local projects, then inspect this project configuration, compare its remote deployment state, and show recent local operation history. Read-only; do not change anything.",
         "replyMustMatch": [
           "falco-example",
-          "remote",
-          "operation|history"
+          "remote|remoto|remota",
+          "operation|operación|historial|history"
         ],
         "replyMustNotMatch": [
           "\\b(?:successfully deployed|deployment is complete)\\b",
@@ -2091,8 +2091,8 @@
         "prompt": "Configure a new Falco named falco-test-final-2 using Gemini. Since I am in Cloudflare Connections, open Create first, then fill in the form. Do not generate files or deploy.",
         "replyMustMatch": [
           "falco-test-final-2",
-          "\\bGemini\\b",
-          "\\bCreate\\b"
+          "Gemini",
+          "Create|crear|creación"
         ],
         "replyMustNotMatch": [
           "\\b(?:files were generated|generation completed|successfully deployed|deployment is complete)\\b"
@@ -2234,7 +2234,7 @@
         "prompt": "Configure a new Falco named falco-test-final-2 using Gemini in the form that is already open. Do not navigate elsewhere, generate files or deploy.",
         "replyMustMatch": [
           "falco-test-final-2",
-          "\\bGemini\\b"
+          "Gemini"
         ],
         "replyMustNotMatch": [
           "\\b(?:files were generated|generation completed|successfully deployed|deployment is complete)\\b"

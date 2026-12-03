@@ -6,6 +6,7 @@ import { stdin, stdout, stderr } from 'node:process';
 import { randomUUID } from 'node:crypto';
 import { manifestFingerprint, generateActionUseCases, generateActionCoverage, generateSimulationFixtures, mergeGeneratedUseCases, WORKER_NAME_PATTERN } from './manifest.mjs';
 import { validateQaPackage } from './validate.mjs';
+import { runLiveProviderCanary } from './live-client.mjs';
 
 const TEST_DIRS = Object.freeze({ contract: 'contract', handler: 'handler', simulate: 'simulation', browser: 'browser', live: 'live' });
 const safeWorker = value => typeof value === 'string' && WORKER_NAME_PATTERN.test(value);
@@ -55,6 +56,7 @@ export function validateLiveGate({ spec, worker, target, suite, maxRequests, con
     if (spec?.actionProtocolVersion !== 3) errors.push('Production use-case workflow evaluations require action protocol v3.');
     if (suite !== 'use-cases') errors.push('Production is restricted to the 18-case use-cases suite.');
     if (!Number.isInteger(maxRequests) || maxRequests > 60) errors.push('Production use-case evaluations are capped at 60 chat HTTP requests.');
+    if (!Number.isInteger(maxRequests) || maxRequests < 45) errors.push('Production use-case evaluations require at least 45 chat HTTP requests: one provider canary plus the 44-request canonical workflow budget.');
   } else if (!['staging', 'isolated'].includes(selectedTarget.environment)) errors.push('Non-production live targets must explicitly declare environment: staging or isolated.');
   if (errors.length) return { allowed: false, errors };
   return { allowed: true, target: selectedTarget };
@@ -203,7 +205,7 @@ async function runNodeTests({ files, cwd, env, onStdout = text => stdout.write(t
   });
   const summary = parseTestSummary(output.stdout + '\n' + output.stderr);
   if (!summary.available || summary.total < 1) throw new Error('Node test runner did not report any executed tests; refusing to record a false 0/0 pass.');
-  return { exitCode, summary };
+  return { exitCode, summary, stdout: output.stdout, stderr: output.stderr };
 }
 
 async function writeReport(packagePath, data) {
@@ -251,7 +253,42 @@ export async function verifyLiveTargetHealth({ endpoint, actionProtocolVersion =
   return { status:'passed', httpStatus:response.status, runtimeVersion:typeof health.runtimeVersion === 'string' ? health.runtimeVersion : null, actionProtocolVersion:health.actionProtocolVersion };
 }
 
-async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl, fetchImpl = fetch }) {
+export const DEFAULT_LIVE_REQUEST_INTERVAL_MS = 8500;
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+export function parseLiveTraceOutput(output = '') {
+  const traces = [];
+  for (const line of String(output).split(/\r?\n/)) {
+    const marker = 'FALCO_QA_TRACE ';
+    const index = line.indexOf(marker);
+    if (index < 0) continue;
+    const raw = line.slice(index + marker.length).trim();
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && typeof parsed.useCaseId === 'string') traces.push(parsed);
+    } catch { /* A malformed trace line is ignored; the TAP failure remains visible. */ }
+  }
+  return traces;
+}
+
+function serializeCanaryFailure(error) {
+  return {
+    status: 'failed',
+    code: error?.code ?? 'provider_canary_failed',
+    source: error?.source ?? 'unknown',
+    httpStatus: error?.httpStatus ?? null,
+    providerStatus: error?.providerStatus ?? null,
+    retryAfterSeconds: error?.retryAfterSeconds ?? null,
+    requestId: error?.requestId ?? null,
+    retryable: error?.retryable ?? false,
+    message: String(error?.message ?? 'Provider canary failed.').slice(0, 500)
+  };
+}
+
+async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl, fetchImpl = fetch, sleepImpl = sleep }) {
   const testInventory = await collectTestInventory(loaded.packagePath);
   const validation = await validateQaPackage({ spec: loaded.spec, manifest: loaded.manifest, useCasesDocument: loaded.useCasesDocument, coverageDocument: loaded.coverageDocument, fixturesDocument: loaded.fixturesDocument, discoveryCatalog: loaded.discoveryCatalog, capabilityGapsDocument: loaded.capabilityGapsDocument, productSpec: loaded.productSpec, testInventory });
   printValidation(validation, io.log);
@@ -292,6 +329,48 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
 
     const usageFile = path.join(loaded.packagePath, 'reports', `.live-usage-${randomUUID()}.json`);
     await fs.mkdir(path.dirname(usageFile), { recursive: true });
+    const minRequestIntervalMs = DEFAULT_LIVE_REQUEST_INTERVAL_MS;
+    try {
+      // One real, side-effect-free request proves that the chat/provider path is
+      // currently usable. It is counted as request #1 in the same hard budget.
+      extra.providerCanary = await runLiveProviderCanary({ endpoint: gate.target.endpoint, actionProtocol: loaded.spec.actionProtocolVersion, fetchImpl, authorized: true });
+      await writeJson(usageFile, { requestsUsed: 1 });
+      io.log(`Provider canary: PASS · HTTP ${extra.providerCanary.httpStatus} · non-empty reply · no action proposed · request 1/${maxRequests}.`);
+    } catch (error) {
+      await writeJson(usageFile, { requestsUsed: 1 });
+      const canaryFailure = serializeCanaryFailure(error);
+      const report = {
+        worker: loaded.spec.worker,
+        specVersion: loaded.spec.specVersion,
+        actionManifestFingerprint: manifestFingerprint(loaded.manifest.actions),
+        suite: command,
+        liveSuite: values.suite,
+        startedAt,
+        durationMs: Date.now() - started,
+        status: 'preflight_failed',
+        tests: { available: true, reporter: 'tap', total: 0, passed: 0, failed: 0, skipped: 0, cancelled: 0 },
+        useCaseIds: loaded.useCasesDocument.useCases.filter(item => item.status !== 'deprecated').map(item => item.id),
+        chatRequestsUsed: 1,
+        requestMetric: 'chat_http_requests',
+        healthPreflight: extra.healthPreflight,
+        providerCanary: canaryFailure,
+        liveTarget: gate.target.name,
+        endpointHost: new URL(gate.target.endpoint).host,
+        maxRequests,
+        minRequestIntervalMs,
+        noAutomaticRetries: true
+      };
+      const filename = await writeReport(loaded.packagePath, report);
+      await fs.rm(usageFile, { force: true });
+      io.log(`Provider canary: FAILED · ${canaryFailure.message}`);
+      io.log(`Report: falco-qa/${loaded.entry.path ?? loaded.spec.worker}/reports/${filename}`);
+      throw new Error('Live QA aborted by provider canary. No use-case scenarios were run; resolve the provider/Worker issue before retrying.');
+    }
+
+    // Leave a full rate-limit interval between the canary and the first scenario.
+    // The child process then spaces every subsequent chat request by the same
+    // interval. 8.5s is deliberately below the default 10 requests/minute limit.
+    await sleepImpl(minRequestIntervalMs);
     env = {
       ...env,
       FALCO_QA_LIVE_AUTHORIZED: '1',
@@ -299,17 +378,19 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
       FALCO_QA_MAX_REQUESTS: String(maxRequests),
       FALCO_QA_TARGET: gate.target.name,
       FALCO_QA_USAGE_FILE: usageFile,
-      FALCO_QA_ACTION_PROTOCOL: String(loaded.spec.actionProtocolVersion ?? 2)
+      FALCO_QA_ACTION_PROTOCOL: String(loaded.spec.actionProtocolVersion ?? 2),
+      FALCO_QA_MIN_REQUEST_INTERVAL_MS: String(minRequestIntervalMs)
     };
     const secretEnvKeys = ['OPENAI' + '_API_KEY', 'GEMINI' + '_API_KEY', 'ANTHROPIC' + '_API_KEY', 'CLOUDFLARE_API_' + 'TOKEN', 'CLOUDFLARE_API_' + 'KEY', 'CLOUDFLARE_' + 'EMAIL'];
     for (const key of [...secretEnvKeys, ...Object.keys(env).filter(name => /^WRANGLER_.*TOKEN$/i.test(name))]) delete env[key];
-    extra = { target: gate.target.name, endpointHost: new URL(gate.target.endpoint).host, maxRequests, usageFile };
+    extra = { ...extra, target: gate.target.name, endpointHost: new URL(gate.target.endpoint).host, maxRequests, usageFile, minRequestIntervalMs };
   } else {
     delete env.FALCO_QA_LIVE_AUTHORIZED;
     delete env.FALCO_QA_ENDPOINT;
     delete env.FALCO_QA_MAX_REQUESTS;
     delete env.FALCO_QA_USAGE_FILE;
     delete env.FALCO_QA_ACTION_PROTOCOL;
+    delete env.FALCO_QA_MIN_REQUEST_INTERVAL_MS;
   }
   const result = await runNodeTests({ files, cwd: workspaceRoot, env, onStdout: io.writeOut, onStderr: io.writeErr, spawnImpl });
   let requestsUsed = null;
@@ -318,6 +399,7 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
     await fs.rm(extra.usageFile, { force: true });
     await fs.rm(extra.usageFile + '.lock', { force: true });
   }
+  const liveActionTraces = command === 'live' ? parseLiveTraceOutput(result.stdout) : undefined;
   const report = {
     worker: loaded.spec.worker,
     specVersion: loaded.spec.specVersion,
@@ -330,8 +412,9 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
     tests: result.summary,
     useCaseIds: loaded.useCasesDocument.useCases.filter(item => item.status !== 'deprecated').map(item => item.id),
     chatRequestsUsed: requestsUsed,
-    ...(command === 'live' ? { requestMetric: 'chat_http_requests', healthPreflight: extra.healthPreflight } : {}),
-    ...(command === 'live' ? { liveTarget: extra.target, endpointHost: extra.endpointHost, maxRequests: extra.maxRequests } : {}),
+    ...(command === 'live' ? { requestMetric: 'chat_http_requests', healthPreflight: extra.healthPreflight, providerCanary: extra.providerCanary } : {}),
+    ...(command === 'live' ? { liveTarget: extra.target, endpointHost: extra.endpointHost, maxRequests: extra.maxRequests, minRequestIntervalMs: extra.minRequestIntervalMs } : {}),
+    ...(command === 'live' ? { liveDiagnostics: { actionTraces: liveActionTraces, traceCount: liveActionTraces.length } } : {}),
     noAutomaticRetries: true
   };
   const filename = await writeReport(loaded.packagePath, report);
@@ -368,7 +451,7 @@ async function syncPackage({ loaded, worker }) {
   return { worker, useCases: merged.length, actions: loaded.manifest.actions.length };
 }
 
-export async function runQaCli(args, { workspaceRoot = process.cwd(), io = {}, spawnImpl = spawn, fetchImpl = fetch } = {}) {
+export async function runQaCli(args, { workspaceRoot = process.cwd(), io = {}, spawnImpl = spawn, fetchImpl = fetch, sleepImpl = sleep } = {}) {
   const output = {
     log: io.log ?? (message => console.log(message)),
     writeOut: io.writeOut ?? (chunk => stdout.write(chunk)),
@@ -414,5 +497,5 @@ export async function runQaCli(args, { workspaceRoot = process.cwd(), io = {}, s
     output.log(`Synchronized ${result.worker}: ${result.actions} actions · ${result.useCases} use cases. Approved use cases were preserved.`);
     return result;
   }
-  return runSuite({ command, loaded, workspaceRoot: roots.workspaceRoot, values, io: output, spawnImpl, fetchImpl });
+  return runSuite({ command, loaded, workspaceRoot: roots.workspaceRoot, values, io: output, spawnImpl, fetchImpl, sleepImpl });
 }

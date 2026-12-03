@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callFalcoWorkflow } from '../../../lib/live-client.mjs';
+import { callFalcoWorkflow, getLiveCircuitState } from '../../../lib/live-client.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = async name => JSON.parse(await fs.readFile(path.join(packageRoot, name), 'utf8'));
@@ -28,7 +28,12 @@ function simulatedResultData(actionId, sourceData = {}) {
 }
 
 for (const useCase of runnable) {
-  test(`live use-case evaluation: ${useCase.id}`, async () => {
+  test(`live use-case evaluation: ${useCase.id}`, async t => {
+    const circuit = getLiveCircuitState();
+    if (circuit.open) {
+      t.skip(`Skipped without sending a request: live QA circuit is open after ${circuit.source} failure (${circuit.code}); retry after approximately ${circuit.retryAfterSeconds}s.`);
+      return;
+    }
     const evaluation = useCase.liveEvaluation;
     const fixture = fixturesDocument.fixtures[useCase.id];
     const expectedSteps = useCase.workflow.steps;
@@ -41,7 +46,9 @@ for (const useCase of runnable) {
     assert.ok(expectedSteps.length >= 1 && expectedSteps.length <= 5, `${useCase.id} exceeds the live workflow safety limit.`);
 
     const confirmationEvents = [];
-    const workflow = await callFalcoWorkflow({
+    let workflow;
+    try {
+      workflow = await callFalcoWorkflow({
       message: `${evaluation.context}\nUser request: ${evaluation.prompt}`,
       actions: manifest.actions,
       maxSteps: useCase.workflow.maxSteps ?? expectedSteps.length,
@@ -67,7 +74,18 @@ for (const useCase of runnable) {
           message: `Synthetic QA result only. ${expected.expectedResult ?? 'The expected operation result is reflected in the returned fields.'} No Studio host handler or Cloudflare API was invoked.`
         };
       }
-    });
+      });
+    } catch (error) {
+      const safeMessage = String(error.message ?? error)
+        .replace(/\b[a-f0-9]{32}\b/gi, '[REDACTED_ID]')
+        .replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]')
+        .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
+        .replace(/sk-[A-Za-z0-9]{12,}/g, '[REDACTED_KEY]')
+        .slice(0, 600);
+      console.log(`FALCO_QA_TRACE ${JSON.stringify({ useCaseId: useCase.id, status: 'failed', actionTrace: error.actionTrace ?? [], error: safeMessage, errorCode: error.code ?? null, errorSource: error.source ?? null, errorHttpStatus: error.httpStatus ?? null, providerStatus: error.providerStatus ?? null, retryAfterSeconds: error.retryAfterSeconds ?? null, requestId: error.requestId ?? null })}`);
+      throw error;
+    }
+    console.log(`FALCO_QA_TRACE ${JSON.stringify({ useCaseId: useCase.id, status: 'completed', actionTrace: workflow.actionTrace ?? [] })}`);
 
     assert.equal(workflow.worker, useCasesDocument.worker);
     assert.deepEqual(workflow.steps.map(item => item.action.id), expectedSteps.map(step => step.actionId), `${useCase.id}: action sequence differs from the canonical workflow.`);

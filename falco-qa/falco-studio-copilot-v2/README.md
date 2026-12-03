@@ -40,6 +40,12 @@ The full non-live command including browser E2E is `npm run falco:qa:full`. Brow
 
 The 18-case suite sends real `/chat` requests to the recreated `falco-studio-copilot` Worker and uses synthetic action results. It tests model reasoning and workflow planning without executing any host action handler or Cloudflare mutation. Production use is limited to 60 chat HTTP requests, requires interactive exact-name and `PRODUCTION` confirmations, and never runs from `npm test` or `falco:qa:full`.
 
+Before the 18 cases, the CLI sends one side-effect-free provider canary. It must return a non-empty reply without proposing an action; otherwise the suite aborts before any use-case scenario. A complete benchmark is expected to use 45 chat HTTP requests: one canary plus 44 canonical workflow requests. The CLI enforces a minimum 8.5-second gap between request starts, including a full gap between the canary and the first scenario, to remain below the default 10 requests/minute/IP limit. Avoid using the same Worker from the same public IP while the benchmark is running.
+
+Worker-level `429 rate_limited` responses are distinguished from provider-level Gemini rate limits (`503 provider_rate_limited` with `providerStatus: 429`). The live circuit breaker stops after any explicit rate-limit response or two consecutive provider/network infrastructure failures; remaining scenarios are marked skipped without additional requests. No automatic retries occur.
+
+Each scenario emits a redacted action trace to TAP output and the JSON report, including proposed action IDs, safe parameter summaries, confirmation decisions, synthetic result statuses and any unexpected extra action. Account IDs, auth profile identifiers, credentials, tokens and secret-like values are redacted. Final-response assertions accept English and Spanish wording while keeping the exact action sequence and parameter assertions strict.
+
 Before the first live run, verify the already-created Worker (do not create another Worker):
 
 - `GET https://falco-studio-copilot.gtl-ai.workers.dev/health` returns HTTP 200;
