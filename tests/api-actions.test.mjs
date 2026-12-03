@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { normalizeActions, validateAction, validateActionResult } from '../templates/worker/src/action-contract.mjs';
 import { createActionController } from '../frontend-kit-template/actions/action-controller.js';
-import { createFalcoClient } from '../frontend-kit-template/core/falco-client.js';
+import { createFalcoClient, ACTION_CONTINUATION_MESSAGE, ACTION_RESULT_PREFIX, buildWorkflowHistory } from '../frontend-kit-template/core/falco-client.js';
 import { workspaceApiActions, workspaceApiHandlers } from '../frontend-kit-template/integration/api-actions.example.js';
 import { askActionProvider } from '../templates/worker/src/client-actions.mjs';
 import worker from '../templates/worker/src/index.mjs';
@@ -198,13 +198,14 @@ test('protocol 3 preserves the original user goal and compact action results thr
     if (index === proposals.length - 1) assert.equal(next.reply, 'All five steps completed and the findings are summarized.');
   }
   assert.equal(bodies.length, 6);
-  assert.ok(bodies.slice(1).every(body => body.message === original));
+  assert.ok(bodies.slice(1).every(body => body.message === ACTION_CONTINUATION_MESSAGE));
   for (const body of bodies.slice(1)) {
     assert.ok(body.history.some(item => item.role === 'user' && item.content === original), 'Original user goal must remain available to the model.');
     assert.ok(body.history.length <= 8);
   }
   assert.ok(bodies[5].history.some(item => item.content.includes('REC-1001')));
-  assert.ok(bodies[5].history.some(item => item.content.includes('REC-1004')));
+  assert.equal(bodies[5].actionResult.action.params.recordId,'REC-1004');
+  assert.ok(bodies[5].history.some(item => item.role === 'assistant' && item.content.includes('REC-1004')));
   assert.equal(client.pendingAction, null);
 });
 

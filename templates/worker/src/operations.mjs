@@ -14,7 +14,8 @@ export function budgetConfig(raw) {
     maintenance: value.maintenance, turnstile: value.turnstile, turnstileHostname: value.turnstile ? value.turnstileHostname.toLowerCase() : '' };
 }
 
-const empty = () => ({ calls: 0, ok: 0, failures: 0, quota: 0, inputTokens: 0, outputTokens: 0, meteredCalls: 0, kvReads: 0, latencyMs: 0 });
+const empty = () => ({ calls: 0, ok: 0, failures: 0, quota: 0, inputTokens: 0, outputTokens: 0, meteredCalls: 0,
+  logicalRequests:0, providerAttempts: 0, fallbackAttempts: 0, fallbackSuccesses: 0, kvReads: 0, latencyMs: 0 });
 const counter = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const periods = date => [date.slice(0, 10), date.slice(0, 7)];
 
@@ -36,18 +37,23 @@ export class FalcoBudget {
     });
   }
 
-  async record({ period, status, timing, usage, kvReads, breakerSeconds }) {
+  async record({ period, status, timing, usage, kvReads, breakerSeconds, providerAttempts = 0, fallbackAttempts = 0, fallbackSuccesses = 0,
+    logicalRequests = 1, quotaEvents }) {
     return this.storage.transaction(async transaction => {
       const updates = {};
       for (const key of periods(period)) {
         const metrics = await transaction.get(key) ?? empty();
         metrics[status === 'ok' ? 'ok' : 'failures']++;
-        if (status === 'provider_rate_limited') metrics.quota++;
-        if (usage) {
+        metrics.logicalRequests = counter(metrics.logicalRequests) + counter(logicalRequests);
+        metrics.quota += counter(quotaEvents ?? (status === 'provider_rate_limited' ? 1 : 0));
+        if (usage && Number.isSafeInteger(usage.input) && Number.isSafeInteger(usage.output)) {
           metrics.meteredCalls++;
           metrics.inputTokens += counter(usage.input);
           metrics.outputTokens += counter(usage.output);
         }
+        metrics.providerAttempts = counter(metrics.providerAttempts) + counter(providerAttempts);
+        metrics.fallbackAttempts = counter(metrics.fallbackAttempts) + counter(fallbackAttempts);
+        metrics.fallbackSuccesses = counter(metrics.fallbackSuccesses) + counter(fallbackSuccesses);
         metrics.kvReads += counter(kvReads);
         metrics.latencyMs += counter(timing);
         updates[key] = metrics;

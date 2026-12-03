@@ -4,7 +4,7 @@
  * To build a completely custom UI, import createFalcoClient directly (see AGENT_GUIDE.md).
  */
 import { createFalcoClient } from '../core/falco-client.js';
-import { runSequentialActionWorkflow } from '../core/falco-workflow.js';
+import { runSequentialActionWorkflow, confirmBoundAction } from '../core/falco-workflow.js';
 import { falcoConfig } from '../config/falco.config.js';
 import { createActionController } from '../actions/action-controller.js';
 import { falcoActions } from '../actions/actions.manifest.js';
@@ -107,10 +107,12 @@ export async function mountFalcoWidget(target, overrides = {}) {
       execute: async (currentAction, currentRequestId) => {
         const spec = actions.definition(currentAction.id);
         if (!spec) throw new Error('This Studio action is not configured in the local application.');
-        const confirmed = spec.requiresConfirmation ? await confirmAction(currentAction, spec) : false;
+        const confirmed = spec.requiresConfirmation ? await confirmBoundAction({action:currentAction, requestId:currentRequestId,
+          getContext:config.confirmationSnapshot || (action => config.confirmationContext?.(action,spec) ?? null),
+          confirm:action => confirmAction(action,spec)}) : false;
         if (destroyed) return { stop: true };
         return spec.requiresConfirmation && !confirmed
-          ? { result: { requestId: currentRequestId, action: currentAction, status: 'cancelled' } }
+          ? { result: { requestId: currentRequestId, action: currentAction, status: 'cancelled', message:'Operation not executed: confirmation was declined or the local operation context changed.' } }
           : actions.dispatch(currentAction, { requestId: currentRequestId, confirmed, signal: lifecycle.signal, timeoutMs: config.actionTimeoutMs ?? 30000 });
       },
       complete: async result => {

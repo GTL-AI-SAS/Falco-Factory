@@ -35,7 +35,8 @@ export class FalcoLiveError extends Error {
       retryAfterSeconds: this.retryAfterSeconds ?? null,
       requestId: this.requestId ?? null,
       retryable: this.retryable ?? false,
-      circuitOpened: this.circuitOpened ?? false
+      circuitOpened: this.circuitOpened ?? false,
+      ...(this.providerDiagnostics?{providerDiagnostics:this.providerDiagnostics}:{})
     };
   }
 }
@@ -208,6 +209,22 @@ export function resetLiveBudgetForTests() {
 }
 export function liveBudgetUsage() { return requestCount; }
 
+// Keep only bounded, non-content provider metadata. Older runtimes return null;
+// do not infer provider attempts from logical chat requests.
+export function summarizeProviderDiagnostics(raw) {
+  if (!raw || !Array.isArray(raw.attempts) || raw.attempts.length > 2) return null;
+  const provider = value => ['gemini','openai','anthropic','mock'].includes(value) ? value : null;
+  const code = value => typeof value === 'string' && /^provider_[a-z_]{1,48}$/.test(value) ? value : null;
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const attempts = raw.attempts.map(a => ({provider:provider(a?.provider), fallback:a?.fallback===true,
+    attempted:a?.attempted!==false, status:['success','failure'].includes(a?.status)?a.status:null,
+    errorCode:code(a?.errorCode), upstreamStatus:Number.isInteger(a?.upstreamStatus)&&a.upstreamStatus>=100&&a.upstreamStatus<=599?a.upstreamStatus:null,
+    durationMs:count(a?.durationMs), retryAfterSeconds:count(a?.retryAfterSeconds), ...(count(a?.usage?.input)!==null&&count(a?.usage?.output)!==null?{usage:{input:a.usage.input,output:a.usage.output}}:{})}));
+  return { finalProvider:provider(raw.finalProvider), fallbackAttempted:raw.fallbackAttempted===true||raw.attempted===true,
+    fallbackUsed:raw.fallbackUsed===true||raw.used===true, fallbackReason:code(raw.fallbackReason??raw.reason),
+    fallbackSkipped:code(raw.fallbackSkipped??raw.skipped), attempts, providerAttempts:attempts.filter(a=>a.attempted).length, totalDurationMs:count(raw.totalDurationMs) };
+}
+
 function responseError(response, body) {
   const code = typeof body?.error === 'string' ? body.error : 'unknown_error';
   const source = classifyFailureSource(response.status, body);
@@ -215,7 +232,7 @@ function responseError(response, body) {
   const requestId = typeof body?.requestId === 'string' ? body.requestId : response.headers?.get?.('X-Falco-Request-Id') ?? null;
   const providerStatus = Number.isInteger(body?.providerStatus) ? body.providerStatus : null;
   const retryable = body?.retryable === true || response.status === 429 || response.status >= 500;
-  const details = { httpStatus: response.status, code, source, providerStatus, retryAfterSeconds, requestId, retryable };
+  const details = { httpStatus: response.status, code, source, providerStatus, retryAfterSeconds, requestId, retryable, providerDiagnostics:summarizeProviderDiagnostics(body?.fallback) };
   return new FalcoLiveError(
     `Falco live evaluation returned HTTP ${response.status} (${code}; source=${source}${retryAfterSeconds ? `; retryAfter=${retryAfterSeconds}s` : ''}${requestId ? `; requestId=${requestId}` : ''}).`,
     details
@@ -226,7 +243,7 @@ function responseError(response, body) {
  * One explicitly authorized, side-effect-free provider canary. The CLI runs it
  * after the production confirmation and counts it against the same request cap.
  */
-export async function runLiveProviderCanary({ endpoint, actionProtocol = 3, fetchImpl = fetch, timeoutMs = 20000, authorized = false } = {}) {
+export async function runLiveProviderCanary({ endpoint, actionProtocol = 3, fetchImpl = fetch, timeoutMs = 28000, authorized = false } = {}) {
   if (authorized !== true) throw new Error('Provider canary is locked; it requires the CLI live authorization gate.');
   let url;
   try { url = new URL(endpoint); } catch { throw new Error('Provider canary endpoint is invalid.'); }
@@ -259,12 +276,12 @@ export async function runLiveProviderCanary({ endpoint, actionProtocol = 3, fetc
   if (!response.ok) throw responseError(response, body);
   if (!body || typeof body.reply !== 'string' || !body.reply.trim()) {
     throw new FalcoLiveError('Provider canary received an empty or invalid chat reply.', {
-      httpStatus: response.status, code: 'invalid_reply', source: 'worker', retryable: false
+      httpStatus: response.status, code: 'invalid_reply', source: 'worker', retryable: false,providerDiagnostics:summarizeProviderDiagnostics(body?.providerDiagnostics)
     });
   }
   if (body.action) {
     throw new FalcoLiveError('Provider canary unexpectedly proposed an action; benchmark aborted before use-case evaluation.', {
-      httpStatus: response.status, code: 'unexpected_action', source: 'model', retryable: false
+      httpStatus: response.status, code: 'unexpected_action', source: 'model', retryable: false,providerDiagnostics:summarizeProviderDiagnostics(body?.providerDiagnostics)
     });
   }
   return {
@@ -272,12 +289,13 @@ export async function runLiveProviderCanary({ endpoint, actionProtocol = 3, fetc
     httpStatus: response.status,
     replyLength: body.reply.trim().length,
     actionProposed: false,
+    ...(body.providerDiagnostics?{providerDiagnostics:summarizeProviderDiagnostics(body.providerDiagnostics)}:{}),
     requestId: typeof body.requestId === 'string' ? body.requestId : response.headers?.get?.('X-Falco-Request-Id') ?? null
   };
 }
 
 /** Budgeted, rate-aware, no-retry client for explicitly authorized live evaluation tests. */
-export async function callFalcoChat({ message, history = [], actionResult, actionProtocol, fetchImpl = fetch, timeoutMs = 20000 } = {}) {
+export async function callFalcoChat({ message, history = [], actionResult, actionProtocol, fetchImpl = fetch, timeoutMs = 28000 } = {}) {
   const config = assertLiveAuthorized();
   if (isLiveCircuitOpen()) throw new FalcoCircuitOpenError(currentCircuitState());
   if (typeof message !== 'string' || !message.trim() || message.length > 2000) throw new Error('Live QA message must contain 1–2,000 characters.');
@@ -321,7 +339,7 @@ export async function callFalcoChat({ message, history = [], actionResult, actio
   if (!body || typeof body.reply !== 'string' || !body.reply.trim()) {
     throw new FalcoLiveError('Falco live evaluation returned an invalid or empty reply.', {
       httpStatus: response.status, code: 'invalid_reply', source: 'worker', retryable: false,
-      requestId: response.headers?.get?.('X-Falco-Request-Id') ?? null
+      requestId: response.headers?.get?.('X-Falco-Request-Id') ?? null,providerDiagnostics:summarizeProviderDiagnostics(body?.providerDiagnostics)
     });
   }
   return body;
@@ -359,6 +377,34 @@ function attachActionTrace(error, trace) {
   return target;
 }
 
+// A dedicated per-run file is independent of Node's TAP/spec formatting and
+// records the outcome only after every scenario assertion has run.
+export async function recordLiveScenario(record) {
+  const line = JSON.stringify(record);
+  if (process.env.FALCO_QA_TRACE_FILE) {
+    await fs.appendFile(process.env.FALCO_QA_TRACE_FILE, line + '\n', {mode:0o600});
+  }
+  // Retain human-visible diagnostics and compatibility with older report readers.
+  console.log('FALCO_QA_TRACE ' + line);
+}
+
+export function safeScenarioFailure(error, stage) {
+  const safeMessage = String(error?.message ?? error)
+    .replace(/\b[a-f0-9]{32}\b/gi, '[REDACTED_ID]')
+    .replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]')
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
+    .replace(/sk-[A-Za-z0-9_-]{12,}/g, '[REDACTED_KEY]')
+    .slice(0,600);
+  const safeCode = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value) ? value : null;
+  const code = safeCode(error?.code);
+  const source = safeCode(error?.source);
+  const category = (source && source !== 'model') || /budget|circuit/i.test(code ?? '') || /(?:request budget|budget lock|usage ledger)/i.test(safeMessage)
+    ? 'infrastructure' : stage === 'response_assertions' ? 'response_quality' : stage === 'configuration' ? 'configuration' : 'reasoning';
+  return {category, stage, error:safeMessage, errorCode:code, errorSource:source,
+    errorHttpStatus:error?.httpStatus ?? null, providerStatus:error?.providerStatus ?? null,
+    retryAfterSeconds:error?.retryAfterSeconds ?? null, ...(error?.providerDiagnostics?{providerDiagnostics:error.providerDiagnostics}:{}), requestId:typeof error?.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(error.requestId) ? error.requestId : null};
+}
+
 async function loadActionContract() {
   const candidates = [
     new URL('../../actions/action-contract.js', import.meta.url),
@@ -380,19 +426,37 @@ async function loadActionContract() {
 export async function callFalcoWorkflow({ message, history = [], actions, simulateResult, confirm = async () => false, maxSteps = 5, fetchImpl = fetch } = {}) {
   const config = assertLiveAuthorized();
   if (config.actionProtocol !== 3) throw new Error('Live workflow evaluation requires a Worker configured for action protocol v3.');
+  return runSimulatedWorkflow({message,history,actions,simulateResult,confirm,maxSteps,worker:config.worker,
+    chat: payload => callFalcoChat({...payload,fetchImpl})});
+}
+
+// Internal transport-independent workflow engine. Production callers still pass
+// through the authorization, pacing, budget and circuit gates above.
+export async function runSimulatedWorkflow({message, history = [], actions, simulateResult, confirm = async () => false, maxSteps = 5, worker, chat} = {}) {
+  if (typeof chat !== 'function' || typeof worker !== 'string') throw new Error('A registered workflow transport is required.');
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > 5) throw new Error('Live workflow maxSteps must be between 1 and 5.');
   if (typeof simulateResult !== 'function') throw new Error('Live workflow evaluation requires a deterministic simulated result callback.');
   const contract = await loadActionContract();
   const normalized = contract.normalizeActions(actions);
-  const baseHistory = history.slice(-Math.max(0, 8 - (maxSteps + 2)));
+  const available = Math.max(0, 8 - (maxSteps + 2));
+  const baseHistory = available ? history.slice(-available) : [];
+  // Use exactly the same history assembly as the real widget, including in an
+  // exported frontend kit (whose root differs from Factory's repository).
+  const clientUrl = new URL('../../core/falco-client.js', import.meta.url);
+  let context;
+  try { context = await import(clientUrl.href); }
+  catch (error) {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    context = await import(new URL('../../frontend-kit-template/core/falco-client.js', import.meta.url).href);
+  }
   const original = message.trim();
   const results = [];
-  const signatures = new Set();
+  const signatures = new Set(), requestIds = new Set();
   const actionTrace = [];
   let response;
   try {
-    response = await callFalcoChat({ message: original, history, actionProtocol: 3, fetchImpl });
-    actionTrace.push({ request: 1, stage: 'initial_user_message', proposedAction: summarizeAction(response.action), finalReply: !response.action });
+    response = await chat({ message: original, history, actionProtocol: 3 });
+    actionTrace.push({ request: 1, stage: 'initial_user_message', proposedAction: summarizeAction(response.action), finalReply: !response.action, ...(response.providerDiagnostics?{providerDiagnostics:summarizeProviderDiagnostics(response.providerDiagnostics)}:{}) });
     let step = 0;
     while (response.action) {
       const proposed = summarizeAction(response.action);
@@ -400,13 +464,15 @@ export async function callFalcoWorkflow({ message, history = [], actions, simula
         actionTrace.push({ request: step + 1, stage: 'safety_limit', proposedAction: proposed, reason: 'model_proposed_action_beyond_expected_step_limit' });
         throw new Error(`Live workflow exceeded its ${maxSteps}-step safety limit; unexpected additional action: ${proposed?.id ?? 'unknown'} ${JSON.stringify(proposed?.params ?? {})}.`);
       }
-      if (typeof response.actionRequestId !== 'string' || !response.actionDefinition) throw new Error('Live Worker returned an action without server-owned request metadata.');
+      if (!contract.requestIdValid(response.actionRequestId) || !response.actionDefinition) throw new Error('Live Worker returned an action without server-owned request metadata.');
       const action = contract.validateAction(response.action, normalized);
       const spec = action && normalized.find(item => item.id === action.id);
       const definition = contract.normalizeActions([response.actionDefinition])[0];
       if (!action || !spec || !contract.interactiveAction(spec) || JSON.stringify(definition) !== JSON.stringify(spec)) throw new Error('Live Worker proposed an action outside the registered manifest.');
       const signature = JSON.stringify(action);
       if (signatures.has(signature)) throw new Error(`Live Worker repeated an identical action in one workflow: ${action.id}.`);
+      if (requestIds.has(response.actionRequestId)) throw new Error('Live Worker reused a completed action request ID.');
+      requestIds.add(response.actionRequestId);
       signatures.add(signature);
       const approved = spec.requiresConfirmation ? await confirm({ action, spec, step: step + 1 }) === true : true;
       const traceStep = {
@@ -432,17 +498,16 @@ export async function callFalcoWorkflow({ message, history = [], actions, simula
       if (!contract.validateActionResult(actionResult, normalized)) throw new Error(`Simulated result for ${action.id} violates its public result contract.`);
       results.push(actionResult);
       step++;
-      const workflowHistory = [
-        ...baseHistory,
-        { role: 'user', content: original.slice(0, 1000) },
-        ...results.map(item => ({ role: 'assistant', content: ('Action result: ' + JSON.stringify({ action: item.action.id, status: item.status, data: item.data ?? {}, message: item.message ?? '' })).slice(0, 1000) }))
-      ].slice(-8);
-      response = await callFalcoChat({ message: original, history: workflowHistory, actionResult, actionProtocol: 3, fetchImpl });
-      actionTrace.push({ request: step + 1, stage: 'after_action_result', completedAction: summarizeAction(action), simulatedResultStatus: simulated.status, proposedAction: summarizeAction(response.action), finalReply: !response.action });
+      const workflowHistory = context.buildWorkflowHistory({baseHistory, original, results:results.slice(0,-1), proposal:actionResult.action, maxHistory:8});
+      response = await chat({ message: context.ACTION_CONTINUATION_MESSAGE, history: workflowHistory, actionResult, actionProtocol: 3 });
+      actionTrace.push({ request: step + 1, stage: 'after_action_result', completedAction: summarizeAction(action), simulatedResultStatus: simulated.status, proposedAction: summarizeAction(response.action), finalReply: !response.action, ...(response.providerDiagnostics?{providerDiagnostics:summarizeProviderDiagnostics(response.providerDiagnostics)}:{}) });
       if (actionResult.status !== 'success' && response.action) throw new Error('Live Worker continued after a non-success action result.');
     }
+    const providerReports=actionTrace.map(step=>step.providerDiagnostics).filter(Boolean);
+    const providerDiagnosticsComplete=providerReports.length===results.length+1;
+    const providerCalls=providerDiagnosticsComplete?providerReports.reduce((sum,report)=>sum+(report.providerAttempts??0),0):null;
     return {
-      worker: config.worker,
+      worker,
       reply: response.reply,
       steps: results,
       stepCount: results.length,
@@ -450,11 +515,13 @@ export async function callFalcoWorkflow({ message, history = [], actions, simula
       resultMode: 'simulated',
       hostHandlersExecuted: false,
       cloudflareMutations: false,
-      modelCalls: null,
-      providerCalls: null,
+      modelCalls: providerCalls,
+      providerCalls,
+      providerDiagnosticsComplete,
       actionTrace
     };
   } catch (error) {
+    if(error?.providerDiagnostics) actionTrace.push({stage:'provider_failure',providerDiagnostics:error.providerDiagnostics});
     throw attachActionTrace(error, actionTrace);
   }
 }

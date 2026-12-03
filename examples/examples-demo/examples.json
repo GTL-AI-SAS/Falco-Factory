@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0",
+  "libraryVersion": "1.0.0",
+  "enabled": true,
+  "maxRetrieved": 3,
+  "contextBudgetTokens": 2000,
+  "examples": [
+    {
+      "id": "DEMO-HOURS-01",
+      "tags": ["opening", "hours", "weekend", "schedule"],
+      "stage": "initial-request",
+      "user": "What are the weekend opening hours?",
+      "steps": [],
+      "finalReply": "I do not have confirmed weekend opening hours. Please check the current published schedule.",
+      "lesson": "Do not invent opening hours; use actual knowledge when available."
+    },
+    {
+      "id": "DEMO-BOOKING-02",
+      "tags": ["booking", "reservation", "date", "clarification"],
+      "stage": "clarification",
+      "user": "Could you help me plan a reservation?",
+      "steps": [],
+      "outcome": "clarification",
+      "finalReply": "Which date and party size are you considering?",
+      "lesson": "Ask for necessary missing details without claiming a reservation was made."
+    },
+    {
+      "id": "DEMO-CANCEL-03",
+      "tags": ["cancel", "stop", "request"],
+      "stage": "cancellation",
+      "user": "Never mind, please stop planning my reservation.",
+      "steps": [],
+      "outcome": "cancelled",
+      "finalReply": "I will stop planning the reservation. No booking was made.",
+      "lesson": "Respect cancellation and do not claim that an external booking was cancelled."
+    }
+  ]
+}

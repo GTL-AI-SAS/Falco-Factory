@@ -9,7 +9,7 @@ export const falcoConfig = Object.freeze({
   launcherLabel: "Falco Copilot",
   welcomeMessage: "I'm Falco Studio Copilot. I can inspect your local Falco projects, Cloudflare connections and deployed falco-* Workers, explain diagnostics, and help with operations that require your confirmation.",
   placeholder: "Ask about your projects, Workers or Studio…",
-  timeoutMs: 22000,
+  timeoutMs: 28000,
   actionTimeoutMs: 120000,
   maxHistory: 8,
   actionProtocol: 3,

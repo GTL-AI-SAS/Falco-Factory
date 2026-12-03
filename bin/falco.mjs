@@ -17,7 +17,7 @@ process.once('SIGTERM', () => aborter.abort());
 function usage() {
   console.log(`FALCO FACTORY v${VERSION}\n\n` +
 `Generate: npm run falco:new -- --name falco-example-workspace --business "Example Workspace" --provider anthropic --origin http://localhost:3000 --faq ./examples/workspace-assistant/faq.md --deploy\n\n` +
-`Options: --name --business --provider openai|gemini|anthropic --model --origin --origins --faq --instructions --actions ./examples/workspace-assistant/actions.json --knowledge-mode embedded|kv --output --deploy --dry-run --force --account-id --auth-profile --rate-limit --rate-namespace --clear-faq --clear-instructions --check-provider --observability\n` +
+`Options: --name --business --provider openai|gemini|anthropic --model --origin --origins --faq --instructions --actions ./examples/workspace-assistant/actions.json --examples ./examples.json --knowledge-mode embedded|kv --output --deploy --dry-run --force --account-id --auth-profile --rate-limit --rate-namespace --clear-faq --clear-instructions --check-provider --observability --fallback-enabled --fallback-provider openai|gemini|anthropic --fallback-model MODEL --fallback-on-rate-limit\n` +
 `Smoke:    npm run falco:smoke -- --url https://my-worker.example.workers.dev --chat [--business "Name"]\n` +
 `Auth:     npm run falco:auth:status | npm run falco:auth:secure\n\n` +
 `--dry-run previews and does not write files. --force backs up the same project before regeneration. Remote updates require a matching deployment baseline.\nQA: falco qa list|validate|product|sync|contract|simulate|browser|live --worker falco-name [options]\nDoctor: falco doctor [--cloud]\nRecover interrupted regeneration: falco recover <absolute-project-path> <backup-id>\n`);
@@ -166,7 +166,7 @@ async function main() {
     return;
   }
   let result;
-  try { result = await deploy(c, { preserveSecret: generated.exists && !process.env.FALCO_PROVIDER_API_KEY, signal: aborter.signal }); }
+  try { result = await deploy(c, { preserveSecret: generated.exists && !process.env.FALCO_PROVIDER_API_KEY, preserveFallbackSecret: generated.exists && !process.env.FALCO_FALLBACK_API_KEY, signal: aborter.signal }); }
   catch (e) {
     console.error(`Deployment NOT completed: ${e.message}`);
     console.error(`Generated files remain at ${c.output}`);

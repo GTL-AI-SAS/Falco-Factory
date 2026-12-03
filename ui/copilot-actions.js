@@ -111,15 +111,8 @@ export function createStudioCopilotHandlers(context = {}) {
     let payload;
     let provider = '';
     if (mode === 'update') {
-      let project = getManagedProject();
-      if (!project || project.name !== workerName) {
-        const listed = await api('/api/projects', { signal });
-        const local = (listed.projects || []).find(item => item.name === workerName);
-        if (!local) throw new Error(`No local project is linked to ${workerName}.`);
-        await loadManagedProject(local.folder);
-        project = getManagedProject();
-      }
-      if (!project || project.name !== workerName) throw new Error(`Open ${workerName} in Manage before updating it.`);
+      const project = getManagedProject();
+      if (!project || project.name !== workerName) throw new Error(`Open ${workerName} in Manage before confirming its unsaved edits.`);
       const changes = getManageChanges();
       const edits = getManageEdits();
       if (changes.actionsInvalid) throw new Error('The Actions manifest has invalid JSON. Fix it in Manage before updating.');
@@ -152,7 +145,9 @@ export function createStudioCopilotHandlers(context = {}) {
     requireWorker(workerName);
     if (acknowledge !== 'DELETE LOCAL COPY') throw new Error('Local deletion requires the exact DELETE LOCAL COPY acknowledgement.');
     const listed = await api('/api/projects');
-    const project = (listed.projects || []).find(item => item.name === workerName);
+    const matching = (listed.projects || []).filter(item => item.name === workerName);
+    if (matching.length > 1) throw new Error('Multiple local copies have this Worker name. Select and delete the exact folder in Manage.');
+    const project = matching[0];
     if (!project) throw new Error(`No local copy of ${workerName} was found. Nothing was deleted.`);
     const detail = await api(`/api/projects/${encodeURIComponent(requireFolder(project.folder))}`);
     const current = detail.project;
@@ -241,7 +236,7 @@ export function createStudioCopilotHandlers(context = {}) {
       const profile = profileFor(authProfile,getSelectedAuthProfile);
       const account = accountId ? requireAccount(accountId) : '';
       const result = await api('/api/connections/verify', { method:'POST', data:{ authProfile:profile, ...(account ? {accountId:account} : {}) }, signal });
-      return { ok:true, data:{
+      return { ok:result.connected === true && result.permissions?.workersRead?.status === 'passed', data:{
         authProfile:profile || 'Legacy default',
         accountId:result.selectedAccount || '',
         connected:result.connected === true,
@@ -271,7 +266,8 @@ export function createStudioCopilotHandlers(context = {}) {
       const query = withProfile(new URLSearchParams({ accountId:account }),profile);
       const suffix = query.size ? '?' + query.toString() : '';
       const result = await api('/api/cloudflare/workers' + suffix, { signal });
-      const resolvedAccount = requireAccount(result.accountId || account);
+      const resolvedAccount = requireAccount(result.accountId);
+      if (resolvedAccount.toLowerCase() !== account.toLowerCase()) throw new Error('Cloudflare account mismatch. Inventory was not accepted.');
       const names = (result.workers || []).slice(0,25).map(item => `${clipped(item.name,63)}${item.source === 'linked' ? ' (linked locally)' : ''}`).join('\n');
       return { ok:true, data:{ accountId:resolvedAccount, workerCount:(result.workers || []).length,
         workerNames:clipped(names || 'No falco-* Workers found in this account.',700), inventoryComplete:result.inventoryComplete === true },

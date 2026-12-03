@@ -1478,3 +1478,9 @@ summary:hover { color: var(--mint); }
   .falco { right: 12px; bottom: 12px; }
   .falco__panel { width: calc(100vw - 24px); height: min(72dvh, 590px); }
 }
+
+/* Release E local experiment report viewer */
+#labExperimentCommand { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--border, #50545c); border-radius: 6px; }
+#labExperimentResults details { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border, #50545c); border-radius: 6px; }
+#labExperimentResults summary { cursor: pointer; overflow-wrap: anywhere; }
+#labExperimentResults p { overflow-wrap: anywhere; }

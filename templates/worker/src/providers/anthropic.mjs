@@ -15,7 +15,7 @@ function normalizeMessages(history, message) {
   return messages;
 }
 
-export async function anthropicProvider({ env, instructions, history, message, report, fetcher = fetch }) {
+export async function anthropicProvider({ env, instructions, history, message, report, fetcher = fetch, timeoutMs = 12000, signal }) {
   if (!env.ANTHROPIC_API_KEY) throw new ProviderError('provider_not_configured', 503);
   const data = await postJson('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -30,7 +30,7 @@ export async function anthropicProvider({ env, instructions, history, message, r
       system: instructions,
       messages: normalizeMessages(history, message)
     })
-  }, fetcher);
+  }, fetcher, { timeoutMs, signal });
   providerUsage(data, env.PROVIDER, report);
   const output = data?.content?.filter(part => part.type === 'text' && typeof part.text === 'string').map(part => part.text).join('') || '';
   return assertUsableOutput(output, { finishReason: data?.stop_reason === 'max_tokens' ? 'MAX_TOKENS' : null });

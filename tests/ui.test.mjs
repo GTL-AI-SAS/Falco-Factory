@@ -58,6 +58,22 @@ test('Falco creation always canonicalizes one mandatory falco- prefix', () => {
   assert.equal(repeated.name, 'falco-example-workspace');
 });
 
+test('Create form persists an optional independent fallback provider/model without storing its key',()=>{
+  const c=configFromForm({...baseline,name:'fallback-demo',fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-fallback',fallbackOnRateLimit:true});
+  assert.equal(c.fallbackEnabled,true);assert.equal(c.fallbackProvider,'openai');assert.equal(c.fallbackModel,'gpt-fallback');
+  assert.equal(c.fallbackOnRateLimit,true);assert.equal(JSON.stringify(c).includes('API_KEY'),false);
+  assert.throws(()=>configFromForm({...baseline,fallbackEnabled:true,fallbackProvider:'mock',fallbackModel:'mock-v1'}),/fallback/i);
+});
+
+test('Studio exposes separate fallback provider controls in Create and Manage',async t=>{
+  const env=await withServer(t);const html=await(await fetch(env.url)).text();
+  for(const id of ['createFallbackEnabled','createFallbackProvider','createFallbackModel','createFallbackKey','createFallbackOnRateLimit','createFallbackPrecheck',
+    'manageFallbackEnabled','managedFallbackProviderEdit','managedFallbackModelEdit','managedFallbackKeyEdit','manageFallbackOnRateLimit','manageFallbackPrecheck','rotateFallbackKey'])
+    assert.match(html,new RegExp(`id="${id}"`),id);
+  assert.match(html,/FALLBACK_API_KEY/);
+  assert.match(html,/same-provider fallback may share/i);
+});
+
 test('Create form never inherits CLOUDFLARE_ACCOUNT_ID and deployment requires an explicit account selection', () => {
   const prior = process.env.CLOUDFLARE_ACCOUNT_ID;
   const environmentAccount = 'b'.repeat(32), selectedAccount = 'a'.repeat(32);
@@ -385,15 +401,18 @@ test('default mode never overwrites existing generated project', async t => {
 });
 
 test('UI deploy supplies key to Wrangler adapter without including it in job or generated files', async t => {
-  let capturedKey = '';
+  let capturedKey = '',capturedFallbackKey='',fallbackCheck;
   const accountId = 'a'.repeat(32);
   const env = await withServer(t, { runner: {
     session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
-    deploy: async (c, options) => { capturedKey = options.apiKey; options.logger('Authentication: OK'); assert.equal(c.accountId, accountId); return { status: 'deployed', url: 'https://falco-ui-ai.gtl-ai.workers.dev', secret: 'configured' }; },
+    testProvider:async args=>{fallbackCheck=args;return {ok:true};},
+    deploy: async (c, options) => { capturedKey = options.apiKey;capturedFallbackKey=options.fallbackApiKey; options.logger('Authentication: OK'); assert.equal(c.accountId, accountId); return { status: 'deployed', url: 'https://falco-ui-ai.gtl-ai.workers.dev', secret: 'configured' }; },
     smoke: async () => ({ health: { status: 'ok' }, chat: null }),
   } });
   const key = 'secret-UNIT-TEST-ONLY-do-not-persist';
-  const request = { ...baseline, name: 'falco-ui-ai', provider: 'openai', model: 'gpt-5.4-mini', accountId, apiKey: key, mode: 'deploy' };
+  const fallbackKey='fallback-UNIT-TEST-ONLY-do-not-persist';
+  const request = { ...baseline, name:'falco-ui-ai',provider:'openai',model:'gpt-5.4-mini',accountId,apiKey:key,mode:'deploy',
+    fallbackEnabled:true,fallbackProvider:'anthropic',fallbackModel:'claude-sonnet-5-5',fallbackApiKey:fallbackKey,fallbackPrecheck:true };
   const started = await env.post('/api/jobs', request);
   assert.equal(started.code, 202);
   assert.ok(!JSON.stringify(started.body).includes(key));
@@ -401,9 +420,11 @@ test('UI deploy supplies key to Wrangler adapter without including it in job or 
   assert.equal(job.status, 'deployed');
   assert.equal(job.verification.health, true);
   assert.equal(capturedKey, key);
+  assert.equal(capturedFallbackKey,fallbackKey);assert.equal(fallbackCheck.provider,'anthropic');assert.equal(fallbackCheck.model,'claude-sonnet-5-5');
   assert.ok(!JSON.stringify(job).includes(key));
+  assert.ok(!JSON.stringify(job).includes(fallbackKey));
   const generated = await fs.readFile(path.join(env.tmp, '.generated', request.name, 'wrangler.json'), 'utf8');
-  assert.ok(!generated.includes(key));
+  assert.ok(!generated.includes(key));assert.ok(!generated.includes(fallbackKey));
 });
 
 test('Create deployment endpoint rejects a missing account even when the launcher exports a default account', async t => {

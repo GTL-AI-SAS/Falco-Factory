@@ -1,9 +1,10 @@
-# Falco Factory v1.11.5 — Copilot integration QA update
+# Falco Factory v1.12.1 — Release E
 
-1. Close Falco Studio.
-2. Back up the repository and local project data, especially `.generated/`, `.falco-operations/`, `.falco-connections.json` and `.falco-test-lab/`.
-3. Extract the release ZIP into the Falco Factory repository root (the folder containing `package.json`).
-4. Preserve local project data and connection configuration; they are intentionally excluded from the release ZIP.
-5. Run `npm test`.
+Prefer the checksum-verified Release E surgical patch against Factory 1.12.0 (Release D). See [RELEASE_E.md](RELEASE_E.md) for controlled experiments, safety boundaries, verification and interpretation.
 
-The new Copilot was already created through Falco Studio as `falco-studio-copilot`. It reuses the exact name of the previous deployment, which the owner deleted before recreation. The `v2` label refers only to this repository's integration/QA package revision. Do not create another Worker. See `INSTALL_COPILOT_V2.md` and `falco-qa/falco-studio-copilot-v2/tests/live/README.md` for verification and test instructions. This source update does not deploy or modify any Cloudflare Worker.
+1. Close Falco Studio; back up `.generated/`, `.falco-operations/`, `.falco-connections.json`, `.falco-test-lab/` and other local project data.
+2. Extract the patch separately; from the repository root run `node "C:\path\to\patch\apply-release-e.mjs" .`.
+3. Run `npm.cmd run falco:qa:experiment:test`, `npm.cmd run falco:qa:core:v2`, and `npm.cmd run falco:check-examples`.
+4. Open Studio normally. Select the saved `falco-studio-copilot` project; under Test Lab choose Intelligence experiments. Start with a plan-only command; see Release E for exact commands and how to set a dedicated test key securely.
+
+The full archive is a clean source release, not a local project-data backup. Apply earlier patches in order if you are not on Release D. No production deployment is needed for Release E; the Worker runtime remains 1.12.0. Existing Workers still need the authorized Release D runtime upgrade to use fallback, and Release C examples must be explicitly activated if desired on production. Do not recreate the existing Copilot.

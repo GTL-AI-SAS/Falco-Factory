@@ -288,9 +288,14 @@ test('live workflow evaluation simulates sequential action results without execu
   ];
   const ids = ['11111111-1111-4111-a111-111111111111','22222222-2222-4222-a222-222222222222'];
   const responses = [
-    { reply:'Opening Create.', action:{id:'demo.navigate',params:{view:'create'}}, actionRequestId:ids[0], actionDefinition:actions[0] },
-    { reply:'Create is open; configure the form.', action:{id:'demo.configure',params:{workerName:'falco-test-final-2',provider:'gemini'}}, actionRequestId:ids[1], actionDefinition:actions[1] },
-    { reply:'The Create form is configured. No project was generated or deployed.' }
+    { reply:'Opening Create.', action:{id:'demo.navigate',params:{view:'create'}}, actionRequestId:ids[0], actionDefinition:actions[0],
+      providerDiagnostics:{finalProvider:'gemini',fallbackAttempted:false,fallbackUsed:false,attempts:[{provider:'gemini',attempted:true,status:'success',durationMs:100}],totalDurationMs:100} },
+    { reply:'Create is open; configure the form.', action:{id:'demo.configure',params:{workerName:'falco-test-final-2',provider:'gemini'}}, actionRequestId:ids[1], actionDefinition:actions[1],
+      providerDiagnostics:{finalProvider:'openai',fallbackAttempted:true,fallbackUsed:true,fallbackReason:'provider_timeout',attempts:[
+        {provider:'gemini',attempted:true,fallback:false,status:'failure',errorCode:'provider_timeout',upstreamStatus:504,durationMs:100},
+        {provider:'openai',attempted:true,fallback:true,status:'success',durationMs:50}],totalDurationMs:150} },
+    { reply:'The Create form is configured. No project was generated or deployed.',
+      providerDiagnostics:{finalProvider:'gemini',fallbackAttempted:false,fallbackUsed:false,attempts:[{provider:'gemini',attempted:true,status:'success',durationMs:80}],totalDurationMs:80} }
   ];
   const bodies = [];
   const workflow = await callFalcoWorkflow({ message:'Active Studio view: connections. Create falco-test-final-2 using Gemini.', actions,
@@ -302,6 +307,7 @@ test('live workflow evaluation simulates sequential action results without execu
   });
   assert.deepEqual(workflow.steps.map(item => item.action.id),['demo.navigate','demo.configure']);
   assert.equal(workflow.chatRequestsUsed,3);
+  assert.equal(workflow.providerCalls,4);assert.equal(workflow.modelCalls,4);assert.equal(workflow.providerDiagnosticsComplete,true);
   assert.equal(workflow.actionTrace.length,5);
   assert.equal(workflow.actionTrace[1].action.id,'demo.navigate');
   assert.equal(bodies.length,3);
@@ -469,10 +475,12 @@ test('live CLI requires and runs a provider canary before spawning the rate-pace
     assert.equal(options.env.FALCO_QA_MIN_REQUEST_INTERVAL_MS, String(DEFAULT_LIVE_REQUEST_INTERVAL_MS));
     assert.equal(JSON.parse(fsSync.readFileSync(options.env.FALCO_QA_USAGE_FILE, 'utf8')).requestsUsed, 1,
       'the provider canary must be counted before the benchmark process starts');
+    const cases = JSON.parse(fsSync.readFileSync(path.join(workspaceRoot,'falco-qa/falco-studio-copilot-v2/use-cases.json'),'utf8')).useCases;
+    fsSync.writeFileSync(options.env.FALCO_QA_TRACE_FILE, cases.map(item=>JSON.stringify({useCaseId:item.id,status:'passed',actionTrace:[]})).join('\n')+'\n');
     const child = new EventEmitter();
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
-    setImmediate(() => child.stdout.end('1..1\n# tests 1\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n', () => {
+    setImmediate(() => child.stdout.end('1..18\n# tests 18\n# pass 18\n# fail 0\n# cancelled 0\n# skipped 0\n', () => {
       child.stderr.end();
       setImmediate(() => child.emit('close', 0));
     }));
@@ -497,6 +505,8 @@ test('live CLI requires and runs a provider canary before spawning the rate-pace
   assert.equal(spawnCalls,1);
   assert.equal(result.status,'passed');
   assert.equal(result.chatRequestsUsed,1);
+  assert.equal(result.liveDiagnostics.traceCount,18);
+  assert.equal(result.liveDiagnostics.complete,true);
   assert.equal(result.providerCanary.status,'passed');
   assert.equal(result.minRequestIntervalMs,8500);
   assert.ok(messages.some(message=>String(message).includes('Provider canary: PASS')));

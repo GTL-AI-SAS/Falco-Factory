@@ -20,7 +20,7 @@ if (suite) {
   if (cases.some(item => !item.expected)) throw new Error('Set all four staging expectation regexes to run the conversational suite.');
   for (const item of cases) {
     const response = await fetch(new URL('/chat', url), { method:'POST', redirect:'error', headers: { Origin:origin, 'Content-Type':'application/json' },
-      signal:AbortSignal.timeout(17000), body:JSON.stringify({ message:item.message, history:[] }) });
+      signal:AbortSignal.timeout(28000), body:JSON.stringify({ message:item.message, history:[] }) });
     assert.ok(response.ok, item.name + ' did not return HTTP success');
     const body = await response.json();
     assert.ok(new RegExp(item.expected, 'iu').test(body.reply), item.name + ' reply failed the staging expectation');

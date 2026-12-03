@@ -36,6 +36,10 @@ npm run falco:qa:core:v2
 
 The full non-live command including browser E2E is `npm run falco:qa:full`. Browser tests use the real Studio UI and fixed local handlers with mocked chat/Cloudflare APIs. They do not deploy or mutate Cloudflare.
 
+## Controlled local experiments (Release E)
+
+Use `npm run falco:qa:experiment -- --project falco-studio-copilot --arms 0,3 --repeats 1 --max-requests 90 --plan` for a no-quota plan. This is separate from the live production benchmark. It uses the official Factory runtime with a snapshot of saved inference configuration, the same strict evaluator, and synthetic results. It has no production endpoint and does not execute Studio handlers. Use `--suite held-out` for independent wording variations with the same workflow assertions; use `--confirm-live` and the interactive `LOCAL PROVIDER CALLS` confirmation only when ready to consume dedicated test-provider quota. See [Release E](../../RELEASE_E.md) for full instructions, limitations and the JSON report fields.
+
 ## Live Gemini reasoning benchmark
 
 The 18-case suite sends real `/chat` requests to the recreated `falco-studio-copilot` Worker and uses synthetic action results. It tests model reasoning and workflow planning without executing any host action handler or Cloudflare mutation. Production use is limited to 60 chat HTTP requests, requires interactive exact-name and `PRODUCTION` confirmations, and never runs from `npm test` or `falco:qa:full`.

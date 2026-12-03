@@ -14,11 +14,11 @@ The 18 canonical scenarios are expected to use 44 chat HTTP requests. Each produ
 
 The live runner spaces request starts by 8.5 seconds, below the default 10 requests/minute/IP rate limit, and waits one full interval after the canary before starting the scenarios. Do not use the Copilot chat from the same public IP while the benchmark is running. No automatic retries are performed. A Worker-level HTTP 429 (`rate_limited`) is distinguished from a provider-level rate limit (`provider_rate_limited`, usually HTTP 503 with `providerStatus: 429`). The live circuit breaker stops additional scenarios after a rate-limit response, or after two consecutive provider/network infrastructure failures. Remaining scenarios are reported as skipped rather than generating more doomed requests.
 
-Each scenario emits a redacted action trace in TAP output and the JSON report. Traces include action IDs, safe parameter summaries, confirmation decisions and synthetic result statuses; account IDs, credentials, tokens and secret-like values are redacted.
+Release A records each scenario in a separate JSONL channel after its final assertion (including failures and skips). The JSON report retains all 18 canonical IDs in order, even when preflight blocks the run or a record is missing. Inspect `liveDiagnostics.actionTraces`, `traceCount`, `recordedTraceCount`, `complete`, `missingIds` and `reportingErrors`. A missing record is explicitly marked `not_run` or `blocked`, not passed; inconsistent or malformed records cause reporting failure. Traces include action IDs, safe parameter summaries, confirmation decisions and synthetic result statuses; account IDs, credentials, tokens and secret-like values are redacted.
 
 ## Preflight
 
-The Worker has already been created in Studio under the name `falco-studio-copilot`; do not create a second Worker. Verify its health endpoint returns HTTP 200, `status: "ok"`, and `actionProtocolVersion: 3`. Verify Gemini chat succeeds. The configured endpoint is `https://falco-studio-copilot.gtl-ai.workers.dev/chat`; the QA CLI checks `/health` before sending any model request.
+The Worker has already been created in Studio under the name `falco-studio-copilot`; do not create a second Worker. Verify its health endpoint returns HTTP 200, `status: "ok"`, and `actionProtocolVersion: 3` and, for the Release A baseline, `runtimeVersion: "1.11.1"`. Verify Gemini chat succeeds. The configured endpoint is `https://falco-studio-copilot.gtl-ai.workers.dev/chat`; the QA CLI checks `/health` before sending any model request.
 
 ## Production command
 
@@ -29,3 +29,5 @@ npm run falco:qa:live:v2
 The CLI requires `--confirm-live`, `--allow-production`, an interactive terminal, the exact Worker name `falco-studio-copilot`, and typing `PRODUCTION`. Production is restricted to the 18-case `use-cases` suite and a maximum of 60 chat HTTP requests.
 
 Other live tests in this directory (smoke and the sequential Create workflow) are supplemental and are not part of the production 18-case command. Run the `full` live suite only against a separately configured staging/isolated target.
+
+When a Worker returns Release D `providerDiagnostics`, the live client records only bounded, redacted provider metadata: provider name, fallback flag, attempt status, safe error code/upstream status, duration, and known token usage. It never records prompts, provider response bodies, API keys or secret values. Older Worker runtimes that do not return this field are reported without inferred provider-attempt counts.

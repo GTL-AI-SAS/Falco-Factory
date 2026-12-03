@@ -13,6 +13,8 @@ export const PROVIDER_MESSAGES = Object.freeze({
   provider_empty_response: 'El proveedor devolvió una respuesta vacía.',
   provider_output_truncated: 'El proveedor alcanzó el límite de salida antes de completar la respuesta.',
   provider_blocked: 'El proveedor no pudo generar una respuesta para esta solicitud.',
+  provider_cancelled: 'La solicitud al proveedor fue cancelada.',
+  fallback_invalid_configuration: 'La configuración del proveedor alternativo no es válida.',
   provider_error: 'El proveedor de IA rechazó la solicitud.',
 });
 const RETRYABLE = new Set(['provider_rate_limited','provider_upstream_unavailable','provider_unavailable','provider_timeout']);
@@ -50,11 +52,16 @@ export function providerFailurePayload(err, requestId) {
  * Single network attempt. No automatic retries: protecting free-tier quotas is preferable to
  * silently repeating (and potentially billing) an AI call. Caller handles final diagnostics.
  */
-export async function postJson(url, opts, fetcher = fetch, { timeoutMs = 12000 } = {}) {
+export async function postJson(url, opts, fetcher = fetch, { timeoutMs = 12000, signal: externalSignal } = {}) {
   let response;
+  const boundedTimeout = Number.isFinite(timeoutMs) ? Math.max(1, Math.min(12000, Math.floor(timeoutMs))) : 12000;
+  const timeoutSignal = AbortSignal.timeout(boundedTimeout);
+  const signal = externalSignal && typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([timeoutSignal, externalSignal]) : timeoutSignal;
   try {
-    response = await fetcher(url, { ...opts, signal: AbortSignal.timeout(timeoutMs) });
+    response = await fetcher(url, { ...opts, signal });
   } catch (err) {
+    if (externalSignal?.aborted) throw new ProviderError('provider_cancelled', 499);
     const timeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
     throw new ProviderError(timeout ? 'provider_timeout' : 'provider_unavailable', timeout ? 504 : 502);
   }
@@ -66,6 +73,8 @@ export async function postJson(url, opts, fetcher = fetch, { timeoutMs = 12000 }
   try {
     return await response.json();
   } catch {
+    if (externalSignal?.aborted) throw new ProviderError('provider_cancelled',499);
+    if (timeoutSignal.aborted) throw new ProviderError('provider_timeout',504);
     throw new ProviderError('provider_invalid_response',502,{reason:'malformed_json'});
   }
 }

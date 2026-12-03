@@ -19,3 +19,13 @@ The previous deployment with this same Worker name was deleted before the new Wo
 - All operations use fixed local handlers; every confirmation-marked action requires a separate user confirmation.
 
 Run `npm run falco:check-actions` to detect manifest drift. See `docs/FALCO_STUDIO_COPILOT.md` for architecture, safety boundaries and complete QA commands.
+
+## Release C — curated demonstrations
+
+`examples.json` is the canonical administrator-authored Examples library for this Copilot. It contains five demonstrations for each of the 18 canonical use cases (75 for approved workflows and 15 for draft-capability safety boundaries). All data is synthetic. The draft operations are not proposed in the library; this does not remove their pre-existing handlers or change runtime authorization rules.
+
+Validate offline with `npm run falco:check-examples`. Import the library into the existing `falco-studio-copilot` using Manage > Examples after verifying the 14-action manifest and runtime 1.11.2. The defaults are enabled, maxRetrieved=3 and contextBudgetTokens=2000. For a control run, leave the same library installed but disable retrieval, publish the configuration with explicit authorization, and keep the provider/model and all other configuration fixed. See [RELEASE_C.md](../RELEASE_C.md).
+
+## Release C — curated demonstrations
+
+The optional [examples.json](examples.json) library contains five demonstrations for every canonical use case. Validate offline with `npm run falco:check-examples`. Import explicitly into the existing Worker through the Release B Examples editor. See [EXAMPLES_README.md](EXAMPLES_README.md) for safety boundaries and activation steps. The library is not QA fixture data, is not automatically deployed, and does not change the canonical action contract.

@@ -1,10 +1,20 @@
-# Falco Factory v1.11.5
+# Falco Factory v1.12.1
 
 Per-Falco discovery taxonomy, draft product specifications, prioritized implementation roadmaps, canonical Copilot action contracts, deterministic workflow QA and explicitly gated live evaluations.
 
 **Baseline:** v1.10.0 Shared Storage Budget patch.
 
-See [INSTALL.md](INSTALL.md) for the v1.11.5 installation instructions.
+**Release E:** controlled local Copilot experiments (0/1/3/5 examples), repeated paired comparisons, 18 additional held-out wording variations, strict shared evaluation assertions, per-request retrieval/provider/usage diagnostics, and a Test Lab experiment planner/report viewer. No production experiment override or deployment is required. See [RELEASE_E.md](RELEASE_E.md).
+
+**Release D:** optional primary/fallback provider orchestration for Gemini, OpenAI and Anthropic. Uses a separate `FALLBACK_API_KEY` Worker secret, one transient-failure fallback attempt, a 20-second combined deadline, independent fallback credential preflight, and per-attempt diagnostics/usage accounting. See [RELEASE_D.md](RELEASE_D.md).
+
+See [INSTALL.md](INSTALL.md) for installation instructions.
+
+**Release C:** 90 curated Copilot demonstrations across 18 canonical use cases, offline library validation and full-library retrieval/lifecycle checks. See [RELEASE_C.md](RELEASE_C.md) and [copilot/EXAMPLES_README.md](copilot/EXAMPLES_README.md). Import explicitly into the existing Copilot; no automatic deployment.
+
+**Release B:** independent optional Examples library, Create/Manage editing, versioned storage, action-contract validation, stage-aware retrieval, and shared provider context. See [RELEASE_B.md](RELEASE_B.md).
+
+**Release A:** action lifecycle and complete live QA scenario reporting. See [RELEASE_A.md](RELEASE_A.md) for the architecture, validation, safe upgrade procedure and limitations.
 
 ## Falco Studio Copilot v2 — active embedded operator
 

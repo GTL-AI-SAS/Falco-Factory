@@ -1,7 +1,7 @@
 {
   "name": "@gtl-ai/falco-factory",
   "private": true,
-  "version": "1.11.5",
+  "version": "1.12.1",
   "description": "Falco Factory Studio with per-project Cloudflare connections and secure named OAuth profiles",
   "type": "module",
   "engines": {
@@ -38,7 +38,11 @@
     "falco:qa:simulate:v2": "node ./falco-qa/cli.mjs simulate --worker falco-studio-copilot",
     "falco:qa:browser:v2": "node ./falco-qa/cli.mjs browser --worker falco-studio-copilot",
     "falco:qa:handler:v2": "node ./falco-qa/cli.mjs handler --worker falco-studio-copilot",
-    "falco:qa:core:v2": "npm test && npm run falco:check-actions && node ./falco-qa/cli.mjs validate --worker falco-studio-copilot && node ./falco-qa/cli.mjs contract --worker falco-studio-copilot && node ./falco-qa/cli.mjs handler --worker falco-studio-copilot && node ./falco-qa/cli.mjs simulate --worker falco-studio-copilot"
+    "falco:qa:core:v2": "npm test && npm run falco:check-actions && node ./falco-qa/cli.mjs validate --worker falco-studio-copilot && node ./falco-qa/cli.mjs contract --worker falco-studio-copilot && node ./falco-qa/cli.mjs handler --worker falco-studio-copilot && node ./falco-qa/cli.mjs simulate --worker falco-studio-copilot",
+    "falco:check-examples": "node ./scripts/check-copilot-examples.mjs",
+    "falco:qa:fallback": "node --test ./tests/fallback.test.mjs",
+    "falco:qa:experiment": "node ./falco-qa/experiment-cli.mjs",
+    "falco:qa:experiment:test": "node --test ./tests/release-e.test.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1",

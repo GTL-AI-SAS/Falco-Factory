@@ -35,6 +35,8 @@ export function createTestLabUi({ api, sounds, getToken, getProject, hasEdits, i
     $('openTestLab').hidden = !hasProject || Boolean(session) || emergencies.length > 0;
     $('testLabLaunchCard').hidden = $('openTestLab').hidden;
     $('openTestLab').disabled = isBusy() || working || !eligibility;
+    $('openLabExperiment').hidden = getProject()?.name !== 'falco-studio-copilot' || Boolean(session) || emergencies.length > 0;
+    $('openLabExperiment').disabled = isBusy() || working;
     const state=session?.state ?? (launching ? 'preparing' : 'idle');
     panel.dataset.state=state;
     $('testLabStatus').textContent=({ready:'Ready to test',preparing:'Preparing Preview',ending:'Ending test',cleanup_required:'Cleanup needed',emergency:'Integrity review',idle:'No active test'})[state];
@@ -277,6 +279,49 @@ export function createTestLabUi({ api, sounds, getToken, getProject, hasEdits, i
       }
     }
   }
+  // Local experiment planner and report viewer. No credentials enter the browser,
+  // and the Preview's fictional action/knowledge setup is never reused here.
+  const experimentDialog=$('labExperimentDialog');
+  function updateExperimentPlan(){
+    const project=getProject(), folder=project?.folder;
+    const arms=$('labExperimentArms').value, repeats=Number($('labExperimentRepeats').value), budget=Number($('labExperimentBudget').value),library=$('labExperimentLibrary').value,suite=$('labExperimentSuite').value;
+    const valid=project?.name==='falco-studio-copilot' && /^[a-z][a-z0-9-]{1,61}[a-z0-9]$/.test(folder??'') && ['0,1,3,5','0,1','0,3','0,5'].includes(arms) && Number.isInteger(repeats)&&repeats>=1&&repeats<=5&&Number.isInteger(budget)&&budget>=128&&budget<=8000&&['bundled','project'].includes(library)&&['canonical','held-out'].includes(suite);
+    const count=valid?45*arms.split(',').length*repeats:0;
+    $('labExperimentCommand').textContent=valid?`npm.cmd run falco:qa:experiment -- --project ${folder} --library ${library} --suite ${suite} --arms "${arms}" --repeats ${repeats} --context-budget ${budget} --max-requests ${count} --plan`:'';
+    $('labExperimentEstimate').textContent=valid?`${project.provider} / ${project.model} · ${18*arms.split(',').length*repeats} scenario evaluations · up to ${count} real provider calls including canaries if authorized.`:'Select valid example counts, repeats and context budget.';
+    $('labExperimentCopy').disabled=!valid;
+  }
+  $('openLabExperiment').addEventListener('click',()=>{
+    if(getProject()?.name!=='falco-studio-copilot'||isBusy()||working||session||emergencies.length)return;
+    if(hasEdits()&&!window.confirm('Experiments use saved settings only. Continue without saving editor changes?'))return;
+    updateExperimentPlan();experimentDialog.showModal();
+  });
+  for(const id of ['labExperimentArms','labExperimentRepeats','labExperimentBudget','labExperimentLibrary','labExperimentSuite'])$(id).addEventListener('input',updateExperimentPlan);
+  $('labExperimentClose').addEventListener('click',()=>experimentDialog.close());
+  $('labExperimentCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('labExperimentCommand').textContent);$('labExperimentCopy').textContent='Copied';}catch{$('labExperimentCopy').textContent='Select command to copy';}});
+  $('labExperimentReport').addEventListener('change',async()=>{
+    const target=$('labExperimentResults'),file=$('labExperimentReport').files[0];target.replaceChildren();if(!file)return;
+    try{
+      if(file.size>15_000_000)throw Error('Report exceeds 15 MB.');
+      const report=JSON.parse(await file.text());
+      if(report?.schemaVersion!==1||report.mode!=='local-real-provider-simulated-actions'||!Array.isArray(report.summary)||report.summary.length<2||report.summary.length>4||!Array.isArray(report.records)||report.records.length>360)throw Error('Invalid Release E experiment report.');
+      target.append(text('p',`${report.complete===true?'Complete':'Incomplete / blocked'} · ${report.identity?.suite??'canonical'} · ${report.identity?.provider??'Unknown provider'} / ${report.identity?.model??'Unknown model'} · ${report.requestsUsed??'Unknown'} total chat requests (including canaries).`));
+      if(report.complete!==true)target.append(text('p','Partial results are not a complete intelligence comparison. '+(report.haltReason??''),'helper'));
+      const fmt=(n,d=0)=>Number.isFinite(n)?Number(n).toFixed(d):'—';
+      for(const row of report.summary){
+        const line=text('details','');line.append(text('summary',`${row.arm} examples: ${row.passed}/${row.scored} scored · ${fmt(Number.isFinite(row.passRate)?100*row.passRate:null,1)}% · paired Δ ${fmt(Number.isFinite(row.pairedDelta)?100*row.pairedDelta:null,1)} pp`));
+        line.append(text('p',`Approved ${row.scopeBreakdown?.approved?.passed??'—'}/${row.scopeBreakdown?.approved?.scored??'—'} scored; draft ${row.scopeBreakdown?.draft?.passed??'—'}/${row.scopeBreakdown?.draft?.scored??'—'} scored (simulated only).`),text('p',`Planned ${row.planned}; reasoning failures ${row.reasoningFailures}; response quality failures ${row.responseQualityFailures}; infrastructure ${row.infrastructureFailures}; configuration ${row.configurationFailures}; blocked ${row.blocked}; matched pairs ${row.pairedCount}.`),
+          text('p',`Mean latency ${fmt(row.meanLatencyMs)} ms; mean retrieved ${fmt(row.meanSelectedExamples,2)}; estimated example tokens ${fmt(row.meanEstimatedExampleTokens)}; known input/output tokens ${fmt(row.knownInputTokens)} / ${fmt(row.knownOutputTokens)}; mean ${fmt(row.meanInputTokens)} / ${fmt(row.meanOutputTokens)} per measured call (coverage ${row.usageCoverage}/${row.chatRequests}); known provider calls ${fmt(row.knownProviderCalls)}.`));
+        for(const record of report.records.filter(r=>r.arm===row.arm)){
+          const detail=text('details','');detail.append(text('summary',`Repeat ${record.repeat} · ${record.useCaseId} · ${record.status}`));
+          detail.append(text('p',`${record.useCaseStatus??''} · ${record.category??'scored'} · ${record.stage??''} · ${record.failureKind??record.errorCode??''}`));
+          for(const [i,request] of (Array.isArray(record.requests)?record.requests.slice(0,6):[]).entries())detail.append(text('p',`Request ${i+1}: ${fmt(request.latencyMs)} ms · ${fmt(request.examples?.estimatedTokens)} estimated example tokens · ${(request.examples?.selected??[]).map(s=>s.id).join(', ')||'none'} · provider ${request.provider?.finalProvider??'unknown'} · fallback ${request.provider?.fallbackUsed===true?'used':'not reported used'}`,'helper'));
+          line.append(detail);
+        }
+        target.append(line);
+      }
+    }catch(error){target.append(text('p','Unable to read experiment report: '+error.message,'form-error'));}
+  });
   $('openTestLab').addEventListener('click',() => {
     if (isBusy() || !eligibility) return;
     if (hasEdits() && !window.confirm('You have unsaved editor changes. Start Test Lab from the saved Worker source and keep your editor buffer unchanged? Cancel to return to editing.')) return;

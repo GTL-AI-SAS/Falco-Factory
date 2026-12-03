@@ -274,6 +274,40 @@ export function parseLiveTraceOutput(output = '') {
   return traces;
 }
 
+// Canonical scenario reports must be independent of the test reporter. A
+// missing/duplicate/malformed record is a reporting failure, never a pass.
+export function collectLiveScenarioRecords(expectedIds, jsonl = '', {blockedReason} = {}) {
+  const expected = new Set(expectedIds), records = new Map(), errors = [];
+  for (const line of String(jsonl).split(/\r?\n/).filter(line => line.trim())) {
+    let record;
+    try { record = JSON.parse(line); } catch { errors.push('Malformed scenario record.'); continue; }
+    if (!expected.has(record?.useCaseId) || !['passed','failed','skipped'].includes(record.status) || !Array.isArray(record.actionTrace)) {
+      errors.push('Unexpected or invalid scenario record.'); continue;
+    }
+    if (records.has(record.useCaseId)) { errors.push(`Duplicate scenario record: ${record.useCaseId}.`); continue; }
+    records.set(record.useCaseId, record);
+  }
+  const missingIds = expectedIds.filter(id => !records.has(id));
+  const actionTraces = expectedIds.map(useCaseId => records.get(useCaseId) ?? {
+    useCaseId, status:blockedReason ? 'blocked' : 'not_run', category:blockedReason ? 'infrastructure' : 'reporting',
+    stage:blockedReason ? 'preflight' : 'missing_record', actionTrace:[],
+    error:blockedReason ?? 'No terminal scenario record was received; execution/outcome is unverified.'
+  });
+  if (!blockedReason && missingIds.length) errors.push(`Missing terminal scenario records: ${missingIds.join(', ')}.`);
+  return {actionTraces,traceCount:actionTraces.length,recordedTraceCount:records.size,complete:!missingIds.length && !errors.length,missingIds,reportingErrors:errors};
+}
+
+// Counts only observed diagnostics; older Workers or network failures remain unknown.
+export function collectProviderAccounting(chatRequestsUsed, canary, traces = []) {
+  const diagnostics = [canary?.providerDiagnostics, ...traces.flatMap(record => (record.actionTrace ?? []).map(step => step.providerDiagnostics))].filter(d => d && Number.isSafeInteger(d.providerAttempts) && Array.isArray(d.attempts));
+  const knownAttempts=diagnostics.flatMap(d=>d.attempts.filter(a=>a.attempted!==false));
+  const usage=knownAttempts.filter(a=>Number.isSafeInteger(a.usage?.input)&&Number.isSafeInteger(a.usage?.output));
+  return {knownProviderAttempts:diagnostics.length?diagnostics.reduce((n,d)=>n+d.providerAttempts,0):null,
+    requestsWithProviderDiagnostics:diagnostics.length,unknownProviderRequestCount:Number.isSafeInteger(chatRequestsUsed)?Math.max(0,chatRequestsUsed-diagnostics.length):null,
+    knownFallbackAttempts:diagnostics.length?knownAttempts.filter(a=>a.fallback===true).length:null,
+    knownInputTokens:usage.length?usage.reduce((n,a)=>n+a.usage.input,0):null,knownOutputTokens:usage.length?usage.reduce((n,a)=>n+a.usage.output,0):null,attemptsWithKnownUsage:usage.length};
+}
+
 function serializeCanaryFailure(error) {
   return {
     status: 'failed',
@@ -284,6 +318,7 @@ function serializeCanaryFailure(error) {
     retryAfterSeconds: error?.retryAfterSeconds ?? null,
     requestId: error?.requestId ?? null,
     retryable: error?.retryable ?? false,
+    ...(error?.providerDiagnostics?{providerDiagnostics:error.providerDiagnostics}:{}),
     message: String(error?.message ?? 'Provider canary failed.').slice(0, 500)
   };
 }
@@ -299,10 +334,13 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
   if (command === 'live' && values.suite !== 'full') {
     files = files.filter(file => path.basename(file).startsWith(`${values.suite}.`) || path.basename(file).endsWith(`.${values.suite}.test.mjs`));
   }
+  const expectedScenarioIds = command === 'live' && files.some(file => path.basename(file) === 'use-cases.live.test.mjs')
+    ? loaded.useCasesDocument.useCases.filter(item => item.status !== 'deprecated' && item.testLevels?.includes('live')).map(item => item.id) : [];
   const startedAt = new Date().toISOString();
   const started = Date.now();
   let extra = {};
   let env = { ...process.env, FALCO_QA_WORKER: loaded.spec.worker, FALCO_QA_SUITE: values.suite ?? command };
+  delete env.FALCO_QA_TRACE_FILE;
   if (command === 'live') {
     const maxRequests = Number(values['max-requests']);
     const isProductionTarget = String(values.target ?? '').startsWith('production');
@@ -325,7 +363,21 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
 
     // Verify the exact live target before spending any model requests. A healthy
     // Worker without protocol v3 is not eligible for sequential workflow QA.
-    extra.healthPreflight = await verifyLiveTargetHealth({ endpoint:gate.target.endpoint, actionProtocolVersion:loaded.spec.actionProtocolVersion, fetchImpl });
+    try {
+      extra.healthPreflight = await verifyLiveTargetHealth({ endpoint:gate.target.endpoint, actionProtocolVersion:loaded.spec.actionProtocolVersion, fetchImpl });
+    } catch (error) {
+      const message = 'Live target health/protocol preflight failed. No model requests were sent.';
+      const filename = await writeReport(loaded.packagePath, {
+        worker:loaded.spec.worker,specVersion:loaded.spec.specVersion,actionManifestFingerprint:manifestFingerprint(loaded.manifest.actions),
+        suite:command,liveSuite:values.suite,startedAt,durationMs:Date.now()-started,status:'preflight_failed',
+        tests:{available:true,reporter:'tap',total:0,passed:0,failed:0,skipped:0,cancelled:0},
+        useCaseIds:expectedScenarioIds,chatRequestsUsed:0,requestMetric:'chat_http_requests',healthPreflight:{status:'failed',message},
+        liveTarget:gate.target.name,endpointHost:new URL(gate.target.endpoint).host,maxRequests,noAutomaticRetries:true,
+        ...(expectedScenarioIds.length ? {liveDiagnostics:collectLiveScenarioRecords(expectedScenarioIds,'',{blockedReason:message})} : {})
+      });
+      io.log(`Report: falco-qa/${loaded.entry.path ?? loaded.spec.worker}/reports/${filename}`);
+      throw error;
+    }
 
     const usageFile = path.join(loaded.packagePath, 'reports', `.live-usage-${randomUUID()}.json`);
     await fs.mkdir(path.dirname(usageFile), { recursive: true });
@@ -354,6 +406,8 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
         requestMetric: 'chat_http_requests',
         healthPreflight: extra.healthPreflight,
         providerCanary: canaryFailure,
+        providerAccounting:collectProviderAccounting(1,canaryFailure),
+        ...(expectedScenarioIds.length ? {liveDiagnostics:collectLiveScenarioRecords(expectedScenarioIds,'',{blockedReason:'Provider canary failed; scenarios did not run.'})} : {}),
         liveTarget: gate.target.name,
         endpointHost: new URL(gate.target.endpoint).host,
         maxRequests,
@@ -384,6 +438,11 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
     const secretEnvKeys = ['OPENAI' + '_API_KEY', 'GEMINI' + '_API_KEY', 'ANTHROPIC' + '_API_KEY', 'CLOUDFLARE_API_' + 'TOKEN', 'CLOUDFLARE_API_' + 'KEY', 'CLOUDFLARE_' + 'EMAIL'];
     for (const key of [...secretEnvKeys, ...Object.keys(env).filter(name => /^WRANGLER_.*TOKEN$/i.test(name))]) delete env[key];
     extra = { ...extra, target: gate.target.name, endpointHost: new URL(gate.target.endpoint).host, maxRequests, usageFile, minRequestIntervalMs };
+    if (expectedScenarioIds.length) {
+      extra.traceFile = path.join(loaded.packagePath,'reports',`.live-trace-${randomUUID()}.jsonl`);
+      await fs.writeFile(extra.traceFile,'',{flag:'wx',mode:0o600});
+      env.FALCO_QA_TRACE_FILE = extra.traceFile;
+    }
   } else {
     delete env.FALCO_QA_LIVE_AUTHORIZED;
     delete env.FALCO_QA_ENDPOINT;
@@ -392,14 +451,35 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
     delete env.FALCO_QA_ACTION_PROTOCOL;
     delete env.FALCO_QA_MIN_REQUEST_INTERVAL_MS;
   }
-  const result = await runNodeTests({ files, cwd: workspaceRoot, env, onStdout: io.writeOut, onStderr: io.writeErr, spawnImpl });
+  let result;
+  try { result = await runNodeTests({ files, cwd: workspaceRoot, env, onStdout: io.writeOut, onStderr: io.writeErr, spawnImpl }); }
+  catch (error) {
+    if (!extra.traceFile) throw error;
+    result = {exitCode:1,summary:parseTestSummary(''),stdout:'',stderr:'',runnerFailed:true};
+  }
   let requestsUsed = null;
   if (extra.usageFile) {
     try { requestsUsed = (await readJson(extra.usageFile)).requestsUsed ?? 0; } catch { requestsUsed = null; }
     await fs.rm(extra.usageFile, { force: true });
     await fs.rm(extra.usageFile + '.lock', { force: true });
   }
-  const liveActionTraces = command === 'live' ? parseLiveTraceOutput(result.stdout) : undefined;
+  let liveDiagnostics;
+  if (extra.traceFile) {
+    let jsonl = '';
+    try { jsonl = await fs.readFile(extra.traceFile,'utf8'); } catch { /* Missing records are explicitly diagnosed below. */ }
+    liveDiagnostics = collectLiveScenarioRecords(expectedScenarioIds,jsonl);
+    if (values.suite === 'use-cases' && result.summary.available) {
+      const counts = Object.fromEntries(['passed','failed','skipped'].map(status => [status,liveDiagnostics.actionTraces.filter(record => record.status === status).length]));
+      if (result.summary.total !== expectedScenarioIds.length || Object.entries(counts).some(([status,count]) => result.summary[status] !== count)) {
+        liveDiagnostics.reportingErrors.push('Terminal scenario outcomes do not reconcile with the Node test summary.');
+        liveDiagnostics.complete = false;
+      }
+    }
+    if (result.runnerFailed) {liveDiagnostics.reportingErrors.push('Test runner did not provide a valid summary.');liveDiagnostics.complete=false;}
+  } else if (command === 'live') {
+    const traces = parseLiveTraceOutput(result.stdout);
+    liveDiagnostics = {actionTraces:traces,traceCount:traces.length};
+  }
   const report = {
     worker: loaded.spec.worker,
     specVersion: loaded.spec.specVersion,
@@ -408,16 +488,17 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
     liveSuite: command === 'live' ? values.suite : undefined,
     startedAt,
     durationMs: Date.now() - started,
-    status: classifySuiteStatus(result),
+    status: extra.traceFile && !liveDiagnostics.complete ? 'failed' : classifySuiteStatus(result),
     tests: result.summary,
     useCaseIds: loaded.useCasesDocument.useCases.filter(item => item.status !== 'deprecated').map(item => item.id),
     chatRequestsUsed: requestsUsed,
     ...(command === 'live' ? { requestMetric: 'chat_http_requests', healthPreflight: extra.healthPreflight, providerCanary: extra.providerCanary } : {}),
     ...(command === 'live' ? { liveTarget: extra.target, endpointHost: extra.endpointHost, maxRequests: extra.maxRequests, minRequestIntervalMs: extra.minRequestIntervalMs } : {}),
-    ...(command === 'live' ? { liveDiagnostics: { actionTraces: liveActionTraces, traceCount: liveActionTraces.length } } : {}),
+    ...(command === 'live' ? { liveDiagnostics,providerAccounting:collectProviderAccounting(requestsUsed,extra.providerCanary,liveDiagnostics?.actionTraces) } : {}),
     noAutomaticRetries: true
   };
   const filename = await writeReport(loaded.packagePath, report);
+  if (extra.traceFile) await fs.rm(extra.traceFile,{force:true});
   io.log(`\n${report.status.replaceAll('_',' ').toUpperCase()}: ${result.summary.passed}/${result.summary.total} tests passed · ${result.summary.failed} failed · ${result.summary.skipped} skipped`);
   io.log(`Report: falco-qa/${loaded.entry.path ?? loaded.spec.worker}/reports/${filename}`);
   if (report.status === 'failed') throw new Error(`${command} test suite failed (exit ${result.exitCode}; ${result.summary.failed} failed, ${result.summary.cancelled} cancelled).`);

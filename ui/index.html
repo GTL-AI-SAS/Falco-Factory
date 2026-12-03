@@ -61,7 +61,7 @@
           </div>
         </details>
         <button type="button" id="soundToggle" class="auth-small-button sound-toggle" aria-pressed="true" aria-label="Interface sounds" title="Mute interface sounds"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 4.5 7H2v4h2.5L8 14V4Z"/><path class="sound-waves" d="M11 6a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="sound-muted" d="m11 7 4 4m0-4-4 4"/></svg><span id="soundLabel">Sounds on</span></button>
-        <div class="side-footer"><span>127.0.0.1</span><span>v1.11.2</span></div>
+        <div class="side-footer"><span>127.0.0.1</span><span>v1.12.1</span></div>
       </div>
       </div>
     </aside>
@@ -104,6 +104,23 @@
             <div id="labLaunchError" class="form-error alert-inline" role="alert" hidden><span id="labLaunchErrorMessage"></span><button type="button" class="alert-dismiss" data-dismiss-alert="labLaunchError" aria-label="Dismiss error">×</button></div>
             <div class="action-help-row"><button class="btn primary" type="submit">Start isolated Preview</button><button id="labLaunchCancel" class="btn ghost" type="button">Cancel</button></div>
           </form>
+        </dialog>
+        <dialog id="labExperimentDialog" class="lab-dialog" aria-labelledby="labExperimentHeading">
+          <h2 id="labExperimentHeading">Copilot intelligence experiment</h2>
+          <p>Compare saved Copilot settings using the local Worker runtime. No Preview or production deployment is created. The command below uses a dedicated provider API key and simulates all actions.</p>
+          <div class="field"><label for="labExperimentArms">Example retrieval comparison (0 = disabled)</label><select id="labExperimentArms" class="styled-select"><option value="0,1,3,5">0 vs 1 vs 3 vs 5</option><option value="0,1">0 vs 1</option><option value="0,3">0 vs 3</option><option value="0,5">0 vs 5</option></select></div>
+          <div class="field"><label for="labExperimentRepeats">Repeats per arm</label><input id="labExperimentRepeats" type="number" min="1" max="5" step="1" value="1" /></div>
+          <div class="field"><label for="labExperimentBudget">Example context budget (estimated tokens)</label><input id="labExperimentBudget" type="number" min="128" max="8000" step="1" value="2000" /></div>
+          <div class="field"><label for="labExperimentLibrary">Examples library</label><select id="labExperimentLibrary" class="styled-select"><option value="bundled">Bundled 90 examples</option><option value="project">Saved project library</option></select></div>
+          <div class="field"><label for="labExperimentSuite">Evaluation requests</label><select id="labExperimentSuite" class="styled-select"><option value="canonical">Canonical 18-case baseline</option><option value="held-out">18 separate wording variations</option></select></div>
+          <p id="labExperimentEstimate" class="helper" role="status"></p>
+          <p class="helper">Fallback disabled in every arm. Run in PowerShell from the Factory root; set FALCO_TEST_LAB_API_KEY in that terminal. Use --plan first for a quota-free preview; replace it with --confirm-live and type LOCAL PROVIDER CALLS to authorize charges.</p>
+          <pre id="labExperimentCommand" tabindex="0"></pre>
+          <div class="action-help-row"><button type="button" class="btn outline" id="labExperimentCopy">Copy plan command</button><button type="button" class="btn ghost" id="labExperimentClose">Close</button></div>
+          <hr />
+          <h3>Compare results</h3><p class="helper">Load a completed or partial local experiment JSON report. This file is read in your browser, not uploaded.</p>
+          <div class="field"><label for="labExperimentReport">Experiment JSON report</label><input id="labExperimentReport" type="file" accept=".json,application/json" /></div>
+          <div id="labExperimentResults" role="status"></div>
         </dialog>
         <section id="connectionsView" hidden aria-label="Cloudflare connections workspace">
           <header class="connections-hero">
@@ -167,6 +184,17 @@
                 </div></div>
                 <div class="field" id="modelField"><div class="label-row"><label for="model">AI model</label><span class="tiny-tag">Live provider catalog</span></div><select id="model" name="model" class="styled-select" required disabled><option value="">Enter your API key to load models</option></select><div class="action-help-row"><button type="button" id="loadModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="modelHelp" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">Enter your provider API key, then fetch the models available to that key.</span><button type="button" class="alert-dismiss model-status-dismiss" data-dismiss-model-status="modelHelp" aria-label="Dismiss model warning" hidden>×</button></div></div>
                 <div class="api-key-area" id="apiKeyArea"><div class="secure-head"><span class="lock-icon">♧</span><div><strong>Provider API key</strong><small>Used only for model discovery and deployment · never saved to source or browser storage.</small></div></div><div class="field"><label for="apiKey" id="apiKeyLabel">ANTHROPIC_API_KEY</label><div class="password-row"><input id="apiKey" type="password" placeholder="Paste your key locally" autocomplete="off" spellcheck="false" /><button class="visibility-btn" id="toggleKey" type="button" aria-label="Show or hide key">Show</button></div><p class="secure-foot">Uploaded to Cloudflare as a Worker secret when you deploy.</p></div></div>
+                <details class="import-project" id="createFallbackPanel"><summary>Fallback AI provider <span class="optional-label">optional · reliability</span></summary>
+                  <div class="field"><label><input type="checkbox" id="createFallbackEnabled" /> Enable a secondary provider/model if the primary has a transient outage</label></div>
+                  <div id="createFallbackFields" hidden>
+                    <div class="form-grid two"><div class="field"><label for="createFallbackProvider">Fallback provider</label><select id="createFallbackProvider" class="styled-select"><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
+                    <div class="field"><label for="createFallbackModel">Fallback model</label><select id="createFallbackModel" class="styled-select" disabled><option value="">Enter key and fetch models</option></select></div></div>
+                    <div class="field"><label for="createFallbackKey">Fallback provider API key</label><input id="createFallbackKey" type="password" autocomplete="off" spellcheck="false" placeholder="Separate key stored as FALLBACK_API_KEY"/><p class="secure-foot">Stored only as a Cloudflare Worker secret. Never written to source or browser storage.</p></div>
+                    <div class="action-help-row"><button type="button" class="btn outline compact" id="loadCreateFallbackModels">Fetch fallback models</button><span id="createFallbackModelStatus" class="helper model-fetch-status" data-state="idle" role="status">Enter the fallback key to load its model catalog.</span></div>
+                    <div class="field"><label><input type="checkbox" id="createFallbackOnRateLimit" /> Also use fallback when the primary provider rate-limits the request</label><label><input type="checkbox" id="createFallbackPrecheck" /> Authorize one independent fallback provider check during deployment (may incur charges)</label></div>
+                    <p class="helper">Timeouts, network failures and upstream 5xx errors can trigger fallback. Authentication, invalid models, safety refusals and malformed outputs do not. A same-provider fallback may share the same quota or outage. Cross-provider fallback sends the request context to that provider.</p>
+                  </div>
+                </details>
               </section>
 
               <section class="panel" id="sectionKnowledge">
@@ -204,7 +232,7 @@
                   <section class="storage-budget-panel" id="createContentBudget" aria-label="Storage and token budget">
     <div class="storage-budget-heading"><strong>Shared content budget</strong><span data-budget="shared"></span></div>
     <progress max="256000" value="0" aria-label="Shared instructions and knowledge usage"></progress>
-    <small class="helper">Instructions and knowledge share the same capacity. KV includes JSON and revision overhead.</small>
+    <small class="helper">Instructions and knowledge share capacity; embedded Examples use the remaining space. KV includes JSON and revision overhead.</small>
     <p data-budget="storageWarning" class="budget-warning" role="status" hidden></p>
     <div class="storage-budget-heading"><strong>Actions binding (separate)</strong><span data-budget="action"></span></div>
     <progress data-budget="actionMeter" max="4800" value="0" aria-label="Actions binding usage"></progress>
@@ -216,7 +244,7 @@
       <div class="token-context" data-budget="tokenContextPanel" hidden><div class="token-context-labels"><strong>Selected model input limit</strong><span data-budget="contextLabel">—</span></div><div class="token-meter" data-budget="tokenMeter" role="meter" aria-label="Static prompt and action definitions usage of selected model input limit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="token-meter-fill" data-budget="tokenFill"></span><i class="token-marker token-marker-80" aria-hidden="true"></i><i class="token-marker token-marker-100" aria-hidden="true"></i></div></div>
       <div class="token-budget-actions"><button class="btn ghost compact" type="button" id="measureCreateTokens" data-budget="measureButton">Measure with provider</button><span data-budget="tokenStatus" role="status" aria-live="polite">Measure with the selected provider to verify this live estimate.</span></div>
       <p class="budget-warning" data-budget="tokenWarning" role="status" hidden></p>
-      <small class="helper">Live counts are approximate. Measure uses the selected provider's token-count endpoint and counts Falco's static system prompt plus action definitions. It excludes customer messages, chat history and generated output. Maximum input limits come from provider model metadata where available. Provider measurement refreshes after you stop editing when a key and model are available.</small>
+      <small class="helper">Live counts are approximate. Measure uses the selected provider's token-count endpoint and counts Falco's static system prompt plus action definitions. It excludes retrieved examples, customer messages, chat history and generated output. Maximum input limits come from provider model metadata where available. Provider measurement refreshes after you stop editing when a key and model are available.</small>
     </div>
   </section>
                   <div class="action-help-row"><span class="helper" id="actionsHelp">The API example includes GET, POST, PATCH and archive operations.</span><button class="btn ghost" type="button" id="clearActions">Clear actions</button><button class="btn ghost" type="button" id="useApiActions">Use API actions example</button><button class="btn ghost" type="button" id="createVisualActions">Build actions</button></div>
@@ -228,6 +256,16 @@
                 </div>
               </section>
 
+<details class="panel import-project" id="createExamplesPanel">
+  <summary><strong>Examples · behavioral demonstrations</strong></summary>
+  <p class="helper">Optional, independent from knowledge and actions. Import or edit a versioned examples.json library. Only relevant demonstrations are sent to the model. Never include credentials or real private records.</p>
+  <div class="action-help-row"><label class="upload-control" for="createExamplesFile">↑ Import / replace JSON</label><input type="file" id="createExamplesFile" class="visually-hidden editor-file" accept=".json,application/json"/><button type="button" class="btn ghost" id="createExamplesExport">Export JSON</button><button type="button" class="btn ghost" id="createExamplesClear">Clear library</button></div>
+  <div class="knowledge-grid"><label class="field"><span><input type="checkbox" id="createExamplesEnabled"/> Enable example retrieval</span></label><label class="field">Maximum retrieved examples<input type="number" id="createExamplesMax" min="1" max="10" value="3"/></label><label class="field">Context budget (conservative estimated tokens)<input type="number" id="createExamplesBudget" min="128" max="8000" value="2000"/></label></div>
+  <label class="field" for="createExamplesJson">Library JSON (schema 1.0)</label><textarea id="createExamplesJson" rows="9" spellcheck="false" aria-describedby="createExamplesStatus"></textarea>
+  <div class="action-help-row"><select class="styled-select" id="createExamplesItem" aria-label="Select example to remove"><option value="">Select example</option></select><button type="button" class="btn ghost" id="createExamplesRemove" disabled>Remove selected</button></div>
+  <div class="storage-budget-heading"><strong>Examples storage</strong><span id="createExamplesUsage"></span></div><progress id="createExamplesMeter" max="256000" value="0" aria-label="Examples storage usage"></progress>
+  <p class="helper" id="createExamplesStatus" role="status" aria-live="polite"></p><p class="helper">Embedded mode shares remaining content capacity; KV mode keeps examples bundled in a separate 256 KB budget. The static token meter excludes retrieved examples.</p>
+</details>
               <section class="panel" id="sectionLaunch">
                 <header class="panel-header"><span class="section-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 13.5 13.5 4.5m-6 0h6v6"/></svg></span><div><h2>Launch Worker</h2><p>Review the plan, generate project files, or deploy to Cloudflare.</p></div></header>
                 <div class="deployment-target-card">
@@ -384,8 +422,8 @@
                 </details>
               </section>
               <section class="panel" id="manageEditorPanel" hidden>
-                <div id="testLabLaunchCard" class="lab-launch-card" hidden><div class="lab-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.5 9A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-3L14 9V3M8 15h8"/><path d="M10 18h.01M14 17h.01"/></svg></div><div class="lab-launch-copy"><span class="lab-eyebrow">FALCO TEST LAB</span><strong>A little room to experiment.</strong><p>Try chat, page actions and fictional API calls in an isolated Preview.</p><span id="testLabEligibility" class="helper" role="status"></span></div><button type="button" id="openTestLab" class="btn primary lab-launch-button" hidden><span>Open Test Lab</span><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4"/></svg></button></div>
-                <header class="panel-header"><span class="section-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5C7.2 4 5.3 3.5 2.5 4v10c2.8-.5 4.7 0 6.5 1.5 1.8-1.5 3.7-2 6.5-1.5V4c-2.8-.5-4.7 0-6.5 1.5Zm0 0v10"/></svg></span><div><h2>Knowledge, origins &amp; actions</h2><p>Edit the documents and website permissions for this Worker.</p></div></header>
+                <div id="testLabLaunchCard" class="lab-launch-card" hidden><div class="lab-launch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5.5 9A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-3L14 9V3M8 15h8"/><path d="M10 18h.01M14 17h.01"/></svg></div><div class="lab-launch-copy"><span class="lab-eyebrow">FALCO TEST LAB</span><strong>A little room to experiment.</strong><p>Try chat, page actions and fictional API calls in an isolated Preview.</p><span id="testLabEligibility" class="helper" role="status"></span></div><button type="button" id="openTestLab" class="btn primary lab-launch-button" hidden><span>Open Test Lab</span><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4"/></svg></button><button type="button" id="openLabExperiment" class="btn outline" hidden>Intelligence experiments</button></div>
+                <header class="panel-header"><span class="section-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5.5C7.2 4 5.3 3.5 2.5 4v10c2.8-.5 4.7 0 6.5 1.5 1.8-1.5 3.7-2 6.5-1.5V4c-2.8-.5-4.7 0-6.5 1.5Zm0 0v10"/></svg></span><div><h2>Knowledge, origins, actions &amp; examples</h2><p>Edit the documents and website permissions for this Worker.</p></div></header>
                 <div class="origins-panel field active-storage" id="manageStorageCard">
                   <div class="label-row"><strong class="inline-icon"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="9" cy="4.5" rx="5.75" ry="2.5"/><path d="M3.25 4.5v9c0 1.4 2.57 2.5 5.75 2.5s5.75-1.1 5.75-2.5v-9M3.25 9c0 1.4 2.57 2.5 5.75 2.5s5.75-1.1 5.75-2.5"/></svg> Knowledge storage</strong><span class="tiny-tag" id="manageKnowledgeMode">Checking…</span></div>
                   <p class="helper" id="manageKnowledgeInfo">Embedded by default. Optional KV migration creates a separate Cloudflare namespace, backs up the original, and preserves the same Worker URL and AI secret.</p>
@@ -403,7 +441,7 @@
                 <section class="storage-budget-panel" id="manageContentBudget" aria-label="Storage and token budget">
     <div class="storage-budget-heading"><strong>Shared content budget</strong><span data-budget="shared"></span></div>
     <progress max="256000" value="0" aria-label="Shared instructions and knowledge usage"></progress>
-    <small class="helper">Instructions and knowledge share the same capacity. KV includes JSON and revision overhead.</small>
+    <small class="helper">Instructions and knowledge share capacity; embedded Examples use the remaining space. KV includes JSON and revision overhead.</small>
     <p data-budget="storageWarning" class="budget-warning" role="status" hidden></p>
     <div class="storage-budget-heading"><strong>Actions binding (separate)</strong><span data-budget="action"></span></div>
     <progress data-budget="actionMeter" max="4800" value="0" aria-label="Actions binding usage"></progress>
@@ -415,9 +453,19 @@
       <div class="token-context" data-budget="tokenContextPanel" hidden><div class="token-context-labels"><strong>Selected model input limit</strong><span data-budget="contextLabel">—</span></div><div class="token-meter" data-budget="tokenMeter" role="meter" aria-label="Static prompt and action definitions usage of selected model input limit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="token-meter-fill" data-budget="tokenFill"></span><i class="token-marker token-marker-80" aria-hidden="true"></i><i class="token-marker token-marker-100" aria-hidden="true"></i></div></div>
       <div class="token-budget-actions"><button class="btn ghost compact" type="button" id="measureManageTokens" data-budget="measureButton">Measure with provider</button><span data-budget="tokenStatus" role="status" aria-live="polite">Measure with the selected provider to verify this live estimate.</span></div>
       <p class="budget-warning" data-budget="tokenWarning" role="status" hidden></p>
-      <small class="helper">Live counts are approximate. Measure uses the selected provider's token-count endpoint and counts Falco's static system prompt plus action definitions. It excludes customer messages, chat history and generated output. Maximum input limits come from provider model metadata where available. Provider measurement refreshes after you stop editing when a key and model are available.</small>
+      <small class="helper">Live counts are approximate. Measure uses the selected provider's token-count endpoint and counts Falco's static system prompt plus action definitions. It excludes retrieved examples, customer messages, chat history and generated output. Maximum input limits come from provider model metadata where available. Provider measurement refreshes after you stop editing when a key and model are available.</small>
     </div>
   </section>
+<details class="panel import-project" id="manageExamplesPanel">
+  <summary><strong>Examples · behavioral demonstrations</strong></summary>
+  <p class="helper">Optional, independent from knowledge and actions. Import or edit a versioned examples.json library. Only relevant demonstrations are sent to the model. Never include credentials or real private records.</p>
+  <div class="action-help-row"><label class="upload-control" for="manageExamplesFile">↑ Import / replace JSON</label><input type="file" id="manageExamplesFile" class="visually-hidden editor-file" accept=".json,application/json"/><button type="button" class="btn ghost" id="manageExamplesExport">Export JSON</button><button type="button" class="btn ghost" id="manageExamplesClear">Clear library</button></div>
+  <div class="knowledge-grid"><label class="field"><span><input type="checkbox" id="manageExamplesEnabled"/> Enable example retrieval</span></label><label class="field">Maximum retrieved examples<input type="number" id="manageExamplesMax" min="1" max="10" value="3"/></label><label class="field">Context budget (conservative estimated tokens)<input type="number" id="manageExamplesBudget" min="128" max="8000" value="2000"/></label></div>
+  <label class="field" for="manageExamplesJson">Library JSON (schema 1.0)</label><textarea id="manageExamplesJson" rows="9" spellcheck="false" aria-describedby="manageExamplesStatus"></textarea>
+  <div class="action-help-row"><select class="styled-select" id="manageExamplesItem" aria-label="Select example to remove"><option value="">Select example</option></select><button type="button" class="btn ghost" id="manageExamplesRemove" disabled>Remove selected</button></div>
+  <div class="storage-budget-heading"><strong>Examples storage</strong><span id="manageExamplesUsage"></span></div><progress id="manageExamplesMeter" max="256000" value="0" aria-label="Examples storage usage"></progress>
+  <p class="helper" id="manageExamplesStatus" role="status" aria-live="polite"></p><p class="helper">Embedded mode shares remaining content capacity; KV mode keeps examples bundled in a separate 256 KB budget. The static token meter excludes retrieved examples.</p>
+</details>
                 <details class="import-project"><summary>Knowledge sections</summary><p class="helper">Sections compile into one FAQ and one instruction block. A freeform text edit replaces the section layout.</p>
                   <div id="sectionRows"></div><div class="action-help-row"><button type="button" id="addKnowledgeSection" class="btn ghost">Add section</button><button type="button" id="useSections" class="btn outline">Use sections in editors</button></div></details>
                 <div class="change-summary" id="changeSummary"><span class="change-status-icon">◎</span><div><strong id="manageChangeHeadline">Everything is up to date</strong><p id="manageChangeDetail">Make an edit to preview what will be deployed.</p></div></div>
@@ -449,8 +497,21 @@
                       <div class="field"><label for="managedKeyEdit">Provider API key <span class="optional-label">required to fetch models or replace credentials</span></label><input id="managedKeyEdit" type="password" autocomplete="off" /></div>
                       <div class="action-help-row"><button type="button" id="loadManagedModels" class="btn outline compact model-fetch-button">Fetch models</button><span id="managedModelStatus" class="helper model-fetch-status" data-state="idle" role="status" aria-live="polite">The saved model is retained. Enter the provider key to refresh the live catalog.</span><button type="button" class="alert-dismiss model-status-dismiss" data-dismiss-model-status="managedModelStatus" aria-label="Dismiss model warning" hidden>×</button></div>
                       <div class="action-help-row"><button type="button" class="btn outline" id="updateProviderSettings">Save settings and deploy</button><button type="button" class="btn ghost" id="rotateProviderKey">Replace key</button></div>
+                      <details class="import-project" id="manageFallbackPanel"><summary>Fallback AI provider <span class="optional-label">optional · reliability</span></summary>
+                        <div class="field"><label><input type="checkbox" id="manageFallbackEnabled" /> Enable secondary provider/model</label></div>
+                        <div id="manageFallbackFields" hidden>
+                          <div class="form-grid two"><div class="field"><label for="managedFallbackProviderEdit">Fallback provider</label><select id="managedFallbackProviderEdit" class="styled-select"><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
+                          <div class="field"><label for="managedFallbackModelEdit">Fallback model</label><select id="managedFallbackModelEdit" class="styled-select"><option value="">Saved fallback model or fetch models</option></select></div></div>
+                          <div class="field"><label for="managedFallbackKeyEdit">Fallback API key <span class="optional-label">separate Cloudflare secret</span></label><input id="managedFallbackKeyEdit" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to preserve the saved secret"/></div>
+                          <div class="action-help-row"><button type="button" class="btn outline compact" id="loadManagedFallbackModels">Fetch fallback models</button><span id="managedFallbackModelStatus" class="helper model-fetch-status" data-state="idle" role="status">The saved fallback model is retained.</span></div>
+                          <div class="field"><label><input type="checkbox" id="manageFallbackOnRateLimit" /> Also fall back on provider rate limits</label><label><input type="checkbox" id="manageFallbackPrecheck" /> Authorize one independent fallback provider check (may incur charges)</label></div>
+                          <p class="helper" id="manageFallbackSecretStatus">Fallback credentials are stored as Worker secrets and are never returned by Cloudflare.</p>
+                          <div class="action-help-row"><button type="button" class="btn ghost" id="rotateFallbackKey">Replace fallback key</button></div>
+                          <p class="helper">The primary and fallback provider calls have a combined 20-second deadline. Only transient provider failures qualify. Same-provider fallback may share quota or outage. Cross-provider fallback sends the request context to that provider.</p>
+                        </div>
+                      </details>
                       <div class="field"><label><input type="checkbox" id="manageObservability" /> Sample metadata-only Workers Logs</label><label><input type="checkbox" id="manageBudget" /> Enforce global provider call limits</label></div>
-                      <div class="form-grid two"><div class="field"><label for="budgetDay">Calls per UTC day</label><input type="number" id="budgetDay" min="1" value="100" /></div><div class="field"><label for="budgetMonth">Calls per UTC month</label><input type="number" id="budgetMonth" min="1" value="2000" /></div></div>
+                      <div class="form-grid two"><div class="field"><label for="budgetDay">Provider-call slots per UTC day</label><input type="number" id="budgetDay" min="1" value="100" /></div><div class="field"><label for="budgetMonth">Provider-call slots per UTC month</label><input type="number" id="budgetMonth" min="1" value="2000" /></div></div>
                       <div class="field"><label for="budgetBreaker">Quota circuit breaker (seconds)</label><input type="number" id="budgetBreaker" min="1" max="3600" value="60" /><label><input type="checkbox" id="budgetMaintenance" /> Maintenance mode</label><label><input type="checkbox" id="budgetTurnstile" /> Require Turnstile</label><label for="turnstileHost">Turnstile website hostname</label><input id="turnstileHost" /></div>
                     </section>
                     <section class="ops-group" aria-label="Knowledge, backups and history">
@@ -547,7 +608,7 @@
           </div>
           
         </div>
-        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v1.11.2 · GTL AI</span></div><span>Cloudflare Workers</span></footer>
+        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v1.12.1 · GTL AI</span></div><span>Cloudflare Workers</span></footer>
       </div>
     </main>
     <div id="falcoCopilotMount"></div>

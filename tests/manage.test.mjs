@@ -8,10 +8,22 @@ import { createUiServer } from '../lib/ui-server.mjs';
 import { normalizeConfig } from '../lib/args.mjs';
 import { generate } from '../lib/generate.mjs';
 import { readProject, previewChanges, listVersions, readVersion, importLocalProject, makeSnapshot } from '../lib/projects.mjs';
+import { exportProject } from '../lib/management.mjs';
+import { inflateRawSync } from 'node:zlib';
 
 const base = { name:'falco-manage-test',business:'Managed Café',provider:'gemini',model:'gemini-2.5-flash',origin:'https://example.com',faq:'FAQ original',instructions:'Be helpful.' };
 const accountId='1234567890abcdef1234567890abcdef';
 const url='https://falco-manage-test.gtl-ai.workers.dev';
+function unzipEntries(buffer){
+  const files=new Map();let offset=0;
+  while(offset+30<=buffer.length&&buffer.readUInt32LE(offset)===0x04034b50){
+    const method=buffer.readUInt16LE(offset+8),compressed=buffer.readUInt32LE(offset+18),nameLength=buffer.readUInt16LE(offset+26),extraLength=buffer.readUInt16LE(offset+28);
+    const name=buffer.subarray(offset+30,offset+30+nameLength).toString('utf8');
+    const start=offset+30+nameLength+extraLength,end=start+compressed,bytes=buffer.subarray(start,end);
+    files.set(name,(method===8?inflateRawSync(bytes):bytes).toString('utf8'));offset=end;
+  }
+  return files;
+}
 async function setup(t,{runner={}}={}) {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-manage-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
@@ -92,6 +104,101 @@ test('preflight failure avoids any local write or backup',async t=>{
   assert.equal(job.status,'failed');assert.match(job.error,/remote Worker/);
   assert.equal((await readProject(e.root,base.name)).revision,p.revision);
   assert.equal((await listVersions(p)).length,0);
+});
+
+test('managed settings independently validate and deploy fallback credentials without writing secrets to source or exports',async t=>{
+  const providerChecks=[];let deployed;
+  const e=await setup(t,{runner:{testProvider:async args=>{providerChecks.push(args);return {ok:true};},
+    deploy:async(config,args)=>{deployed={config,args};return {status:'deployed',url,secret:'preserved',fallbackSecret:'configured'};}}});
+  const current=await readProject(e.root,base.name);
+  const started=await e.request('/api/jobs',{mode:'settings',folder:current.folder,revision:current.revision,confirmName:current.name,
+    provider:current.provider,model:current.model,observability:false,budget:null,
+    fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-fallback',fallbackOnRateLimit:false,
+    fallbackApiKey:'fallback-private-key',fallbackPrecheck:true});
+  assert.equal(started.status,202);
+  assert.equal(JSON.stringify(started.body).includes('fallback-private-key'),false);
+  const job=await e.wait(started.body.job.id);assert.equal(job.status,'updated',job.error);
+  assert.equal(providerChecks.length,1);assert.equal(providerChecks[0].provider,'openai');
+  assert.equal(providerChecks[0].model,'gpt-fallback');assert.equal(providerChecks[0].apiKey,'fallback-private-key');
+  assert.equal(deployed.args.fallbackApiKey,'fallback-private-key');assert.equal(deployed.args.preserveFallbackSecret,false);
+  const wrangler=JSON.parse(await fs.readFile(path.join(current.output,'wrangler.json'),'utf8'));
+  assert.equal(wrangler.vars.FALCO_FALLBACK_ENABLED,'true');assert.equal(wrangler.vars.FALCO_FALLBACK_PROVIDER,'openai');
+  assert.equal(wrangler.vars.FALCO_FALLBACK_MODEL,'gpt-fallback');assert.equal(wrangler.vars.FALCO_FALLBACK_SECRET_CONFIGURED,'true');
+  assert.equal(JSON.stringify(wrangler).includes('fallback-private-key'),false);
+  const updated=await readProject(e.root,base.name);assert.equal(updated.fallbackEnabled,true);assert.equal(updated.fallbackSecretConfigured,true);
+  const backup=await exportProject(updated);
+  const exported=unzipEntries(backup);const exportedConfig=[...exported.entries()].find(([name])=>name.endsWith('wrangler.json'))?.[1]??'';
+  assert.match(exportedConfig,/FALCO_FALLBACK_ENABLED/);
+  assert.doesNotMatch(exportedConfig,/FALCO_FALLBACK_SECRET_CONFIGURED/);
+  assert.doesNotMatch(exportedConfig,/fallback-private-key/);
+});
+
+test('enabling fallback without a new or saved fallback secret is rejected before creating a job',async t=>{
+  const e=await setup(t);const p=await readProject(e.root,base.name);
+  const result=await e.request('/api/jobs',{mode:'settings',folder:p.folder,revision:p.revision,confirmName:p.name,
+    provider:p.provider,model:p.model,fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-fallback',fallbackOnRateLimit:false});
+  assert.equal(result.status,400);assert.match(result.body.error,/fallback secret/i);
+});
+
+test('fallback secret rotation requires an independent preflight and updates only the dedicated secret',async t=>{
+  let checked,rotated;
+  const e=await setup(t,{runner:{testProvider:async args=>{checked=args;return {ok:true};},
+    replaceFallbackSecret:async(project,options)=>{rotated={project,options};return {status:'deployed',url,secret:'preserved',fallbackSecret:'configured'};}}});
+  const p=await readProject(e.root,base.name);
+  const file=path.join(p.output,'wrangler.json');const config=JSON.parse(await fs.readFile(file,'utf8'));
+  config.vars.FALCO_FALLBACK_ENABLED='true';config.vars.FALCO_FALLBACK_PROVIDER='openai';config.vars.FALCO_FALLBACK_MODEL='gpt-fallback';
+  config.vars.FALCO_FALLBACK_SECRET_CONFIGURED='true';await fs.writeFile(file,JSON.stringify(config));
+  const current=await readProject(e.root,base.name);
+  const started=await e.request('/api/jobs',{mode:'replace-fallback-secret',folder:current.folder,revision:current.revision,confirmName:current.name,
+    fallbackApiKey:'new-fallback-private-key',fallbackPrecheck:true});
+  assert.equal(started.status,202);assert.equal(JSON.stringify(started.body).includes('new-fallback-private-key'),false);
+  const job=await e.wait(started.body.job.id);assert.equal(job.status,'updated',job.error);
+  assert.equal(checked.provider,'openai');assert.equal(checked.model,'gpt-fallback');assert.equal(checked.apiKey,'new-fallback-private-key');
+  assert.equal(rotated.options.apiKey,'new-fallback-private-key');
+  const after=JSON.parse(await fs.readFile(file,'utf8'));
+  assert.equal(after.vars.FALCO_FALLBACK_SECRET_CONFIGURED,'true');
+  assert.equal(JSON.stringify(after).includes('new-fallback-private-key'),false);
+});
+
+test('disabling fallback preserves its existing secret binding metadata for safe re-enablement',async t=>{
+  let deployOptions;
+  const e=await setup(t,{runner:{deploy:async(_config,options)=>{deployOptions=options;return {status:'deployed',url,secret:'preserved'};}}});
+  const p=await readProject(e.root,base.name);const file=path.join(p.output,'wrangler.json');
+  const wrangler=JSON.parse(await fs.readFile(file,'utf8'));
+  Object.assign(wrangler.vars,{FALCO_FALLBACK_ENABLED:'true',FALCO_FALLBACK_PROVIDER:'openai',FALCO_FALLBACK_MODEL:'gpt-fallback',FALCO_FALLBACK_SECRET_CONFIGURED:'true'});
+  await fs.writeFile(file,JSON.stringify(wrangler));
+  const current=await readProject(e.root,base.name);
+  const started=await e.request('/api/jobs',{mode:'settings',folder:current.folder,revision:current.revision,confirmName:current.name,
+    provider:current.provider,model:current.model,fallbackEnabled:false,fallbackProvider:'openai',fallbackModel:'gpt-fallback',fallbackOnRateLimit:false});
+  assert.equal(started.status,202);const job=await e.wait(started.body.job.id);assert.equal(job.status,'updated',job.error);
+  assert.equal(deployOptions.preserveFallbackSecret,true);
+  const updated=await readProject(e.root,base.name);assert.equal(updated.fallbackEnabled,false);assert.equal(updated.fallbackSecretConfigured,true);
+  assert.equal(updated.fallbackProvider,'openai');assert.equal(updated.fallbackModel,'gpt-fallback');
+});
+
+test('re-enabling a disabled fallback with the same saved target preserves its existing secret',async t=>{
+  let deployOptions;
+  const e=await setup(t,{runner:{deploy:async(_config,options)=>{deployOptions=options;return {status:'deployed',url,secret:'preserved'};}}});
+  const p=await readProject(e.root,base.name);const file=path.join(p.output,'wrangler.json');
+  const wrangler=JSON.parse(await fs.readFile(file,'utf8'));
+  Object.assign(wrangler.vars,{FALCO_FALLBACK_ENABLED:'false',FALCO_FALLBACK_PROVIDER:'openai',FALCO_FALLBACK_MODEL:'gpt-fallback',FALCO_FALLBACK_SECRET_CONFIGURED:'true'});
+  await fs.writeFile(file,JSON.stringify(wrangler));
+  const current=await readProject(e.root,base.name);
+  const started=await e.request('/api/jobs',{mode:'settings',folder:current.folder,revision:current.revision,confirmName:current.name,
+    provider:current.provider,model:current.model,fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-fallback',fallbackOnRateLimit:false});
+  assert.equal(started.status,202);const job=await e.wait(started.body.job.id);assert.equal(job.status,'updated',job.error);
+  assert.equal(deployOptions.preserveFallbackSecret,true);assert.equal(deployOptions.fallbackApiKey,undefined);
+  const updated=await readProject(e.root,base.name);assert.equal(updated.fallbackEnabled,true);assert.equal(updated.fallbackSecretConfigured,true);
+});
+
+test('changing an enabled fallback model requires a new independently checked credential',async t=>{
+  const e=await setup(t);const p=await readProject(e.root,base.name);const file=path.join(p.output,'wrangler.json');
+  const wrangler=JSON.parse(await fs.readFile(file,'utf8'));
+  Object.assign(wrangler.vars,{FALCO_FALLBACK_ENABLED:'true',FALCO_FALLBACK_PROVIDER:'openai',FALCO_FALLBACK_MODEL:'gpt-fallback',FALCO_FALLBACK_SECRET_CONFIGURED:'true'});
+  await fs.writeFile(file,JSON.stringify(wrangler));const current=await readProject(e.root,base.name);
+  const result=await e.request('/api/jobs',{mode:'settings',folder:current.folder,revision:current.revision,confirmName:current.name,
+    provider:current.provider,model:current.model,fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-fallback-new',fallbackOnRateLimit:false});
+  assert.equal(result.status,400);assert.match(result.body.error,/fallback API key/i);
 });
 
 test('deployment failure after local changes creates PARTIAL with recoverable snapshot',async t=>{

@@ -94,6 +94,32 @@ test('deployment baseline tracks the reported active version only', async t => {
   assert.equal((await inspectRemote(project, session, { remoteReader: async () => active })).status, 'clean');
 });
 
+test('deployment uploads primary and fallback credentials as separate Cloudflare secrets',async t=>{
+  const {project}=await fixture(t,{provider:'gemini',model:'gemini-primary','fallback-enabled':true,'fallback-provider':'openai','fallback-model':'gpt-fallback'});
+  const session={accountId,token:'never-logged'};let active=null,uploaded;
+  const result=await deploy(project,{sessionReader:async()=>session,remoteReader:async()=>active,
+    apiKey:'primary-private-key',fallbackApiKey:'fallback-private-key',
+    wrangler:async args=>{
+      const secretsFile=args[args.indexOf('--secrets-file')+1];
+      uploaded=JSON.parse(await fs.readFile(secretsFile,'utf8'));
+      const wrangler=JSON.parse(await fs.readFile(path.join(project.output,'wrangler.json'),'utf8'));
+      assert.equal(wrangler.vars.FALCO_FALLBACK_SECRET_CONFIGURED,'true');
+      active={fingerprint:'fallback-live',detail:{deployment:three,versions:[{id:three,percentage:100}]}};
+      return {code:0,stdout:'https://falco-roadmap.test.workers.dev\nCurrent Version ID: '+three,stderr:''};
+    },logger:()=>{}});
+  assert.deepEqual(uploaded,{GEMINI_API_KEY:'primary-private-key',FALLBACK_API_KEY:'fallback-private-key'});
+  assert.equal(result.fallbackSecret,'configured');
+  assert.equal(JSON.stringify(result).includes('fallback-private-key'),false);
+});
+
+test('deployment refuses enabled fallback without a configured fallback secret',async t=>{
+  const {project}=await fixture(t,{provider:'gemini',model:'gemini-primary','fallback-enabled':true,'fallback-provider':'openai','fallback-model':'gpt-fallback'});
+  let commands=0;
+  await assert.rejects(deploy(project,{sessionReader:async()=>({accountId,token:'never-logged'}),remoteReader:async()=>null,
+    apiKey:'primary-private-key',wrangler:async()=>{commands++;return {code:0,stdout:'',stderr:''};}}),/FALLBACK_API_KEY/);
+  assert.equal(commands,0);
+});
+
 test('provider smoke makes one billable request even if the live provider fails', async () => {
   let posts = 0;
   await assert.rejects(smoke('https://falco.test.workers.dev', { chat: true, fetcher: async (url, options) => {
@@ -176,11 +202,17 @@ test('daily and monthly reservations serialize concurrent calls and quota events
   const limits = { day: 3, month: 3, breakerSeconds: 60, turnstile: false, maintenance: false };
   const reservations = await Promise.all(Array.from({ length: 20 }, () => meter.reserve(limits)));
   assert.equal(reservations.filter(x => x.allowed).length, 3);
-  await meter.record({ period: reservations[0].period, status:'provider_rate_limited', timing: 100, kvReads:1, breakerSeconds:60 });
+  await meter.record({ period: reservations[0].period, status:'provider_rate_limited', timing:100,kvReads:1,breakerSeconds:60,
+    usage:{input:15,output:5},providerAttempts:2,fallbackAttempts:1,fallbackSuccesses:1 });
   assert.equal((await meter.reserve(limits)).reason, 'provider_circuit_open');
   const report = await meter.summary();
   assert.equal(report.month.quota, 1);
   assert.equal(report.day.kvReads, 1);
+  assert.equal(report.day.calls,3,'budget reservations count provider-call slots');
+  assert.equal(report.day.logicalRequests,1);
+  assert.equal(report.day.providerAttempts,2,'upstream attempts include primary and fallback separately');
+  assert.equal(report.day.fallbackAttempts,1);assert.equal(report.day.fallbackSuccesses,1);
+  assert.equal(report.day.inputTokens,15);assert.equal(report.day.outputTokens,5);
 });
 
 test('health fails when the action catalog is invalid without exposing the configuration', async () => {

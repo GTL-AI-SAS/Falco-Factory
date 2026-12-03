@@ -12,8 +12,8 @@ import { readProjectAt } from '../lib/projects.mjs';
 import { planRuntimeUpgrade, applyRuntimeUpgrade } from '../lib/runtime-upgrades.mjs';
 import { randomUUID } from 'node:crypto';
 
-test('v1.11.5 retains the Anthropic provider baseline and Wrangler release that supports OS keyring authentication',()=>{
-  assert.equal(VERSION,'1.11.5');
+test('v1.12.1 retains the Anthropic provider baseline and Wrangler release that supports OS keyring authentication',()=>{
+  assert.equal(VERSION,'1.12.1');
   assert.equal(WRANGLER_VERSION,'4.166.0');
 });
 
@@ -45,6 +45,18 @@ test('rendered Wrangler config has worker-specific rate namespace', () => {
   assert.equal(a.vars.PROVIDER, 'mock');
   assert.ok(!JSON.stringify(a).includes('API_KEY'));
 });
+
+test('CLI supports optional independent fallback provider/model and keeps credentials out of Wrangler vars',()=>{
+  const c=normalizeConfig({...flags,'fallback-enabled':true,'fallback-provider':'openai','fallback-model':'gpt-fallback','fallback-on-rate-limit':true});
+  assert.equal(c.fallbackEnabled,true);assert.equal(c.fallbackProvider,'openai');assert.equal(c.fallbackModel,'gpt-fallback');
+  assert.equal(c.fallbackOnRateLimit,true);
+  const config=buildConfig(c);
+  assert.equal(config.vars.FALCO_FALLBACK_ENABLED,'true');assert.equal(config.vars.FALCO_FALLBACK_PROVIDER,'openai');
+  assert.equal(config.vars.FALCO_FALLBACK_MODEL,'gpt-fallback');assert.equal(config.vars.FALCO_FALLBACK_ON_RATE_LIMIT,'true');
+  assert.equal(JSON.stringify(config).includes('FALLBACK_API_KEY'),false);
+  assert.throws(()=>normalizeConfig({...flags,'fallback-on-rate-limit':true}),/requires --fallback-enabled/);
+  assert.throws(()=>normalizeConfig({...flags,'fallback-enabled':true,'fallback-provider':'mock','fallback-model':'mock-v1'}),/Fallback requires/);
+});
 test('generator produces independent Worker with all providers, rejects overwrites, --force safeguards', async t => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-factory-'));
   t.after(() => fs.rm(tmp, { recursive: true, force: true }));
@@ -52,7 +64,7 @@ test('generator produces independent Worker with all providers, rejects overwrit
   const first = await generate(config);
   assert.equal(first.written, true);
   const files = await fs.readdir(path.join(config.output, 'src/providers'));
-  assert.deepEqual(files.sort(), ['anthropic.mjs','gemini.mjs','index.mjs','mock.mjs','openai.mjs','shared.mjs']);
+  assert.deepEqual(files.sort(), ['anthropic.mjs','gemini.mjs','index.mjs','mock.mjs','openai.mjs','orchestrator.mjs','shared.mjs']);
   const wrangler = JSON.parse(await fs.readFile(path.join(config.output,'wrangler.json')));
   assert.equal(wrangler.name, 'falco-demo');
   assert.equal(wrangler.vars.BUSINESS_NAME, 'Demo Business');

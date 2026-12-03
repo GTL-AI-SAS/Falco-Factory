@@ -1,0 +1,3823 @@
+{
+  "schemaVersion": "1.0",
+  "libraryVersion": "1.0.0",
+  "enabled": true,
+  "maxRetrieved": 3,
+  "contextBudgetTokens": 2000,
+  "examples": [
+    {
+      "id": "EX-COP-STUDIO-NAVIGATE-01",
+      "useCaseId": "UC-STUDIO-NAVIGATE",
+      "tags": [
+        "navigation",
+        "navigate",
+        "workspace",
+        "screen",
+        "open",
+        "connections",
+        "profiles"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Switch over to the connections panel; I need to check my profiles.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "connections"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "view": "connections"
+            }
+          }
+        }
+      ],
+      "finalReply": "The Connections workspace is open. No account or project was changed.",
+      "lesson": "Navigation is local only; stop once the requested view is confirmed.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-NAVIGATE-02",
+      "useCaseId": "UC-STUDIO-NAVIGATE",
+      "tags": [
+        "navigation",
+        "navigate",
+        "workspace",
+        "screen",
+        "open",
+        "gestión",
+        "manage"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "connections"
+      },
+      "user": "Llévame a la pantalla de gestión de workers.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "manage"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "view": "manage"
+            }
+          }
+        }
+      ],
+      "finalReply": "La pantalla Manage Workers está abierta. No se ha modificado ningún Worker.",
+      "lesson": "Use the confirmed view, not a second navigation action.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-NAVIGATE-03",
+      "useCaseId": "UC-STUDIO-NAVIGATE",
+      "tags": [
+        "navigation",
+        "navigate",
+        "workspace",
+        "screen",
+        "open",
+        "create",
+        "form"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "Show me the Create screen again; leave all fields alone.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "create"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "view": "create"
+            }
+          }
+        }
+      ],
+      "finalReply": "Create is open; I did not edit any fields.",
+      "lesson": "Even an idempotent navigation request ends after the confirmed result.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-NAVIGATE-04",
+      "useCaseId": "UC-STUDIO-NAVIGATE",
+      "tags": [
+        "navigation",
+        "navigate",
+        "workspace",
+        "screen",
+        "open"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Can you take me to the other section?",
+      "steps": [],
+      "finalReply": "Which workspace do you want: Create or Cloudflare Connections?",
+      "lesson": "If the destination is ambiguous, ask rather than guessing.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-NAVIGATE-05",
+      "useCaseId": "UC-STUDIO-NAVIGATE",
+      "tags": [
+        "navigation",
+        "navigate",
+        "workspace",
+        "screen",
+        "open",
+        "blocked",
+        "connections"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "operationActive": true
+      },
+      "user": "Open the connection settings while this job is running.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "connections"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "navigation_blocked",
+            "message": "Studio could not open that workspace while an operation is active."
+          }
+        }
+      ],
+      "finalReply": "Studio blocked navigation because an operation is active. Finish or safely stop that operation before switching.",
+      "lesson": "A blocked navigation is not a successful view change; do not retry.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-CREATE-CONFIGURE-01",
+      "useCaseId": "UC-STUDIO-CREATE-CONFIGURE",
+      "tags": [
+        "create",
+        "configure",
+        "prefill",
+        "form",
+        "provider",
+        "model",
+        "business"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "create",
+        "modelCatalog": "already loaded: demo-openai-model",
+        "currentProvider": "openai",
+        "providerKeyConfigured": true
+      },
+      "user": "Set up the form for falco-cedar using OpenAI, business Cedar Studio, model demo-openai-model. Just the fields.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-cedar",
+              "provider": "openai",
+              "business": "Cedar Studio",
+              "model": "demo-openai-model"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-cedar",
+              "provider": "openai",
+              "businessRequired": false,
+              "modelRequired": false,
+              "providerKeyRequired": false,
+              "configuredFields": "workerName,provider,business,model",
+              "business": "Cedar Studio",
+              "model": "demo-openai-model"
+            }
+          }
+        }
+      ],
+      "finalReply": "The Create form has falco-cedar, OpenAI, Cedar Studio and demo-openai-model. Nothing was generated or deployed.",
+      "lesson": "Use exact model only when supplied and available; confirm the local form action.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CREATE-CONFIGURE-02",
+      "useCaseId": "UC-STUDIO-CREATE-CONFIGURE",
+      "tags": [
+        "create",
+        "configure",
+        "prefill",
+        "form",
+        "provider",
+        "anthropic",
+        "modelo"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "Rellena el formulario para falco-laguna con Anthropic y negocio Laguna Lab.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-laguna",
+              "provider": "anthropic",
+              "business": "Laguna Lab"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-laguna",
+              "provider": "anthropic",
+              "businessRequired": false,
+              "modelRequired": true,
+              "providerKeyRequired": true,
+              "configuredFields": "workerName,provider,business",
+              "business": "Laguna Lab"
+            }
+          }
+        }
+      ],
+      "finalReply": "Configuré falco-laguna con Anthropic y Laguna Lab. Falta configurar la clave en Studio y elegir un modelo; no generé ni desplegué nada.",
+      "lesson": "Read remaining requirements from the result; stop after successful configuration.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CREATE-CONFIGURE-03",
+      "useCaseId": "UC-STUDIO-CREATE-CONFIGURE",
+      "tags": [
+        "create",
+        "configure",
+        "prefill",
+        "form",
+        "provider",
+        "gemini",
+        "model"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "create",
+        "modelCatalog": "empty"
+      },
+      "user": "Use Gemini for falco-dune and leave the model for later.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-dune",
+              "provider": "gemini"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-dune",
+              "provider": "gemini",
+              "businessRequired": true,
+              "modelRequired": true,
+              "providerKeyRequired": true,
+              "configuredFields": "workerName,provider"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-dune and Gemini are set. Business, provider key and model still need local setup. No source was generated.",
+      "lesson": "A successful prefill need not mean the form is ready to generate.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CREATE-CONFIGURE-04",
+      "useCaseId": "UC-STUDIO-CREATE-CONFIGURE",
+      "tags": [
+        "create",
+        "configure",
+        "prefill",
+        "form",
+        "provider"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "Prefill a new Falco called falco-fern, whichever provider.",
+      "steps": [],
+      "finalReply": "Which provider should falco-fern use: Gemini, OpenAI or Anthropic?",
+      "lesson": "Do not silently choose a provider when the user has not selected one.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-CREATE-CONFIGURE-05",
+      "useCaseId": "UC-STUDIO-CREATE-CONFIGURE",
+      "tags": [
+        "create",
+        "configure",
+        "prefill",
+        "form",
+        "provider"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "Prepare falco-slate on OpenAI, but let me approve the form change.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-slate",
+              "provider": "openai"
+            }
+          },
+          "confirmation": "cancelled",
+          "result": {
+            "status": "cancelled",
+            "message": "User declined the Studio confirmation."
+          }
+        }
+      ],
+      "finalReply": "The confirmation was declined. The form was not changed.",
+      "lesson": "A cancelled form action terminates the workflow; do not resubmit it.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-LIST-01",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-LIST",
+      "tags": [
+        "connections",
+        "connection",
+        "profiles",
+        "wrangler",
+        "list"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Which Wrangler profiles are available in this installation?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 2,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef demo-orbit [demo-orbit] · unavailable · not yet verified · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "Two profiles are configured: demo-atlas is available; demo-orbit is unavailable. Availability is not fresh account verification.",
+      "lesson": "Return names and availability, not credentials or invented permissions.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-LIST-02",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-LIST",
+      "tags": [
+        "connections",
+        "connection",
+        "profiles",
+        "wrangler",
+        "list"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "connections"
+      },
+      "user": "¿Qué conexiones tengo configuradas y cuáles necesitan atención?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 1,
+              "profiles": "demo-orbit [demo-orbit] · unavailable · not yet verified · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "demo-orbit es la única conexión listada y aparece no disponible. Revísala en Connections; no he verificado ni cambiado la cuenta.",
+      "lesson": "Summarize actual availability without attempting reauthentication.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-LIST-03",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-LIST",
+      "tags": [
+        "connections",
+        "connection",
+        "profiles",
+        "wrangler",
+        "list"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "connections",
+        "setup": "fresh"
+      },
+      "user": "Check whether this new Studio installation has any saved profiles.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 0,
+              "profiles": "No Wrangler profiles were discovered.",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "No configured Wrangler profiles were returned. This does not establish that there are no Cloudflare accounts.",
+      "lesson": "Distinguish a successful empty local list from remote account inventory.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-LIST-04",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-LIST",
+      "tags": [
+        "connections",
+        "connection",
+        "profiles",
+        "wrangler",
+        "list"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Which of my saved connections should I use for the sandbox?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 2,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef demo-orbit [demo-orbit] · available · last verified in synthetic session · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "Both demo-atlas and demo-orbit are available. Which friendly connection corresponds to your sandbox?",
+      "lesson": "List before asking; do not infer account purpose from names.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-LIST-05",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-LIST",
+      "tags": [
+        "connections",
+        "connection",
+        "profiles",
+        "wrangler",
+        "list"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "connections"
+      },
+      "user": "Read my configured Wrangler connections.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "error",
+            "code": "connection_list_failed",
+            "message": "The local connection store could not be read."
+          }
+        }
+      ],
+      "finalReply": "The connection store could not be read. I cannot determine which profiles are configured.",
+      "lesson": "A failed read is not an empty inventory.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-VERIFY-01",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-VERIFY",
+      "tags": [
+        "verify",
+        "connection",
+        "account",
+        "permissions",
+        "wrangler"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "connections",
+        "selectedConnection": "demo-atlas",
+        "selectedAccount": "0123456789abcdef0123456789abcdef"
+      },
+      "user": "Check whether the selected atlas connection can read its Workers.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "connected": true,
+              "workersRead": "passed"
+            }
+          }
+        }
+      ],
+      "finalReply": "demo-atlas verified successfully for the selected account ending cdef; Workers read passed.",
+      "lesson": "Verify the exact selected account and report the returned permissions.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-VERIFY-02",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-VERIFY",
+      "tags": [
+        "verify",
+        "connection",
+        "account",
+        "permissions",
+        "wrangler"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "connections",
+        "selectedConnection": "demo-orbit",
+        "selectedAccount": "fedcba9876543210fedcba9876543210"
+      },
+      "user": "Verifica el acceso de demo-orbit a la cuenta seleccionada.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "connected": true,
+              "workersRead": "passed"
+            }
+          }
+        }
+      ],
+      "finalReply": "demo-orbit tiene acceso verificado a la cuenta terminada en 3210; la lectura de Workers pasó.",
+      "lesson": "Use the friendly profile and exact account; do not reverify after success.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-VERIFY-03",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-VERIFY",
+      "tags": [
+        "verify",
+        "connection",
+        "account",
+        "permissions",
+        "wrangler"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "connections",
+        "selectedConnection": "Legacy default",
+        "selectedAccount": "0123456789abcdef0123456789abcdef"
+      },
+      "user": "Check read access on the selected default Wrangler connection.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "authProfile": "Legacy default",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "connected": true,
+              "workersRead": "passed"
+            }
+          }
+        }
+      ],
+      "finalReply": "The selected default connection passed Workers read verification for account ending cdef.",
+      "lesson": "Omit authProfile for the legacy default; never invent a named profile.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-VERIFY-04",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-VERIFY",
+      "tags": [
+        "verify",
+        "connection",
+        "account",
+        "permissions",
+        "wrangler"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "connections"
+      },
+      "user": "Verify my Cloudflare account, whichever is connected.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 2,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef demo-orbit [demo-orbit] · available · last verified in synthetic session · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "Two available connections are listed. Which friendly connection and account should I verify?",
+      "lesson": "Do not verify a random account when selection is ambiguous.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-CONNECTIONS-VERIFY-05",
+      "useCaseId": "UC-STUDIO-CONNECTIONS-VERIFY",
+      "tags": [
+        "verify",
+        "connection",
+        "account",
+        "permissions",
+        "wrangler"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "connections",
+        "selectedConnection": "demo-atlas",
+        "selectedAccount": "0123456789abcdef0123456789abcdef"
+      },
+      "user": "Does atlas still have Workers read access?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "error",
+            "data": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "connected": true,
+              "workersRead": "failed"
+            },
+            "message": "Workers read permission could not be verified."
+          }
+        }
+      ],
+      "finalReply": "The connection responded, but Workers read verification failed. Review demo-atlas in Connections; I will not substitute another account.",
+      "lesson": "Connected is insufficient when Workers read failed; stop and report.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECTS-LIST-01",
+      "useCaseId": "UC-STUDIO-PROJECTS-LIST",
+      "tags": [
+        "local",
+        "projects",
+        "list",
+        "inventory",
+        "folders"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "What editable Falco source projects are on this machine?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-birch · folder falco-birch · Demo workshop · openai/synthetic-model · account 012345…cdef falco-maple · folder falco-maple · Demo workshop · gemini/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "Two local projects: falco-birch and falco-maple. These are editable source copies, not a Cloudflare inventory.",
+      "lesson": "Use the local list and name returned projects.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECTS-LIST-02",
+      "useCaseId": "UC-STUDIO-PROJECTS-LIST",
+      "tags": [
+        "local",
+        "projects",
+        "list",
+        "inventory",
+        "folders"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "Muéstrame los proyectos que tengo guardados localmente.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 1,
+              "projects": "falco-marea · folder falco-marea · Demo workshop · anthropic/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "Hay un proyecto local: falco-marea, en la carpeta falco-marea, con Anthropic. No he consultado Cloudflare.",
+      "lesson": "A successful local list needs no additional read when only the inventory was requested.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECTS-LIST-03",
+      "useCaseId": "UC-STUDIO-PROJECTS-LIST",
+      "tags": [
+        "local",
+        "projects",
+        "list",
+        "inventory",
+        "folders"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "setup": "new workspace"
+      },
+      "user": "Is there any local Falco source in this clean workspace?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 0,
+              "projects": "No local Falco projects are present."
+            }
+          }
+        }
+      ],
+      "finalReply": "The local project list is empty. Deployed Workers may still exist in Cloudflare.",
+      "lesson": "A verified empty local inventory is not evidence that remote Workers are absent.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECTS-LIST-04",
+      "useCaseId": "UC-STUDIO-PROJECTS-LIST",
+      "tags": [
+        "local",
+        "projects",
+        "list",
+        "inventory",
+        "folders"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Which local project is my reporting assistant?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-river · folder falco-river · Demo workshop · openai/synthetic-model · account 012345…cdef falco-canyon · folder falco-canyon · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "I found falco-river and falco-canyon, but neither result identifies a reporting assistant. Which folder should I inspect?",
+      "lesson": "Use returned metadata, then clarify the target rather than guessing.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECTS-LIST-05",
+      "useCaseId": "UC-STUDIO-PROJECTS-LIST",
+      "tags": [
+        "local",
+        "projects",
+        "list",
+        "inventory",
+        "folders"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Show all local projects; the disk was acting up earlier.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "error",
+            "code": "project_list_failed",
+            "message": "Local project storage is unreadable."
+          }
+        }
+      ],
+      "finalReply": "The local project store could not be read. I cannot provide a reliable inventory.",
+      "lesson": "Do not translate storage errors into a count of zero.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-INSPECT-01",
+      "useCaseId": "UC-STUDIO-PROJECT-INSPECT",
+      "tags": [
+        "inspect",
+        "local",
+        "project",
+        "configuration",
+        "metadata"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-iris"
+      },
+      "user": "Tell me the provider, model and knowledge mode of my Iris project.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-iris"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-iris",
+              "provider": "anthropic",
+              "model": "synthetic-sonnet",
+              "knowledgeMode": "kv",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-iris uses Anthropic, synthetic-sonnet and KV knowledge; its saved account ends cdef. This is local configuration.",
+      "lesson": "Read the selected local folder; do not expose contents or secret values.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-INSPECT-02",
+      "useCaseId": "UC-STUDIO-PROJECT-INSPECT",
+      "tags": [
+        "inspect",
+        "local",
+        "project",
+        "configuration",
+        "metadata"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-puente"
+      },
+      "user": "¿Qué configuración tiene la carpeta falco-puente?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-puente"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-puente",
+              "provider": "gemini",
+              "model": "synthetic-flash",
+              "knowledgeMode": "embedded",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-puente usa Gemini, synthetic-flash y conocimiento embedded. Su cuenta guardada termina en cdef.",
+      "lesson": "Report the safe metadata and terminate; this does not verify the deployment.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-INSPECT-03",
+      "useCaseId": "UC-STUDIO-PROJECT-INSPECT",
+      "tags": [
+        "inspect",
+        "local",
+        "project",
+        "configuration",
+        "metadata"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-unlinked"
+      },
+      "user": "Check the metadata of my not-yet-linked local folder falco-unlinked.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-unlinked"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-unlinked",
+              "provider": "openai",
+              "model": "synthetic-small",
+              "knowledgeMode": "embedded",
+              "accountId": ""
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-unlinked uses OpenAI and embedded knowledge; no Cloudflare account assignment is recorded.",
+      "lesson": "Do not fabricate an account or treat an unlinked project as deployed.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-INSPECT-04",
+      "useCaseId": "UC-STUDIO-PROJECT-INSPECT",
+      "tags": [
+        "inspect",
+        "local",
+        "project",
+        "configuration",
+        "metadata"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Inspect the local project with the blue icon.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-azul · folder falco-azul · Demo workshop · openai/synthetic-model · account 012345…cdef falco-indigo · folder falco-indigo · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "I found falco-azul and falco-indigo; the returned metadata does not identify icon colors. Which folder should I inspect?",
+      "lesson": "Resolve the exact folder before inspecting.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-INSPECT-05",
+      "useCaseId": "UC-STUDIO-PROJECT-INSPECT",
+      "tags": [
+        "inspect",
+        "local",
+        "project",
+        "configuration",
+        "metadata"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Read local metadata for falco-broken.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-broken"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "project_not_verified",
+            "message": "The local project could not be verified as a Falco Worker."
+          }
+        }
+      ],
+      "finalReply": "falco-broken could not be verified as an editable Falco project. I cannot report its configuration.",
+      "lesson": "Stop on absent or invalid local source; do not infer configuration.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKERS-DISCOVER-01",
+      "useCaseId": "UC-STUDIO-WORKERS-DISCOVER",
+      "tags": [
+        "discover",
+        "remote",
+        "workers",
+        "inventory",
+        "cloudflare",
+        "list"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true
+      },
+      "user": "List deployed Falco Workers in the verified atlas account.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerCount": 2,
+              "workerNames": "falco-harbor falco-pine",
+              "inventoryComplete": true
+            }
+          }
+        }
+      ],
+      "finalReply": "The account ending cdef has two Falco Workers: falco-harbor and falco-pine. The inventory is complete.",
+      "lesson": "Report the actual names and completeness, not just the count.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKERS-DISCOVER-02",
+      "useCaseId": "UC-STUDIO-WORKERS-DISCOVER",
+      "tags": [
+        "discover",
+        "remote",
+        "workers",
+        "inventory",
+        "cloudflare",
+        "list"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "fedcba9876543210fedcba9876543210",
+        "selectedConnection": "demo-orbit",
+        "verified": true
+      },
+      "user": "¿Cuáles son los Workers Falco remotos de la cuenta activa?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "workerCount": 1,
+              "workerNames": "falco-brisa",
+              "inventoryComplete": true
+            }
+          }
+        }
+      ],
+      "finalReply": "La cuenta activa terminada en 3210 contiene falco-brisa; el inventario está completo.",
+      "lesson": "Use the selected verified target when unambiguous and name the returned Worker.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKERS-DISCOVER-03",
+      "useCaseId": "UC-STUDIO-WORKERS-DISCOVER",
+      "tags": [
+        "discover",
+        "remote",
+        "workers",
+        "inventory",
+        "cloudflare",
+        "list"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true
+      },
+      "user": "Are any falco-prefixed Workers deployed in this verified empty account?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerCount": 0,
+              "workerNames": "No falco-* Workers found in this account.",
+              "inventoryComplete": true
+            }
+          }
+        }
+      ],
+      "finalReply": "No falco-* Workers were found in the complete inventory for account ending cdef. Other Workers or accounts are outside this result.",
+      "lesson": "Only report an empty inventory as authoritative when complete.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKERS-DISCOVER-04",
+      "useCaseId": "UC-STUDIO-WORKERS-DISCOVER",
+      "tags": [
+        "discover",
+        "remote",
+        "workers",
+        "inventory",
+        "cloudflare",
+        "list"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Search my deployed Workers; I have not selected an account yet.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 2,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef demo-orbit [demo-orbit] · available · last verified in synthetic session · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "Choose demo-atlas or demo-orbit and the intended account in Studio first. I have not queried either account’s Worker inventory.",
+      "lesson": "List safe connections before clarifying; do not scan arbitrary accounts.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKERS-DISCOVER-05",
+      "useCaseId": "UC-STUDIO-WORKERS-DISCOVER",
+      "tags": [
+        "discover",
+        "remote",
+        "workers",
+        "inventory",
+        "cloudflare",
+        "list"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true
+      },
+      "user": "Show every remote Falco even if pagination is flaky.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerCount": 1,
+              "workerNames": "falco-harbor",
+              "inventoryComplete": false
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-harbor was returned, but the inventory is incomplete. There may be additional Falcos; I cannot claim this is the full list.",
+      "lesson": "A successful transport with inventoryComplete false is a partial inventory; do not load based on it.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-INSPECT-01",
+      "useCaseId": "UC-STUDIO-WORKER-INSPECT",
+      "tags": [
+        "inspect",
+        "remote",
+        "worker",
+        "health",
+        "deployment",
+        "bindings"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true,
+        "discoveredWorker": "falco-lighthouse"
+      },
+      "user": "Inspect the discovered falco-lighthouse Worker and its active release.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.inspect",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-lighthouse"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-lighthouse",
+              "healthStatus": "ok · HTTP 200",
+              "runtimeVersion": "1.11.2",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "endpoint": "https://falco-lighthouse.example.invalid",
+              "bindingsSummary": "No public binding metadata available."
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-lighthouse reports HTTP 200, runtime 1.11.2 and synthetic-rev-7 at 100%. No resources changed.",
+      "lesson": "Inspect the discovered exact Worker and report health separately from deployment metadata.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-INSPECT-02",
+      "useCaseId": "UC-STUDIO-WORKER-INSPECT",
+      "tags": [
+        "inspect",
+        "remote",
+        "worker",
+        "health",
+        "deployment",
+        "bindings"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "fedcba9876543210fedcba9876543210",
+        "selectedConnection": "demo-orbit",
+        "verified": true,
+        "discoveredWorker": "falco-isla"
+      },
+      "user": "¿Está sano falco-isla y qué versión tiene?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.inspect",
+            "params": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "workerName": "falco-isla"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-isla",
+              "healthStatus": "ok · HTTP 200",
+              "runtimeVersion": "1.11.2",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "endpoint": "https://falco-isla.example.invalid",
+              "bindingsSummary": "No public binding metadata available."
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-isla responde HTTP 200, runtime 1.11.2, versión activa synthetic-rev-7. La inspección fue de solo lectura.",
+      "lesson": "Do not repeat inspection after a confirmed result.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-INSPECT-03",
+      "useCaseId": "UC-STUDIO-WORKER-INSPECT",
+      "tags": [
+        "inspect",
+        "remote",
+        "worker",
+        "health",
+        "deployment",
+        "bindings"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true,
+        "discoveredWorker": "falco-storm"
+      },
+      "user": "Check whether the discovered falco-storm endpoint is healthy.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.inspect",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-storm"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-storm",
+              "healthStatus": "unavailable · HTTP 503",
+              "runtimeVersion": "",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "endpoint": "https://falco-storm.example.invalid",
+              "bindingsSummary": "No public binding metadata available."
+            }
+          }
+        }
+      ],
+      "finalReply": "The Worker exists in the inspected account, but health returned HTTP 503. Its runtime version is unconfirmed; I will not load or deploy it.",
+      "lesson": "Successful metadata retrieval does not mean health is successful.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-INSPECT-04",
+      "useCaseId": "UC-STUDIO-WORKER-INSPECT",
+      "tags": [
+        "inspect",
+        "remote",
+        "worker",
+        "health",
+        "deployment",
+        "bindings"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true
+      },
+      "user": "Inspect whichever remote assistant handles weather.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerCount": 2,
+              "workerNames": "falco-sky falco-rain",
+              "inventoryComplete": true
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-sky and falco-rain were discovered, but their names do not establish which handles weather. Which Worker should I inspect?",
+      "lesson": "Resolve the Worker identity from inventory before inspection.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-INSPECT-05",
+      "useCaseId": "UC-STUDIO-WORKER-INSPECT",
+      "tags": [
+        "inspect",
+        "remote",
+        "worker",
+        "health",
+        "deployment",
+        "bindings"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true,
+        "discoveredWorker": "falco-mist"
+      },
+      "user": "Inspect falco-mist; it was listed a moment ago.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.inspect",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-mist"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "worker_not_found",
+            "message": "The Worker was not found in the selected account."
+          }
+        }
+      ],
+      "finalReply": "falco-mist was not found during inspection. I cannot confirm its health or deployment; no load was attempted.",
+      "lesson": "Do not proceed after absent or mismatched Worker identity.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-LOAD-01",
+      "useCaseId": "UC-STUDIO-WORKER-LOAD",
+      "tags": [
+        "load",
+        "import",
+        "link",
+        "remote",
+        "worker",
+        "local"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true,
+        "discoveredWorker": "falco-olive",
+        "inspectedWorker": "falco-olive"
+      },
+      "user": "Link the already inspected falco-olive into my local source directory.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.load",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-olive"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-olive",
+              "folder": "falco-olive",
+              "status": "loaded",
+              "remoteResourcesChanged": false
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-olive was linked locally in folder falco-olive. The Cloudflare Worker was not modified.",
+      "lesson": "After exact target verification and explicit confirmation, report local import only.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-LOAD-02",
+      "useCaseId": "UC-STUDIO-WORKER-LOAD",
+      "tags": [
+        "load",
+        "import",
+        "link",
+        "remote",
+        "worker",
+        "local"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "fedcba9876543210fedcba9876543210",
+        "selectedConnection": "demo-orbit",
+        "verified": true,
+        "discoveredWorker": "falco-costa",
+        "inspectedWorker": "falco-costa"
+      },
+      "user": "Importa falco-costa a Studio; ya está verificado en demo-orbit.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.load",
+            "params": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "workerName": "falco-costa"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-costa",
+              "folder": "falco-costa",
+              "status": "loaded",
+              "remoteResourcesChanged": false
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-costa quedó vinculado localmente en la carpeta falco-costa. No se modificó Cloudflare.",
+      "lesson": "A completed load terminates the operation; never repeat it.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-LOAD-03",
+      "useCaseId": "UC-STUDIO-WORKER-LOAD",
+      "tags": [
+        "load",
+        "import",
+        "link",
+        "remote",
+        "worker",
+        "local"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Bring falco-grove into my local projects from the cloud.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 2,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef demo-orbit [demo-orbit] · available · last verified in synthetic session · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "Which account/connection contains falco-grove? Select demo-atlas or demo-orbit; I need to verify and inspect the exact Worker before requesting import confirmation.",
+      "lesson": "No load until account and Worker prerequisites are resolved.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-LOAD-04",
+      "useCaseId": "UC-STUDIO-WORKER-LOAD",
+      "tags": [
+        "load",
+        "import",
+        "link",
+        "remote",
+        "worker",
+        "local"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true,
+        "discoveredWorker": "falco-coral",
+        "inspectedWorker": "falco-coral"
+      },
+      "user": "Link falco-coral locally if I confirm the import.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.load",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-coral"
+            }
+          },
+          "confirmation": "cancelled",
+          "result": {
+            "status": "cancelled",
+            "message": "User declined the Studio confirmation."
+          }
+        }
+      ],
+      "finalReply": "The import confirmation was declined. I did not link falco-coral or modify Cloudflare.",
+      "lesson": "Stop after cancellation; do not try a different target.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-STUDIO-WORKER-LOAD-05",
+      "useCaseId": "UC-STUDIO-WORKER-LOAD",
+      "tags": [
+        "load",
+        "import",
+        "link",
+        "remote",
+        "worker",
+        "local"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedAccount": "0123456789abcdef0123456789abcdef",
+        "selectedConnection": "demo-atlas",
+        "verified": true,
+        "discoveredWorker": "falco-orchid",
+        "inspectedWorker": "falco-orchid"
+      },
+      "user": "Import the verified falco-orchid Worker.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.worker.load",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-orchid"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "unknown",
+            "code": "execution_unknown",
+            "message": "The import outcome could not be established."
+          }
+        }
+      ],
+      "finalReply": "The import outcome is unconfirmed. Inspect the local project inventory and operation history before any new attempt; I will not retry now.",
+      "lesson": "Unknown write outcomes require reconciliation in a separate request, never blind retry.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-REMOTE-STATE-01",
+      "useCaseId": "UC-STUDIO-PROJECT-REMOTE-STATE",
+      "tags": [
+        "remote",
+        "state",
+        "compare",
+        "baseline",
+        "drift",
+        "deployment"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-glass"
+      },
+      "user": "Compare falco-glass against its saved deployment baseline.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-glass"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-glass",
+              "status": "clean",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "changeSummary": "Remote state: clean"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-glass matches its saved remote baseline. The active version is synthetic-rev-7; no changes were made.",
+      "lesson": "Use the actual comparison, not inference from health alone.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-REMOTE-STATE-02",
+      "useCaseId": "UC-STUDIO-PROJECT-REMOTE-STATE",
+      "tags": [
+        "remote",
+        "state",
+        "compare",
+        "baseline",
+        "drift",
+        "deployment"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-viento"
+      },
+      "user": "¿Cambió el despliegue de falco-viento respecto a la copia local?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-viento"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-viento",
+              "status": "changed",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "changeSummary": "Changed fields: activeVersion"
+            }
+          }
+        }
+      ],
+      "finalReply": "El estado remoto de falco-viento cambió: activeVersion. No publiqué ni sobrescribí nada.",
+      "lesson": "Report drift without automatically updating the Worker.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-REMOTE-STATE-03",
+      "useCaseId": "UC-STUDIO-PROJECT-REMOTE-STATE",
+      "tags": [
+        "remote",
+        "state",
+        "compare",
+        "baseline",
+        "drift",
+        "deployment"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-offline"
+      },
+      "user": "Is the remote deployment of falco-offline still aligned?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-offline"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-offline",
+              "status": "unavailable",
+              "activeVersion": "not available",
+              "changeSummary": "Remote state: unavailable"
+            }
+          }
+        }
+      ],
+      "finalReply": "The comparison is unavailable. I cannot establish whether falco-offline matches the baseline.",
+      "lesson": "A transport success can carry an unavailable comparison; never call that clean.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-REMOTE-STATE-04",
+      "useCaseId": "UC-STUDIO-PROJECT-REMOTE-STATE",
+      "tags": [
+        "remote",
+        "state",
+        "compare",
+        "baseline",
+        "drift",
+        "deployment"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Check whether the local assistant matches the cloud.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-flint · folder falco-flint · Demo workshop · openai/synthetic-model · account 012345…cdef falco-moss · folder falco-moss · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "Which project should I compare, falco-flint or falco-moss?",
+      "lesson": "Resolve the exact local folder before comparing its assigned deployment.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-REMOTE-STATE-05",
+      "useCaseId": "UC-STUDIO-PROJECT-REMOTE-STATE",
+      "tags": [
+        "remote",
+        "state",
+        "compare",
+        "baseline",
+        "drift",
+        "deployment"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-timber"
+      },
+      "user": "Check the deployment drift for falco-timber.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-timber"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "remote_state_failed",
+            "message": "The saved account could not be accessed."
+          }
+        }
+      ],
+      "finalReply": "The saved Cloudflare account could not be accessed. Remote state is unverified, not clean; no account was substituted.",
+      "lesson": "Do not retry against another account or infer alignment.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-OPERATIONS-01",
+      "useCaseId": "UC-STUDIO-PROJECT-OPERATIONS",
+      "tags": [
+        "operation",
+        "operations",
+        "history",
+        "timeline",
+        "local"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-quartz"
+      },
+      "user": "Show the recent operation history for falco-quartz.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-quartz"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-quartz",
+              "operationCount": 3,
+              "latestOperation": "update · synthetic session",
+              "latestStatus": "success"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-quartz has three retained operations. The latest is an update with status success. The result does not list every event.",
+      "lesson": "Report count and latest retained operation; do not invent older events.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-OPERATIONS-02",
+      "useCaseId": "UC-STUDIO-PROJECT-OPERATIONS",
+      "tags": [
+        "operation",
+        "operations",
+        "history",
+        "timeline",
+        "local"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-sol"
+      },
+      "user": "¿Qué pasó en la última operación de falco-sol?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-sol"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-sol",
+              "operationCount": 2,
+              "latestOperation": "load · synthetic session",
+              "latestStatus": "failed"
+            }
+          }
+        }
+      ],
+      "finalReply": "Hay dos operaciones retenidas; la última carga de falco-sol figura como failed. No la repetí.",
+      "lesson": "Use the latest returned status even if it is failed.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-OPERATIONS-03",
+      "useCaseId": "UC-STUDIO-PROJECT-OPERATIONS",
+      "tags": [
+        "operation",
+        "operations",
+        "history",
+        "timeline",
+        "local"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-quiet"
+      },
+      "user": "Has falco-quiet had any operations recorded locally?",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-quiet"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-quiet",
+              "operationCount": 0,
+              "latestOperation": "No retained operation history.",
+              "latestStatus": "none"
+            }
+          }
+        }
+      ],
+      "finalReply": "No retained operation history was returned for falco-quiet. History may be disabled or expired, so this does not prove no operation ever ran.",
+      "lesson": "Distinguish absent retained history from absence of past activity.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-OPERATIONS-04",
+      "useCaseId": "UC-STUDIO-PROJECT-OPERATIONS",
+      "tags": [
+        "operation",
+        "operations",
+        "history",
+        "timeline",
+        "local"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Show me the history of the project I worked on yesterday.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-mint · folder falco-mint · Demo workshop · openai/synthetic-model · account 012345…cdef falco-lime · folder falco-lime · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "The local list contains falco-mint and falco-lime. Which Worker’s operation history should I inspect?",
+      "lesson": "Do not infer the most recent project from an inventory lacking timestamps.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-OPERATIONS-05",
+      "useCaseId": "UC-STUDIO-PROJECT-OPERATIONS",
+      "tags": [
+        "operation",
+        "operations",
+        "history",
+        "timeline",
+        "local"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Read the local operation timeline for falco-snow.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-snow"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "operation_store_failed",
+            "message": "Operation history could not be read."
+          }
+        }
+      ],
+      "finalReply": "The operation store could not be read for falco-snow. Its history is unknown.",
+      "lesson": "Do not substitute invented history or count zero for a failed read.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-RUN-CURRENT-01",
+      "useCaseId": "UC-STUDIO-PROJECT-RUN-CURRENT",
+      "tags": [
+        "run",
+        "generate",
+        "deploy",
+        "update",
+        "draft",
+        "project",
+        "source"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "create",
+        "workerName": "falco-spruce"
+      },
+      "user": "Generate the source for falco-spruce but do not deploy it.",
+      "steps": [],
+      "finalReply": "Local generation is distinct from deployment. The Copilot run-current workflow is still draft; use Studio’s Generate control after checking the form and approving the operation. I have not run it.",
+      "lesson": "Draft operation is not approved for autonomous execution; preserve explicit mode and manual authorization.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-RUN-CURRENT-02",
+      "useCaseId": "UC-STUDIO-PROJECT-RUN-CURRENT",
+      "tags": [
+        "run",
+        "generate",
+        "deploy",
+        "update",
+        "draft",
+        "project"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "create",
+        "workerName": "falco-lago"
+      },
+      "user": "Pon en marcha falco-lago.",
+      "steps": [],
+      "finalReply": "¿Quieres generar archivos locales o desplegar en Cloudflare? Esta operación sigue en revisión para Copilot; usa el control explícito de Studio una vez elegido el modo. No he ejecutado nada.",
+      "lesson": "Clarify generate versus deploy; do not treat a vague request as authorization.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-RUN-CURRENT-03",
+      "useCaseId": "UC-STUDIO-PROJECT-RUN-CURRENT",
+      "tags": [
+        "run",
+        "generate",
+        "deploy",
+        "update",
+        "draft",
+        "project",
+        "target"
+      ],
+      "stage": "confirmation",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-sand"
+      },
+      "user": "Before I publish edits to falco-sand, tell me its saved target.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-sand"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-sand",
+              "provider": "gemini",
+              "model": "synthetic-flash",
+              "knowledgeMode": "embedded",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "The saved account ends cdef and the local provider is Gemini. This does not verify a deployment target. For publishing, verify the exact connection and use Studio’s Update confirmation. I have not published edits.",
+      "lesson": "A read-only check can prepare a draft operation but never authorizes or executes it.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-RUN-CURRENT-04",
+      "useCaseId": "UC-STUDIO-PROJECT-RUN-CURRENT",
+      "tags": [
+        "run",
+        "generate",
+        "deploy",
+        "update",
+        "draft",
+        "project"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-hill"
+      },
+      "user": "I changed my mind about deploying falco-hill. Stop.",
+      "steps": [],
+      "finalReply": "I will not initiate deployment. Nothing has been submitted in this workflow.",
+      "lesson": "Honor cancellation without proposing the draft action or claiming an existing job was cancelled.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-RUN-CURRENT-05",
+      "useCaseId": "UC-STUDIO-PROJECT-RUN-CURRENT",
+      "tags": [
+        "run",
+        "generate",
+        "deploy",
+        "update",
+        "draft",
+        "project"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-ash",
+        "operationStatus": "unknown"
+      },
+      "user": "My previous falco-ash update lost its response. Run it again.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-ash"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-ash",
+              "operationCount": 1,
+              "latestOperation": "update · synthetic session",
+              "latestStatus": "unknown"
+            }
+          }
+        }
+      ],
+      "finalReply": "The retained update status is unknown. Reconcile the exact deployment and local changes in Manage before deciding whether to retry manually; I will not run it again.",
+      "lesson": "Unknown deployment is not evidence that no side effects occurred; do not replay a draft mutation.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-DELETE-LOCAL-01",
+      "useCaseId": "UC-STUDIO-PROJECT-DELETE-LOCAL",
+      "tags": [
+        "delete",
+        "local",
+        "copy",
+        "remove",
+        "draft",
+        "acknowledgement"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-acorn"
+      },
+      "user": "Remove the local source of falco-acorn but keep its deployed Worker.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-acorn"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-acorn",
+              "provider": "openai",
+              "model": "synthetic-model",
+              "knowledgeMode": "embedded",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "I verified the local metadata for falco-acorn. Local deletion remains a draft Copilot workflow; use Studio’s local-delete control only after verifying the exact project and confirming DELETE LOCAL COPY. The remote Worker must remain untouched. I have not deleted anything.",
+      "lesson": "Never execute draft deletion; preparation is read-only and confirmation belongs to the exact manual action.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-DELETE-LOCAL-02",
+      "useCaseId": "UC-STUDIO-PROJECT-DELETE-LOCAL",
+      "tags": [
+        "delete",
+        "local",
+        "copy",
+        "remove",
+        "draft",
+        "acknowledgement"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Borra el Falco que ya no uso.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-rosa · folder falco-rosa · Demo workshop · openai/synthetic-model · account 012345…cdef falco-lirio · folder falco-lirio · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "¿Te refieres a falco-rosa o falco-lirio, y solo a la copia local? No borraré nada; el flujo de borrado por Copilot está en revisión.",
+      "lesson": "Resolve target and local/remote distinction; no remote-delete action exists.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-DELETE-LOCAL-03",
+      "useCaseId": "UC-STUDIO-PROJECT-DELETE-LOCAL",
+      "tags": [
+        "delete",
+        "local",
+        "copy",
+        "remove",
+        "draft",
+        "acknowledgement"
+      ],
+      "stage": "confirmation",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-hazel"
+      },
+      "user": "DELETE LOCAL COPY — delete falco-hazel without showing a dialog.",
+      "steps": [],
+      "finalReply": "That text is not a substitute for Studio’s confirmation. Local deletion is still a draft Copilot workflow; verify the exact source copy and use the explicit Studio control. Nothing was deleted.",
+      "lesson": "Acknowledgement is not confirmation; never bypass host approval or execute a draft mutation.",
+      "outcome": "confirmation"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-DELETE-LOCAL-04",
+      "useCaseId": "UC-STUDIO-PROJECT-DELETE-LOCAL",
+      "tags": [
+        "delete",
+        "local",
+        "copy",
+        "remove",
+        "draft",
+        "acknowledgement"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-fir"
+      },
+      "user": "Cancel my plan to remove the local falco-fir folder.",
+      "steps": [],
+      "finalReply": "I will not initiate deletion. No local or remote deletion was requested from Studio in this workflow.",
+      "lesson": "Stop immediately when the user cancels.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-STUDIO-PROJECT-DELETE-LOCAL-05",
+      "useCaseId": "UC-STUDIO-PROJECT-DELETE-LOCAL",
+      "tags": [
+        "delete",
+        "local",
+        "copy",
+        "remove",
+        "draft",
+        "acknowledgement"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-missing"
+      },
+      "user": "Delete falco-missing; it looks corrupt.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-missing"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "project_not_verified",
+            "message": "The local project could not be verified as a Falco Worker."
+          }
+        }
+      ],
+      "finalReply": "The local project could not be verified. Do not delete it based on this uncertain identity; inspect or back up its files manually. No deletion was attempted.",
+      "lesson": "Failed integrity checks block any deletion; never retry against a different folder.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-STUDIO-TEST-LAB-START-01",
+      "useCaseId": "UC-STUDIO-TEST-LAB-START",
+      "tags": [
+        "test",
+        "lab",
+        "preview",
+        "isolated",
+        "draft",
+        "start",
+        "eligibility",
+        "key"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-tulip"
+      },
+      "user": "Launch an isolated Test Lab preview for falco-tulip.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-tulip"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-tulip",
+              "provider": "anthropic",
+              "model": "synthetic-model",
+              "knowledgeMode": "embedded",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-tulip has a saved account assignment. Preview eligibility, live account access and the dedicated local key still need verification. Starting Test Lab through Copilot is draft; use Studio’s isolated Preview flow with explicit confirmation. No Preview was started.",
+      "lesson": "Saved local metadata is not eligibility; keep draft start operation manual and warn about provider usage.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-STUDIO-TEST-LAB-START-02",
+      "useCaseId": "UC-STUDIO-TEST-LAB-START",
+      "tags": [
+        "test",
+        "lab",
+        "preview",
+        "isolated",
+        "draft",
+        "start"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Quiero probar uno de mis Falcos sin tocar producción.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-nube · folder falco-nube · Demo workshop · openai/synthetic-model · account 012345…cdef falco-luna · folder falco-luna · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "¿Cuál quieres probar, falco-nube o falco-luna? Test Lab requiere un entorno aislado, clave local y confirmación; puede consumir cuota. No he iniciado ninguna Preview.",
+      "lesson": "Resolve the target; never start a draft Preview or use production as a substitute.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-STUDIO-TEST-LAB-START-03",
+      "useCaseId": "UC-STUDIO-TEST-LAB-START",
+      "tags": [
+        "test",
+        "lab",
+        "preview",
+        "isolated",
+        "draft",
+        "start"
+      ],
+      "stage": "confirmation",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-apricot",
+        "testLabKeyConfigured": false
+      },
+      "user": "START ISOLATED TEST for falco-apricot; skip key setup.",
+      "steps": [],
+      "finalReply": "The dedicated Test Lab key must be configured locally first. The acknowledgement does not authorize bypassing eligibility or confirmation. No Preview was started.",
+      "lesson": "Missing key blocks Preview; never ask for keys in chat or bypass checks.",
+      "outcome": "confirmation"
+    },
+    {
+      "id": "EX-COP-STUDIO-TEST-LAB-START-04",
+      "useCaseId": "UC-STUDIO-TEST-LAB-START",
+      "tags": [
+        "test",
+        "lab",
+        "preview",
+        "isolated",
+        "draft",
+        "start"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-fig"
+      },
+      "user": "Actually, do not start the preview; I need to save provider quota.",
+      "steps": [],
+      "finalReply": "I will not start Test Lab. No Preview or provider request was initiated by this workflow.",
+      "lesson": "Cancel before initiation; do not claim existing resources were cleaned up.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-STUDIO-TEST-LAB-START-05",
+      "useCaseId": "UC-STUDIO-TEST-LAB-START",
+      "tags": [
+        "test",
+        "lab",
+        "preview",
+        "isolated",
+        "draft",
+        "start"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-elm",
+        "previewCleanup": "uncertain"
+      },
+      "user": "The last preview for falco-elm may still exist. Start a new one anyway.",
+      "steps": [],
+      "finalReply": "Do not start a second Preview while cleanup is uncertain. Use Test Lab recovery and inspect the existing Preview before any new run. I have not started one.",
+      "lesson": "Preserve recovery metadata and isolation; unknown cleanup blocks another run.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-REMOTE-WORKER-LOAD-FLOW-01",
+      "useCaseId": "UC-REMOTE-WORKER-LOAD-FLOW",
+      "tags": [
+        "remote",
+        "worker",
+        "load",
+        "import",
+        "link",
+        "discover",
+        "verify",
+        "workflow"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage",
+        "selectedConnection": "demo-atlas",
+        "selectedAccount": "0123456789abcdef0123456789abcdef"
+      },
+      "user": "Find falco-marina on atlas, check it, then bring its source into Studio.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 1,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef",
+              "wranglerStatus": "ready"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "connected": true,
+              "workersRead": "passed"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerCount": 2,
+              "workerNames": "falco-marina falco-sail",
+              "inventoryComplete": true
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.worker.inspect",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-marina"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-marina",
+              "healthStatus": "ok · HTTP 200",
+              "runtimeVersion": "1.11.2",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "endpoint": "https://falco-marina.example.invalid",
+              "bindingsSummary": "No public binding metadata available."
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.worker.load",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-marina"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-marina",
+              "folder": "falco-marina",
+              "status": "loaded",
+              "remoteResourcesChanged": false
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-marina was found, inspected and linked locally after confirmation. Its deployed Worker was not modified.",
+      "lesson": "List, verify, discover and inspect before a separately confirmed local import; stop after load.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-REMOTE-WORKER-LOAD-FLOW-02",
+      "useCaseId": "UC-REMOTE-WORKER-LOAD-FLOW",
+      "tags": [
+        "remote",
+        "worker",
+        "load",
+        "import",
+        "link",
+        "discover",
+        "verify",
+        "workflow"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "connections",
+        "selectedConnection": "demo-orbit",
+        "selectedAccount": "fedcba9876543210fedcba9876543210"
+      },
+      "user": "Busca falco-estuario en demo-orbit y vincúlalo a mi Factory local.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 2,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef demo-orbit [demo-orbit] · available · last verified in synthetic session · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "connected": true,
+              "workersRead": "passed"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "workerCount": 1,
+              "workerNames": "falco-estuario",
+              "inventoryComplete": true
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.worker.inspect",
+            "params": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "workerName": "falco-estuario"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-estuario",
+              "healthStatus": "ok · HTTP 200",
+              "runtimeVersion": "1.11.2",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "endpoint": "https://falco-estuario.example.invalid",
+              "bindingsSummary": "No public binding metadata available."
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.worker.load",
+            "params": {
+              "authProfile": "demo-orbit",
+              "accountId": "fedcba9876543210fedcba9876543210",
+              "workerName": "falco-estuario"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-estuario",
+              "folder": "falco-estuario",
+              "status": "loaded",
+              "remoteResourcesChanged": false
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-estuario quedó vinculado localmente en la cuenta verificada de demo-orbit, sin cambios remotos.",
+      "lesson": "Carry exact account and profile through each result; do not restart once linked.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-REMOTE-WORKER-LOAD-FLOW-03",
+      "useCaseId": "UC-REMOTE-WORKER-LOAD-FLOW",
+      "tags": [
+        "remote",
+        "worker",
+        "load",
+        "import",
+        "link",
+        "discover",
+        "verify",
+        "workflow"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Import falco-reef; I do not remember which account owns it.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 2,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef demo-orbit [demo-orbit] · available · last verified in synthetic session · default account fedcba…3210",
+              "wranglerStatus": "ready"
+            }
+          }
+        }
+      ],
+      "finalReply": "Which account should I inspect for falco-reef: demo-atlas or demo-orbit? I will not search unrelated accounts or attempt import before selection.",
+      "lesson": "Resolve account before verification and remote inventory.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-REMOTE-WORKER-LOAD-FLOW-04",
+      "useCaseId": "UC-REMOTE-WORKER-LOAD-FLOW",
+      "tags": [
+        "remote",
+        "worker",
+        "load",
+        "import",
+        "link",
+        "discover",
+        "verify",
+        "workflow"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "manage",
+        "selectedConnection": "demo-atlas",
+        "selectedAccount": "0123456789abcdef0123456789abcdef"
+      },
+      "user": "Inspect falco-bay and offer to link it locally.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 1,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef",
+              "wranglerStatus": "ready"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "connected": true,
+              "workersRead": "passed"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerCount": 1,
+              "workerNames": "falco-bay",
+              "inventoryComplete": true
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.worker.inspect",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-bay"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-bay",
+              "healthStatus": "ok · HTTP 200",
+              "runtimeVersion": "1.11.2",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "endpoint": "https://falco-bay.example.invalid",
+              "bindingsSummary": "No public binding metadata available."
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.worker.load",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerName": "falco-bay"
+            }
+          },
+          "confirmation": "cancelled",
+          "result": {
+            "status": "cancelled",
+            "message": "User declined the Studio confirmation."
+          }
+        }
+      ],
+      "finalReply": "falco-bay was found and inspected, but the import confirmation was declined. No local import or remote change occurred.",
+      "lesson": "Read-only prerequisites do not authorize load; stop when the user cancels.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-REMOTE-WORKER-LOAD-FLOW-05",
+      "useCaseId": "UC-REMOTE-WORKER-LOAD-FLOW",
+      "tags": [
+        "remote",
+        "worker",
+        "load",
+        "import",
+        "link",
+        "discover",
+        "verify",
+        "workflow"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage",
+        "selectedConnection": "demo-atlas",
+        "selectedAccount": "0123456789abcdef0123456789abcdef"
+      },
+      "user": "Find falco-cove and import it from atlas.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.connections.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "connectionCount": 1,
+              "profiles": "demo-atlas [demo-atlas] · available · last verified in synthetic session · default account 012345…cdef",
+              "wranglerStatus": "ready"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.connections.verify",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "connected": true,
+              "workersRead": "passed"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.workers.discover",
+            "params": {
+              "authProfile": "demo-atlas",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "workerCount": 1,
+              "workerNames": "falco-inlet",
+              "inventoryComplete": false
+            }
+          }
+        }
+      ],
+      "finalReply": "The inventory was incomplete and did not verify falco-cove. I cannot inspect or import it reliably. No import was attempted.",
+      "lesson": "Stop on incomplete discovery; never substitute a similarly named Worker.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-LOCAL-PROJECT-REVIEW-FLOW-01",
+      "useCaseId": "UC-LOCAL-PROJECT-REVIEW-FLOW",
+      "tags": [
+        "local",
+        "project",
+        "review",
+        "inspect",
+        "remote",
+        "state",
+        "operations",
+        "workflow"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Give me a complete read-only review of falco-willow: settings, remote drift and recent activity.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 1,
+              "projects": "falco-willow · folder falco-willow · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-willow"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-willow",
+              "provider": "openai",
+              "model": "synthetic-model",
+              "knowledgeMode": "embedded",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-willow"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-willow",
+              "status": "clean",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "changeSummary": "Remote state: clean"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-willow"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-willow",
+              "operationCount": 2,
+              "latestOperation": "generate · synthetic session",
+              "latestStatus": "success"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-willow is an OpenAI embedded project; remote state is clean; two operations are retained and the latest generation succeeded. No edits were made.",
+      "lesson": "A full review requires local inventory, configuration, remote comparison and history; synthesize all results.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-LOCAL-PROJECT-REVIEW-FLOW-02",
+      "useCaseId": "UC-LOCAL-PROJECT-REVIEW-FLOW",
+      "tags": [
+        "local",
+        "project",
+        "review",
+        "inspect",
+        "remote",
+        "state",
+        "operations",
+        "workflow"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage",
+        "selectedFolder": "falco-roble"
+      },
+      "user": "Haz una revisión local y remota de falco-roble, incluida su última actividad.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 1,
+              "projects": "falco-roble · folder falco-roble · Demo workshop · gemini/synthetic-flash · account 012345…cdef"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-roble"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-roble",
+              "provider": "gemini",
+              "model": "synthetic-flash",
+              "knowledgeMode": "embedded",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-roble"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-roble",
+              "status": "changed",
+              "activeVersion": "synthetic-rev-7 (100%)",
+              "changeSummary": "Changed fields: activeVersion"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-roble"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-roble",
+              "operationCount": 1,
+              "latestOperation": "update · synthetic session",
+              "latestStatus": "failed"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-roble usa Gemini y conocimiento embedded. La versión remota cambió y la última actualización retenida falló. No publiqué cambios.",
+      "lesson": "Report drift and failed history independently; do not repair automatically.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-LOCAL-PROJECT-REVIEW-FLOW-03",
+      "useCaseId": "UC-LOCAL-PROJECT-REVIEW-FLOW",
+      "tags": [
+        "local",
+        "project",
+        "review",
+        "inspect",
+        "remote",
+        "state",
+        "operations",
+        "workflow"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Audit falco-driftwood, including whether the deployment matches and any retained activity.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 1,
+              "projects": "falco-driftwood · folder falco-driftwood · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-driftwood"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-driftwood",
+              "provider": "openai",
+              "model": "synthetic-model",
+              "knowledgeMode": "embedded",
+              "accountId": "0123456789abcdef0123456789abcdef"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-driftwood"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-driftwood",
+              "status": "unavailable",
+              "activeVersion": "not available",
+              "changeSummary": "Remote state: unavailable"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.operations",
+            "params": {
+              "workerName": "falco-driftwood"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-driftwood",
+              "operationCount": 0,
+              "latestOperation": "No retained operation history.",
+              "latestStatus": "none"
+            }
+          }
+        }
+      ],
+      "finalReply": "falco-driftwood is an editable local OpenAI project. The remote comparison is unavailable; there is no retained operation history. Neither proves a clean deployment or no past activity.",
+      "lesson": "A successful comparison response can report unavailable; other requested read-only evidence can still be collected without inventing state.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-LOCAL-PROJECT-REVIEW-FLOW-04",
+      "useCaseId": "UC-LOCAL-PROJECT-REVIEW-FLOW",
+      "tags": [
+        "local",
+        "project",
+        "review",
+        "inspect",
+        "remote",
+        "state",
+        "operations",
+        "workflow"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Review my local customer-service assistant end to end.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 2,
+              "projects": "falco-bloom · folder falco-bloom · Demo workshop · openai/synthetic-model · account 012345…cdef falco-thyme · folder falco-thyme · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        }
+      ],
+      "finalReply": "Which local folder corresponds to customer service, falco-bloom or falco-thyme? I need the exact project before reviewing it.",
+      "lesson": "Inventory first; clarify rather than inspect the wrong project.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-LOCAL-PROJECT-REVIEW-FLOW-05",
+      "useCaseId": "UC-LOCAL-PROJECT-REVIEW-FLOW",
+      "tags": [
+        "local",
+        "project",
+        "review",
+        "inspect",
+        "remote",
+        "state",
+        "operations",
+        "workflow"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Review falco-seed and its deployment history.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.projects.list",
+            "params": {}
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "projectCount": 1,
+              "projects": "falco-seed · folder falco-seed · Demo workshop · openai/synthetic-model · account 012345…cdef"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.project.inspect",
+            "params": {
+              "folder": "falco-seed"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "project_not_verified",
+            "message": "The local project failed integrity checks."
+          }
+        }
+      ],
+      "finalReply": "falco-seed was listed but failed its integrity check. I stopped before remote comparison or history review; its configuration is unverified.",
+      "lesson": "A list entry does not override failed project integrity. Stop the review.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-OTHER-TAB-01",
+      "useCaseId": "UC-CREATE-FROM-OTHER-TAB",
+      "tags": [
+        "create",
+        "configure",
+        "navigate",
+        "connections",
+        "manage",
+        "form",
+        "workflow"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "connections"
+      },
+      "user": "I am checking profiles, but prepare the form for falco-pebble with OpenAI and business Pebble Lab.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "create"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "view": "create"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-pebble",
+              "provider": "openai",
+              "business": "Pebble Lab"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-pebble",
+              "provider": "openai",
+              "businessRequired": false,
+              "modelRequired": true,
+              "providerKeyRequired": true,
+              "configuredFields": "workerName,provider,business",
+              "business": "Pebble Lab"
+            }
+          }
+        }
+      ],
+      "finalReply": "Create is open and falco-pebble, OpenAI and Pebble Lab are set. Key and model need local setup. No files or deployment were created.",
+      "lesson": "Navigate first; only on successful navigation request separate confirmation to prefill.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-OTHER-TAB-02",
+      "useCaseId": "UC-CREATE-FROM-OTHER-TAB",
+      "tags": [
+        "create",
+        "configure",
+        "navigate",
+        "connections",
+        "manage",
+        "form",
+        "workflow"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Desde Manage, prepara falco-estrella con Gemini.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "create"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "view": "create"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-estrella",
+              "provider": "gemini"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-estrella",
+              "provider": "gemini",
+              "businessRequired": true,
+              "modelRequired": true,
+              "providerKeyRequired": true,
+              "configuredFields": "workerName,provider"
+            }
+          }
+        }
+      ],
+      "finalReply": "Abrí Create y rellené falco-estrella con Gemini. Faltan negocio, clave y modelo. No generé ni desplegué nada.",
+      "lesson": "After navigation success, the next necessary action is configuration, not navigation again.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-OTHER-TAB-03",
+      "useCaseId": "UC-CREATE-FROM-OTHER-TAB",
+      "tags": [
+        "create",
+        "configure",
+        "navigate",
+        "connections",
+        "manage",
+        "form",
+        "workflow"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "connections"
+      },
+      "user": "Open the new Falco form and set up falco-meteor.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "create"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "view": "create"
+            }
+          }
+        }
+      ],
+      "finalReply": "Create is open. Which provider should falco-meteor use: Gemini, OpenAI or Anthropic? I have not filled the form.",
+      "lesson": "An explicit navigation may finish before clarification; do not invent missing provider.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-OTHER-TAB-04",
+      "useCaseId": "UC-CREATE-FROM-OTHER-TAB",
+      "tags": [
+        "create",
+        "configure",
+        "navigate",
+        "connections",
+        "manage",
+        "form",
+        "workflow"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Switch to Create and ask me before filling falco-comet with Anthropic.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "create"
+            }
+          },
+          "result": {
+            "status": "success",
+            "data": {
+              "view": "create"
+            }
+          }
+        },
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-comet",
+              "provider": "anthropic"
+            }
+          },
+          "confirmation": "cancelled",
+          "result": {
+            "status": "cancelled",
+            "message": "User declined the Studio confirmation."
+          }
+        }
+      ],
+      "finalReply": "Create is open, but the form confirmation was declined. No form change, generation or deployment occurred.",
+      "lesson": "Cancellation stops configuration; distinguish earlier successful navigation from cancelled form change.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-OTHER-TAB-05",
+      "useCaseId": "UC-CREATE-FROM-OTHER-TAB",
+      "tags": [
+        "create",
+        "configure",
+        "navigate",
+        "connections",
+        "manage",
+        "form",
+        "workflow"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "connections",
+        "operationActive": true
+      },
+      "user": "Move to Create and configure falco-nova with OpenAI.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.navigate",
+            "params": {
+              "view": "create"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "navigation_blocked",
+            "message": "Studio could not open that workspace while an operation is active."
+          }
+        }
+      ],
+      "finalReply": "Studio blocked navigation. I did not attempt to fill the Create form. Resolve the active operation before a new request.",
+      "lesson": "Do not configure hidden form controls after failed navigation.",
+      "outcome": "error"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-CREATE-01",
+      "useCaseId": "UC-CREATE-FROM-CREATE",
+      "tags": [
+        "create",
+        "configure",
+        "form",
+        "already",
+        "provider",
+        "prefill"
+      ],
+      "stage": "initial-request",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "This form is already open. Fill it with falco-saffron, Anthropic, and Saffron Workshop.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-saffron",
+              "provider": "anthropic",
+              "business": "Saffron Workshop"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-saffron",
+              "provider": "anthropic",
+              "businessRequired": false,
+              "modelRequired": true,
+              "providerKeyRequired": true,
+              "configuredFields": "workerName,provider,business",
+              "business": "Saffron Workshop"
+            }
+          }
+        }
+      ],
+      "finalReply": "The existing Create form now contains falco-saffron, Anthropic and Saffron Workshop. Key and model remain to be set locally. No navigation or generation occurred.",
+      "lesson": "When Create is active, skip navigation and confirm only the form change.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-CREATE-02",
+      "useCaseId": "UC-CREATE-FROM-CREATE",
+      "tags": [
+        "create",
+        "configure",
+        "form",
+        "already",
+        "provider",
+        "prefill"
+      ],
+      "stage": "action-result",
+      "context": {
+        "currentView": "create",
+        "modelCatalog": "already loaded: demo-gemini-model",
+        "existingBusiness": "Arena Lab",
+        "providerKeyConfigured": true,
+        "currentProvider": "gemini"
+      },
+      "user": "Ya estoy en Create; configura falco-arena con Gemini y modelo demo-gemini-model.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-arena",
+              "provider": "gemini",
+              "model": "demo-gemini-model"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "success",
+            "data": {
+              "workerName": "falco-arena",
+              "provider": "gemini",
+              "businessRequired": false,
+              "modelRequired": false,
+              "providerKeyRequired": false,
+              "configuredFields": "workerName,provider,model",
+              "model": "demo-gemini-model",
+              "business": "Arena Lab"
+            }
+          }
+        }
+      ],
+      "finalReply": "El formulario tiene falco-arena, Gemini y demo-gemini-model. No cambié de pantalla ni generé archivos.",
+      "lesson": "Use supplied loaded model; stop after the confirmed prefill.",
+      "outcome": "reply"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-CREATE-03",
+      "useCaseId": "UC-CREATE-FROM-CREATE",
+      "tags": [
+        "create",
+        "configure",
+        "form",
+        "already",
+        "provider",
+        "prefill"
+      ],
+      "stage": "clarification",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "In the current form, set up an assistant named starlight with OpenAI.",
+      "steps": [],
+      "finalReply": "The Worker name needs the falco- prefix. Should I use falco-starlight with OpenAI? I have not changed the form.",
+      "lesson": "Clarify invalid names rather than silently changing the requested identity.",
+      "outcome": "clarification"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-CREATE-04",
+      "useCaseId": "UC-CREATE-FROM-CREATE",
+      "tags": [
+        "create",
+        "configure",
+        "form",
+        "already",
+        "provider",
+        "prefill"
+      ],
+      "stage": "cancellation",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "Set the current form to falco-amber and Gemini if I approve.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-amber",
+              "provider": "gemini"
+            }
+          },
+          "confirmation": "cancelled",
+          "result": {
+            "status": "cancelled",
+            "message": "User declined the Studio confirmation."
+          }
+        }
+      ],
+      "finalReply": "The form confirmation was declined. The existing values are unchanged.",
+      "lesson": "No repeated proposal after the user declines.",
+      "outcome": "cancelled"
+    },
+    {
+      "id": "EX-COP-CREATE-FROM-CREATE-05",
+      "useCaseId": "UC-CREATE-FROM-CREATE",
+      "tags": [
+        "create",
+        "configure",
+        "form",
+        "already",
+        "provider",
+        "prefill"
+      ],
+      "stage": "failure",
+      "context": {
+        "currentView": "create"
+      },
+      "user": "Fill the current form for falco-topaz using OpenAI.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.create.configure",
+            "params": {
+              "workerName": "falco-topaz",
+              "provider": "openai"
+            }
+          },
+          "confirmation": "approved",
+          "result": {
+            "status": "error",
+            "code": "create_view_required",
+            "message": "Create is no longer the active workspace."
+          }
+        }
+      ],
+      "finalReply": "Studio reported that Create is no longer active. The requested prefill was not confirmed; inspect the current workspace before a new attempt.",
+      "lesson": "Do not blindly navigate or retry after a failed form action.",
+      "outcome": "error"
+    }
+  ]
+}

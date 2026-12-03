@@ -62,6 +62,19 @@ test('Anthropic deployment secret uses its dedicated Cloudflare binding name and
   await assert.rejects(fs.access(secretFile),/ENOENT/);
 });
 
+test('primary and fallback credentials are written together as separate temporary Worker secrets',async()=>{
+  let secretFile;
+  const result=await withDeploymentSecret({provider:'gemini'},'primary-secret',async args=>{
+    secretFile=args[1];
+    const payload=JSON.parse(await fs.readFile(secretFile,'utf8'));
+    assert.deepEqual(payload,{GEMINI_API_KEY:'primary-secret',FALLBACK_API_KEY:'fallback-secret'});
+    const stat=await fs.stat(secretFile);assert.equal(stat.mode&0o777,0o600);
+    return 'uploaded';
+  },'fallback-secret');
+  assert.equal(result,'uploaded');
+  await assert.rejects(fs.access(secretFile),/ENOENT/);
+});
+
 test('Provider error body never escapes and 429 is normalized', async () => {
   await assert.rejects(openaiProvider({ ...context, env:{OPENAI_API_KEY:'PRIVATE',MODEL:'gpt-5.4-mini'},
     fetcher: async () => new Response('Sensitive upstream details', { status:429 }) }),

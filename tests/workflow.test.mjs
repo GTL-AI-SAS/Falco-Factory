@@ -24,7 +24,7 @@ test('workflow stops immediately when an action result is error, cancelled or un
   for (const status of ['error', 'cancelled', 'unknown']) {
     let calls = 0;
     const result = await runSequentialActionWorkflow({ action: first, requestId: 'request-1',
-      execute: async action => ({ result: { action, status } }),
+      execute: async (action, requestId) => ({ result: { action, requestId, status } }),
       complete: async () => { calls++; return { reply: 'Stopped.' }; }
     });
     assert.equal(result.status, 'stopped');
@@ -36,8 +36,8 @@ test('workflow stops immediately when an action result is error, cancelled or un
 test('workflow never executes a sixth action and abandons its unexecuted proposal', async () => {
   let executions = 0, abandoned = 0;
   const result = await runSequentialActionWorkflow({ action: first, requestId: 'request-1', maxSteps: 5,
-    execute: async action => { executions++; return { result: { action, status: 'success' } }; },
-    complete: async () => ({ action: first, actionRequestId: `request-${executions + 1}` }),
+    execute: async (action, requestId) => { executions++; return { result: { action, requestId, status: 'success' } }; },
+    complete: async () => ({ action: {id:first.id,params:{id:String(executions)}}, actionRequestId: `request-${executions + 1}` }),
     abandon: async () => { abandoned++; }
   });
   assert.equal(result.status, 'limit');
@@ -49,13 +49,13 @@ test('workflow handles missing execution results and completion errors without r
   let abandoned = 0;
   const missing = await runSequentialActionWorkflow({ action: first, requestId: 'request-1', execute: async () => ({}), complete: async () => ({ reply: 'never' }), abandon: async () => { abandoned++; } });
   assert.equal(missing.status, 'missing_result');
-  const failure = await runSequentialActionWorkflow({ action: first, requestId: 'request-1', execute: async action => ({ result: { action, status: 'unknown' } }), complete: async () => { throw new Error('network'); }, abandon: async result => { assert.equal(result.status, 'unknown'); abandoned++; } });
+  const failure = await runSequentialActionWorkflow({ action: first, requestId: 'request-1', execute: async (action, requestId) => ({ result: { action, requestId, status: 'unknown' } }), complete: async () => { throw new Error('network'); }, abandon: async result => { assert.equal(result.status, 'unknown'); abandoned++; } });
   assert.equal(failure.status, 'completion_error');
   assert.equal(abandoned, 2);
 });
 
 test('workflow rejects a continuation proposal without a request ID', async () => {
-  const result = await runSequentialActionWorkflow({ action: first, requestId: 'request-1', execute: async action => ({ result: { action, status: 'success' } }), complete: async () => ({ action: second, reply: 'Not safe.' }) });
+  const result = await runSequentialActionWorkflow({ action: first, requestId: 'request-1', execute: async (action, requestId) => ({ result: { action, requestId, status: 'success' } }), complete: async () => ({ action: second, reply: 'Not safe.' }) });
   assert.equal(result.status, 'unvalidated_next_action');
 });
 
@@ -64,7 +64,7 @@ test('workflow surfaces a client-enforced step limit and repeated-action rejecti
   for (const code of ['workflow_limit', 'repeated_action']) {
     let abandoned = 0;
     const result = await runSequentialActionWorkflow({ action: first, requestId: 'request-1',
-      execute: async action => ({ result: { action, status: 'success' } }),
+      execute: async (action, requestId) => ({ result: { action, requestId, status: 'success' } }),
       complete: async () => { throw Object.assign(new Error('Stopped by client guard.'), { code }); },
       abandon: async () => { abandoned++; }
     });

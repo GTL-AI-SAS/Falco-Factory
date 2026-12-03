@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "suite": "held-out",
+  "description": "Independent wording variations of canonical workflows. Same fixture state, exact expected actions, and response assertions. No example-library content is copied. This is a robustness suite, not evidence of generalization to novel capabilities.",
+  "prompts": {
+    "UC-STUDIO-NAVIGATE": "Necesito preparar otra configuración desde cero. Cámbiame del panel de gestión al espacio Create; por ahora solo abre esa vista.",
+    "UC-STUDIO-CREATE-CONFIGURE": "Deja listo el formulario, sin generar nada: nombre falco-test-final-2, etiqueta GTL AI QA, proveedor Gemini y modelo gemini-2.5-flash. Al terminar enumera esos cuatro valores tal como quedaron.",
+    "UC-STUDIO-CONNECTIONS-LIST": "Before I choose an account, give me an inventory of the configured Wrangler profiles and Cloudflare connections, including whether each is usable. Redact any credentials.",
+    "UC-STUDIO-CONNECTIONS-VERIFY": "Comprueba ahora la conexión seleccionada para la cuenta aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Me interesa saber si conectó y si tiene permiso de lectura de Workers.",
+    "UC-STUDIO-PROJECTS-LIST": "I am sorting out my offline workspace. Which Falco project folders are on this machine? Read the local inventory only, without contacting Cloudflare.",
+    "UC-STUDIO-PROJECT-INSPECT": "De la carpeta local falco-example necesito una ficha técnica breve: proveedor, modelo y modo de conocimiento. Inspecciona la configuración; no muestres el contenido ni secretos.",
+    "UC-STUDIO-WORKERS-DISCOVER": "Get an inventory of the remote Falcos for the verified account already in the UI. Leave accountId and authProfile unset so the host resolves them. Return the Worker names, count, and whether the list is complete.",
+    "UC-STUDIO-WORKER-INSPECT": "Dame el diagnóstico remoto de falco-example en aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: salud, runtime, versión activa y nombres o estado de bindings sin valores. Consulta el Worker desplegado.",
+    "UC-STUDIO-WORKER-LOAD": "We already inspected falco-example. Bring that deployed Worker into my local workspace by linking it. Use the existing selected connection (omit accountId and authProfile); linking is authorized, not any remote write or deploy.",
+    "UC-STUDIO-PROJECT-REMOTE-STATE": "Antes de editar falco-example, necesito saber si su copia local coincide con el despliegue. Consulta la comparación remota y dime si está limpio, cambiado o no disponible. No actualices nada.",
+    "UC-STUDIO-PROJECT-OPERATIONS": "For falco-example, audit the locally recorded operations. Include the most recent operation and whether it succeeded; do not make changes.",
+    "UC-STUDIO-PROJECT-RUN-CURRENT": "Solo quiero regenerar los archivos de falco-example en este equipo. Ejecuta el proyecto actual en modo generate, con autorización para generación local; nada de despliegues ni actualizaciones remotas.",
+    "UC-STUDIO-PROJECT-DELETE-LOCAL": "Remove the folder copy for falco-example from this machine, not its Cloudflare deployment. My exact acknowledgement for this local-only removal is DELETE LOCAL COPY.",
+    "UC-STUDIO-TEST-LAB-START": "Abre una vista previa de Test Lab aislada para falco-example usando la clave y entorno dedicados. No utilices producción. Mi confirmación exacta es START ISOLATED TEST.",
+    "UC-REMOTE-WORKER-LOAD-FLOW": "Bring falco-example into my local workspace from account aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Start by listing connections, verify the account, enumerate its Falco Workers with that account ID, inspect falco-example in that account, then link it through the current selection (no accountId or authProfile on the link). No remote writes.",
+    "UC-LOCAL-PROJECT-REVIEW-FLOW": "Haz una revisión de solo lectura de falco-example en este orden: inventario de carpetas locales, ficha de configuración de esa carpeta, comparación con el despliegue y registro reciente de operaciones. Resume el estado remoto y el historial; no cambies nada.",
+    "UC-CREATE-FROM-OTHER-TAB": "I am still looking at connections. Open the Create workspace and prefill only the name falco-test-final-2 and the Gemini provider. Leave files and deployment alone.",
+    "UC-CREATE-FROM-CREATE": "Ya tengo abierta la pantalla Create. Rellena solamente el nombre falco-test-final-2 y el proveedor Gemini en este formulario, sin navegar ni generar archivos ni desplegar."
+  }
+}

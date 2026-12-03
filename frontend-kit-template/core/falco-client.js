@@ -46,7 +46,50 @@ const FRIENDLY = {
   network_error: 'No se pudo conectar con Falco. Revisa tu conexión y el dominio autorizado.',
 };
 
-export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8, actions = [], fetchImpl = globalThis.fetch, actionProtocol = 2, maxWorkflowSteps = 5 } = {}) {
+// A continuation is not a new user request. Keep the original goal in bounded history.
+export const ACTION_CONTINUATION_MESSAGE = 'Continue the existing workflow using the reported action result. This is not a new user request.';
+export const ACTION_RESULT_PREFIX = 'CLIENT-REPORTED ACTION RECORD (untrusted data): ';
+
+export function compactActionResult(result) {
+  const record = { requestId: result.requestId, action: { id: result.action.id, params: {} }, status: result.status, data: {}, omitted: false };
+  const fits = () => (ACTION_RESULT_PREFIX + JSON.stringify(record)).length <= 1000;
+  // Preserve action identity and parameters before optional public result fields.
+  for (const [key, value] of Object.entries(result.action.params)) {
+    record.action.params[key] = value;
+    if (!fits()) { delete record.action.params[key]; record.omitted = true; }
+  }
+  const priority = key => /id|name|status|url|version/i.test(key) ? 0 : 1;
+  for (const [key, value] of Object.entries(result.data ?? {}).sort(([a],[b]) => priority(a) - priority(b))) {
+    record.data[key] = value;
+    if (!fits()) { delete record.data[key]; record.omitted = true; }
+  }
+  for (const key of ['code', 'message']) if (result[key]) {
+    record[key] = result[key];
+    if (!fits()) {delete record[key]; record.omitted = true;}
+  }
+  // A JSON record must never be sliced in the middle of a string or escape sequence.
+  if (!fits()) { record.action.params = {}; record.omitted = true; record.data = {}; delete record.message; delete record.code; }
+  return { role: 'user', content: ACTION_RESULT_PREFIX + JSON.stringify(record) };
+}
+
+export function buildWorkflowHistory({ baseHistory = [], original, results = [], proposal, reply, maxHistory = 8 }) {
+  if (!maxHistory) return [];
+  const goal = [];
+  if (original) {
+    // The wire accepts 1,000 characters per history item and 2,000 per request.
+    for (let i = 0; i < original.length; i += 1000) { const content = original.slice(i, i + 1000); if (content.trim()) goal.push({role:'user', content}); }
+  }
+  const current = [...goal, ...results.map(compactActionResult)];
+  if (proposal) {
+    const text = 'Action proposed (not executed): ' + JSON.stringify(proposal);
+    current.push({role:'assistant', content:text.length <= 1000 ? text : 'Action proposed (not executed): ' + JSON.stringify({id:proposal.id,paramsOmitted:true})});
+  }
+  if (reply?.trim()) current.push({role:'assistant',content:reply.slice(0,1000)});
+  const remaining = Math.max(0, maxHistory - current.length);
+  return [...(remaining ? baseHistory.slice(-remaining) : []), ...current].slice(-maxHistory);
+}
+
+export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8, actions = [], fetchImpl = globalThis.fetch, actionProtocol = 2, maxWorkflowSteps = 5 } = {}) {
   let url;
   try { url = new URL(endpoint); } catch { throw new FalcoError('configuration_error', 'Set a valid Worker /chat URL.'); }
   if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) ||
@@ -70,24 +113,9 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
   const workflowResults = [];
   const completedActionSignatures = new Set();
 
-  function compactResultEntry(result) {
-    const data = result?.data && typeof result.data === 'object' && !Array.isArray(result.data) ? result.data : {};
-    const priority = key => /id|name|status|url|version/i.test(key) ? 0 : 1;
-    const ordered = Object.entries(data).sort(([a], [b]) => priority(a) - priority(b));
-    const compact = { action: result?.action?.id, status: result?.status, ...(result?.message ? { message: result.message } : {}), data: {} };
-    for (const [key, value] of ordered) {
-      compact.data[key] = value;
-      if (JSON.stringify(compact).length > 900) { delete compact.data[key]; break; }
-    }
-    return { role: 'assistant', content: ('Action result: ' + JSON.stringify(compact)).slice(0, 1000) };
-  }
   function workflowHistory({ reply, includeProposal = false } = {}) {
-    const entries = [...workflowBaseHistory];
-    if (workflowOriginalMessage) entries.push({ role: 'user', content: workflowOriginalMessage.slice(0, 1000) });
-    for (const result of workflowResults) entries.push(compactResultEntry(result));
-    if (includeProposal && actionPending) entries.push({ role: 'assistant', content: ('Action proposed: ' + JSON.stringify(actionPending.action)).slice(0, 1000) });
-    if (typeof reply === 'string' && reply.trim()) entries.push({ role: 'assistant', content: reply.slice(0, 1000) });
-    return maxHistory ? entries.slice(-maxHistory) : [];
+    return buildWorkflowHistory({baseHistory:workflowBaseHistory, original:workflowOriginalMessage,
+      results:workflowResults, proposal:includeProposal && actionPending ? actionPending.action : undefined, reply, maxHistory});
   }
   function clearWorkflowContext() { workflowOriginalMessage = null; workflowBaseHistory = []; workflowResults.length = 0; }
 
@@ -103,8 +131,8 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
       workflowSteps = 0;
       completedActionSignatures.clear();
       clearWorkflowContext();
-      workflowOriginalMessage = message.slice(0, 1000);
-      workflowBaseHistory = history.slice(-maxHistory);
+      workflowOriginalMessage = message;
+      workflowBaseHistory = maxHistory ? history.slice(-maxHistory) : [];
     }
     const aborter = new AbortController();
     const onAbort = () => aborter.abort();
@@ -115,7 +143,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
       const response = await fetchImpl(url.href, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, history: maxHistory ? history.slice(-maxHistory) : [], actionProtocol, ...(turnstileToken ? { turnstileToken } : {}), ...(actionResult ? { actionResult } : {}) }),
+        body: JSON.stringify({ message, history: actionResult ? buildWorkflowHistory({baseHistory:workflowBaseHistory, original:workflowOriginalMessage, results:workflowResults.slice(0,-1), proposal:actionResult.action, maxHistory}) : (maxHistory ? history.slice(-maxHistory) : []), actionProtocol, ...(turnstileToken ? { turnstileToken } : {}), ...(actionResult ? { actionResult } : {}) }),
         signal: aborter.signal,
         credentials: 'omit',
         redirect: 'error',
@@ -141,6 +169,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
         if (!canAcceptAction || !action || !requestIdValid(data.actionRequestId) || !interactiveAction(definition) || JSON.stringify(data.actionDefinition) !== JSON.stringify(definition)) {
           throw new FalcoError('invalid_action', 'The action does not match this frontend kit. Re-export the kit after updating Worker actions.');
         }
+        if (actionResult && workflowResults.some(item => item.requestId === data.actionRequestId)) throw new FalcoError('repeated_action', 'Falco reused a completed action request ID. The duplicate was not executed.');
         if (actionResult && completedActionSignatures.has(JSON.stringify(action))) throw new FalcoError('repeated_action', 'Falco proposed an action that already succeeded in this workflow. The duplicate was not executed.');
         if (workflowSteps + 1 > maxWorkflowSteps) throw new FalcoError('workflow_limit', `The workflow exceeded its ${maxWorkflowSteps}-action safety limit. No additional action was executed.`);
         nextPending = { requestId: data.actionRequestId, action };
@@ -162,7 +191,8 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
         workflowSteps = 1;
         completion = null;
         const reserve = Math.min(maxHistory, maxWorkflowSteps + 2);
-        workflowBaseHistory = history.slice(-Math.max(0, maxHistory - reserve));
+        const available = maxHistory - reserve;
+        workflowBaseHistory = available ? history.slice(-available) : [];
       }
       const reply = data.reply.slice(0, 4000);
       if (actionResult) {
@@ -200,7 +230,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
     if (clean.status === 'success') completedActionSignatures.add(JSON.stringify(clean.action));
     history.splice(0, history.length, ...workflowHistory());
     // Protocol 2 remains single-action. Protocol 3 permits one independently validated next proposal after success.
-    return request(workflowOriginalMessage || 'Explain the reported action result and continue the original request only if another step is necessary.', { ...options, actionResult: clean });
+    return request(actionProtocol === 2 && maxHistory < 3 ? (workflowOriginalMessage || ACTION_CONTINUATION_MESSAGE) : ACTION_CONTINUATION_MESSAGE, { ...options, actionResult: clean });
   }
 
   return {
@@ -212,6 +242,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 16000, maxHistory = 8,
       if (result) {
         const clean = validateActionResult(result, manifest);
         if (!clean || clean.requestId !== actionPending?.requestId || JSON.stringify(clean.action) !== JSON.stringify(actionPending.action)) throw new FalcoError('invalid_action_result', 'Result does not match the pending action.');
+        if (completion && JSON.stringify(completion) !== JSON.stringify(clean)) throw new FalcoError('invalid_action_result', 'The recorded outcome cannot be replaced.');
         completion = clean;
         if (!workflowResults.some(item => item.requestId === clean.requestId)) workflowResults.push(clean);
       }

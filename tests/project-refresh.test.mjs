@@ -122,6 +122,19 @@ test('load replaces stale settings, actions and embedded knowledge together and 
   assert.ok(live.requests.every(({ init }) => !init.method || init.method === 'GET'));
 });
 
+test('remote refresh recovers fallback policy and secret-presence metadata but never secret values',async t=>{
+  const {root,project}=await fixture(t);
+  const live=deployed({vars:{FALCO_FALLBACK_ENABLED:'true',FALCO_FALLBACK_PROVIDER:'openai',FALCO_FALLBACK_MODEL:'gpt-fallback',
+    FALCO_FALLBACK_ON_RATE_LIMIT:'true',FALCO_FALLBACK_SECRET_CONFIGURED:'false'},
+    bindings:[{name:'FALLBACK_API_KEY',type:'secret_text',text:'never-copy-fallback-secret'}]});
+  const loaded=await refreshProject(root,name,{reader:live.reader});
+  assert.equal(loaded.fallbackEnabled,true);assert.equal(loaded.fallbackProvider,'openai');assert.equal(loaded.fallbackModel,'gpt-fallback');
+  assert.equal(loaded.fallbackOnRateLimit,true);assert.equal(loaded.fallbackSecretConfigured,true);
+  const wrangler=await fs.readFile(path.join(project.output,'wrangler.json'),'utf8');
+  assert.ok(!wrangler.includes('never-copy-fallback-secret'));
+  assert.ok(!JSON.stringify(loaded).includes('never-copy-fallback-secret'));
+});
+
 test('KV load reads active knowledge from the deployed namespace and records its revision', async t => {
   const { root } = await fixture(t);
   const namespaceId = 'b'.repeat(32);
