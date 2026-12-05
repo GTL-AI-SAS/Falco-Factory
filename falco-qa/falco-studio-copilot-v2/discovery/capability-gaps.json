@@ -60,7 +60,7 @@
           "supports": "projects.list slices 12, workers.discover slices 25, connections.list slices 20 and clips text fields."
         },
         {
-          "source": "./lib/cloudflare-workers.mjs",
+          "source": "./lib/cloudflare/cloudflare-workers.mjs",
           "supports": "The underlying Cloudflare discovery service already paginates complete account inventories."
         },
         {
@@ -114,7 +114,7 @@
       "proposedResolution": "Add read-only preflight actions for Create dry-run, config/schema validation, model catalogue metadata (without returning keys), token-budget measurement and one explicitly authorized provider check. Return a bounded file/diff summary and keep generation/deployment as separate confirmed actions.",
       "evidence": [
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/preview, /api/provider-models, /api/provider-token-count, /api/provider-check and /api/actions/validate exist but are not in the action manifest."
         },
         {
@@ -146,7 +146,7 @@
           "supports": "Manage exposes Knowledge, instructions, origins and Actions editors and diff controls."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "preview-update and actions/validate routes exist without Copilot action bindings."
         }
       ],
@@ -181,7 +181,7 @@
           "supports": "run_current update reads getManageEdits and deploys without returning a diff in action data."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "The host has preview-update and fingerprint/revision checks that can support a confirmation summary."
         }
       ],
@@ -209,7 +209,7 @@
       "proposedResolution": "Add a read-only studio.job.inspect / studio.project.operation.detail action returning a stable operation ID, status, safe stage names, verification statuses, bounded reason category, readiness and retry guidance. Never return raw logs, provider replies, tokens or secrets. Include an explicit unknown-state workflow that verifies before retry.",
       "evidence": [
         {
-          "source": "./lib/operation-history.mjs",
+          "source": "./lib/projects/operation-history.mjs",
           "supports": "persistedJob stores safe stage names, verification statuses and reason category; raw error text and credentials are omitted."
         },
         {
@@ -217,7 +217,7 @@
           "supports": "jobOutcome returns only status/url/account/message; project.operations returns latest summary."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "GET /api/jobs/:id returns safeJob; the current action result does not surface it."
         }
       ],
@@ -240,15 +240,15 @@
           "supports": "project.inspect exposes only a small metadata subset."
         },
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "readProject/listProjects perform local integrity and revision checks."
         },
         {
-          "source": "./lib/runtime-upgrades.mjs",
+          "source": "./lib/runtime/runtime-upgrades.mjs",
           "supports": "Runtime planning distinguishes current, upgrade available and manual review."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "runtime-status and Actions validation endpoints exist without Copilot action exposure."
         }
       ],
@@ -273,11 +273,11 @@
           "supports": "remote_state returns saved-baseline status and changed field names only."
         },
         {
-          "source": "./lib/project-refresh.mjs",
+          "source": "./lib/projects/project-refresh.mjs",
           "supports": "refreshProject writes remote settings/Knowledge into local source."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "remote-state is GET; refresh is a separate mutating POST."
         }
       ],
@@ -296,7 +296,7 @@
       "proposedResolution": "Add a bounded test-chat action requiring exact Worker/account identity and explicit authorization for one real provider request. Return a sanitized reply and proposed action metadata only; never dispatch the website action handler through this diagnostic action.",
       "evidence": [
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/cloudflare/workers/chat verifies the exact Worker/account and sends a bounded /chat request."
         },
         {
@@ -323,7 +323,7 @@
       "proposedResolution": "Add a read-only actions.validate action returning schema errors and deterministic simulation output. Clearly label stub simulation versus live proposal. Keep live provider request authorization separate and never execute arbitrary website code.",
       "evidence": [
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/actions/validate uses normalizeClientActions and a stub local handler for optional simulation."
         },
         {
@@ -355,7 +355,7 @@
           "supports": "Only studio.test_lab.start is registered."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "Test Lab routes expose status, inspector, chat, demo API and end."
         },
         {
@@ -379,7 +379,7 @@
       "proposedResolution": "Design a separate isolated preview pipeline from generated local source that provisions temporary resources and test-only credentials, runs health/chat/action tests, cleans up the temporary Worker and proves that no production Worker was created or changed.",
       "evidence": [
         {
-          "source": "./lib/test-lab.mjs",
+          "source": "./lib/test-lab/test-lab.mjs",
           "supports": "Test Lab eligibility is based on an existing deployed Worker and active production version."
         },
         {
@@ -387,7 +387,7 @@
           "supports": "Test Lab is offered only for eligible managed projects."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/preview is a dry-run generator, not runtime execution."
         }
       ],
@@ -409,7 +409,7 @@
           "supports": "Manage exposes Stage version, Promote verified preview and Roll back Cloudflare version."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "Managed jobs support stage/promote/rollback operations."
         },
         {
@@ -431,11 +431,11 @@
       "proposedResolution": "Add separate inspect/migrate/publish/rollback actions. Migration must back up local source, create namespace, publish content before switching runtime and reject custom/unknown runtimes. Publish/rollback must use exact immutable revision and expected active hash with read-back verification.",
       "evidence": [
         {
-          "source": "./lib/knowledge-kv.mjs",
+          "source": "./lib/runtime/knowledge-kv.mjs",
           "supports": "kvStatus and publishKv enforce revision hashes and expectedActive checks."
         },
         {
-          "source": "./lib/kv-migration.mjs",
+          "source": "./lib/runtime/kv-migration.mjs",
           "supports": "migrateToKv backs up source, creates namespace, publishes before runtime switch and rejects unknown/custom runtime."
         },
         {
@@ -462,7 +462,7 @@
           "supports": "Manage exposes Save settings and deploy and Replace key."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "settings/replace-secret require a new key and provider precheck; request-scoped key data is cleared."
         },
         {
@@ -489,7 +489,7 @@
           "supports": "readUsage clears the local operations key field and calculates usage/alerts."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "The usage route calls the verified Worker /operations endpoint."
         },
         {
@@ -543,7 +543,7 @@
           "supports": "saveProjectConnection warns that old Worker/KV resources remain in the original account."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/projects/:folder/connection calls assignProjectConnection."
         },
         {
@@ -569,11 +569,11 @@
           "supports": "The UI explicitly states that retargeting leaves the original Worker and KV data in the old account."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "assignProjectConnection clears baselines and refuses unsupported bindings."
         },
         {
-          "source": "./lib/knowledge-kv.mjs",
+          "source": "./lib/runtime/knowledge-kv.mjs",
           "supports": "KV namespace identifiers are account-scoped."
         }
       ],
@@ -592,11 +592,11 @@
       "proposedResolution": "Add separate read/preview/export/restore/clone actions with explicit scope. Preserve the distinction between content snapshots and full project backups; exclude secrets from exports; keep clone account assignment empty and require separate deployment confirmation.",
       "evidence": [
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "Project history stores only bounded content snapshots."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "backup, restore-preview and clone host routes exist."
         },
         {
@@ -622,7 +622,7 @@
           "supports": "Remote Worker cards expose Export frontend kit."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/frontend-kit/export verifies the Worker and returns a ZIP without remote mutation."
         },
         {
@@ -644,11 +644,11 @@
       "proposedResolution": "Add a two-phase cleanup proposal/execute workflow. First return exact stale local folders for one verified account; then require explicit selection and DELETE LOCAL PROJECTS acknowledgement. Re-discover Cloudflare immediately before deletion and abort if inventory is incomplete or any Worker reappears.",
       "evidence": [
         {
-          "source": "./lib/cloudflare-workers.mjs",
+          "source": "./lib/cloudflare/cloudflare-workers.mjs",
           "supports": "findStaleLocalFalcoProjects requires a complete inventory and exact account."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "prune-local re-discovers inventory and rechecks selected folder/name pairs before local deletion."
         },
         {
@@ -660,8 +660,8 @@
     },
     {
       "id": "GAP-SOURCE-LINKING-RECOVERY",
-      "title": "Expose safe manual local source selection to Copilot",
-      "description": "Automatic Worker load searches known source locations and can fail with source-unavailable. The UI has a manual Link local source fallback with file/path validation, but Copilot cannot invoke a local file picker or manual import.",
+      "title": "Rehydrate supported Factory-managed Workers when local source is absent",
+      "description": "Resolved: Load Worker now reuses a matching local source or reconstructs a new local Factory project from verified deployed settings/content when local source is absent. Arbitrary custom source and secret values remain unrecoverable.",
       "relatedUseCaseIds": [
         "DISC-UC-009",
         "DISC-UC-015",
@@ -669,22 +669,26 @@
       ],
       "category": "missing_action",
       "impact": "medium",
-      "proposedResolution": "Add a host-mediated local file-picker import action that validates exact Worker/account/profile and managed file integrity. Do not accept arbitrary filesystem paths from model output and do not reconstruct source from deployed bundles.",
+      "proposedResolution": "Implemented in lib/cloudflare/worker-lifecycle.mjs and lib/projects/project-refresh.mjs. The recovery path verifies exact account/Worker identity, one active deployment, Factory runtime identity/fingerprint, supported bindings, embedded or KV Knowledge, Actions, Examples checksum and remote state; it generates local files and saves the remote baseline without Cloudflare writes. Unsupported/custom cases fail closed.",
       "evidence": [
         {
-          "source": "./ui/app.js",
-          "supports": "The UI exposes Manual link source fallback."
+          "source": "./lib/cloudflare/worker-lifecycle.mjs",
+          "supports": "loadExistingFalco invokes remote reconstruction only after local and known legacy source lookup fails."
         },
         {
-          "source": "./lib/ui-server.mjs",
-          "supports": "/api/projects/import invokes importLocalProject with expected identity checks."
+          "source": "./lib/projects/project-refresh.mjs",
+          "supports": "recoverRemoteProject reconstructs a new local project from verified remote data, validates it and saves the remote baseline."
         },
         {
-          "source": "./ui/copilot-actions.js",
-          "supports": "The Copilot load path only invokes autoLoadWorker."
+          "source": "./tests/projects/project-refresh.test.mjs",
+          "supports": "Tests cover embedded and KV recovery, Examples checksum, runtime fingerprint, secret handling and unsupported bindings."
+        },
+        {
+          "source": "./tests/cloudflare/lifecycle.test.mjs",
+          "supports": "Tests cover Load Worker API invoking remote reconstruction after local source is absent."
         }
       ],
-      "status": "open"
+      "status": "resolved"
     },
     {
       "id": "GAP-RUNTIME-UPGRADE",
@@ -698,11 +702,11 @@
       "proposedResolution": "Add read-only runtime plan and explicit upgrade actions. Preserve exact known-fingerprint allowlists, local backups, pre-write source revalidation and manual-review refusal for custom/unknown runtime files.",
       "evidence": [
         {
-          "source": "./lib/runtime-upgrades.mjs",
+          "source": "./lib/runtime/runtime-upgrades.mjs",
           "supports": "planRuntimeUpgrade authorizes only exact known fingerprints and refuses customized source."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "runtime-status and upgrade-runtime job routes exist."
         },
         {
@@ -724,7 +728,7 @@
       "proposedResolution": "Add an explicit accept-baseline action requiring exact Worker, project revision, fingerprint, stable 100%-traffic version and user confirmation. Re-fetch the remote fingerprint immediately before saving; never accept unexplained drift automatically.",
       "evidence": [
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "remote-baseline requires exact Worker name, BASELINE acknowledgement, matching project revision/fingerprint and a single 100% active version."
         },
         {
@@ -780,11 +784,11 @@
       "proposedResolution": "Add read-only session status and a narrowly scoped end/recovery action for the exact temporary Preview. Require exact session identity and production fingerprint checks. Emergency state must remain a manual-review stop; never auto-repair production.",
       "evidence": [
         {
-          "source": "./lib/test-lab.mjs",
+          "source": "./lib/test-lab/test-lab.mjs",
           "supports": "The Test Lab service tracks cleanup_required/emergency states and exact Preview cleanup."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "Test Lab status/end routes exist and global guards block conflicting operations."
         },
         {
@@ -810,7 +814,7 @@
           "supports": "Manage exposes daily/monthly call limits, circuit-breaker seconds, maintenance mode, Require Turnstile and Turnstile hostname."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "The settings managed job accepts validated budget/observability configuration."
         },
         {
@@ -838,15 +842,15 @@
           "supports": "loadManagedProject defaults refresh=true and POSTs /api/projects/:folder/refresh for assigned projects; the Copilot callback explicitly passes refresh:false."
         },
         {
-          "source": "./lib/project-refresh.mjs",
+          "source": "./lib/projects/project-refresh.mjs",
           "supports": "refreshProject reads deployed settings/Knowledge and writes wrangler.json, business-context or KV knowledge files and remote baseline."
         },
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "makeSnapshot returns null when content history is disabled."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "The refresh route is a mutating POST guarded by workspaceMutation."
         }
       ],

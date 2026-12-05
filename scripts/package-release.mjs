@@ -1,15 +1,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { zipFiles } from '../lib/zip.mjs';
-import { VERSION, WRANGLER_VERSION } from '../lib/args.mjs';
+import { zipFiles } from '../lib/shared/zip.mjs';
+import { VERSION, WRANGLER_VERSION } from '../lib/shared/args.mjs';
 import { inspectCopilotManifestSync } from './sync-copilot-manifest.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const actionSync = await inspectCopilotManifestSync(root);
 if (!actionSync.valid) throw new Error('Refusing to package with Copilot action-contract drift:\n' + actionSync.errors.join('\n'));
-const excludes = new Set(['.git','node_modules','.generated','.wrangler','.falco-test-lab','.falco-operations','.falco-connections.json','dist','coverage','test-results']);
+const excludes = new Set(['.git','node_modules','.generated','.wrangler','.falco-test-lab','.falco-operations','.falco-connections.json','dist','coverage','test-results','.DS_Store','Thumbs.db','.idea','.vscode']);
 const includes = new Set(['.github','assets','bin','copilot','docs','examples','falco-qa','frontend-kit-template','lib','scripts','templates','tests','ui']);
+const rootFiles = new Set(['.gitignore','AGENTS.md','README.md','INSTALL.md','Falco Studio.exe','main.cmd','package.json']);
 const selected = new Map();
 let packageLockCurrent = false;
 try {
@@ -24,10 +25,13 @@ try {
 async function addTree(directory = '') {
   const files = await fs.readdir(path.join(root, directory), { withFileTypes: true });
   for (const file of files.sort((a, b) => a.name < b.name ? -1 : 1)) {
-    if (excludes.has(file.name) || /^\.env|^\.dev\.vars|\.log$/.test(file.name)) continue;
     const relative = directory ? directory + '/' + file.name : file.name;
+    if (excludes.has(file.name) || /^\.env|^\.dev\.vars|^\.falco-connections\.json\.|\.(?:log|bak|tmp|swp)$/i.test(file.name)) continue;
+    // Run reports are private local output. Preserve only the active report marker;
+    // explicitly archived historical evidence is maintained as part of the source tree.
+    if (/^falco-qa\/(?!archive\/)[^/]+\/reports\//.test(relative) && !/^falco-qa\/[^/]+\/reports\/\.gitkeep$/.test(relative)) continue;
     if (file.isDirectory() && (directory || includes.has(file.name))) await addTree(relative);
-    else if (file.isFile() && (directory || file.name === 'Falco Studio.exe' || /^(?:\.gitignore|package\.json|.*\.(?:md|txt|cmd))$/.test(file.name) || (file.name === 'package-lock.json' && packageLockCurrent))) {
+    else if (file.isFile() && (directory || rootFiles.has(file.name) || (file.name === 'package-lock.json' && packageLockCurrent))) {
       const content = await fs.readFile(path.join(root, relative));
       selected.set(relative, file.name.endsWith('.cmd') ? content.toString('utf8').replace(/\r\n|\r|\n/g, '\r\n') : content);
     }
@@ -35,12 +39,12 @@ async function addTree(directory = '') {
 }
 
 await addTree();
-for (const required of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','lib/cloudflare-auth.mjs',
-  'lib/cloudflare-api.mjs','lib/wrangler-process.mjs','lib/project-connection.mjs','ui/connections.js','docs/CLOUDFLARE_CONNECTIONS.md']) {
+for (const required of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','README.md','INSTALL.md','docs/README.md','docs/REPOSITORY_STRUCTURE.md','lib/cloudflare/cloudflare-auth.mjs',
+  'lib/cloudflare/cloudflare-api.mjs','lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','docs/guides/CLOUDFLARE_CONNECTIONS.md']) {
   if (!selected.has(required)) throw new Error('Release is missing ' + required + '. Build the Studio launcher and verify the pinned lockfile before packaging.');
 }
 const folder = path.resolve(process.argv[2] ?? path.join(root, 'dist'));
 await fs.mkdir(folder, { recursive: true });
 const output = path.join(folder, 'GTL_AI_Falco_Factory_v' + VERSION + '.zip');
-await fs.writeFile(output, zipFiles(selected, { maxFiles: 500 }));
+await fs.writeFile(output, zipFiles(selected, { maxFiles: 750 }));
 console.log(output);

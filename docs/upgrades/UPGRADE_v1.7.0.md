@@ -9,4 +9,4 @@
 
 This release does not change the Worker runtime protocol (`1.6.0`) or require an automatic remote deployment. Existing functionality, configuration, knowledge, and provider secrets are preserved. Changing an account is an explicit local retargeting operation, not a transfer of an existing deployment.
 
-See [Cloudflare connections](../CLOUDFLARE_CONNECTIONS.md) for setup, secure storage, account changes, recovery, deletion, and HTTP 403 troubleshooting.
+See [Cloudflare connections](../guides/CLOUDFLARE_CONNECTIONS.md) for setup, secure storage, account changes, recovery, deletion, and HTTP 403 troubleshooting.

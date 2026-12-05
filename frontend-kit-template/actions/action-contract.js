@@ -141,6 +141,34 @@ export function validateAction(request, actions) {
   const result = { id:spec.id, params:Object.fromEntries(Object.keys(spec.parameters).filter(k => Object.hasOwn(request.params,k)).map(k => [k,request.params[k]])) };
   return bytes(result) <= 2048 ? result : null;
 }
+
+export function actionProposalDiagnostics(request, actions) {
+  const issues = [];
+  const missingParameters = [], unexpectedParameters = [], invalidParameters = [];
+  if (!plain(request)) return {issues:['action_object_invalid'],missingParameters,unexpectedParameters,invalidParameters};
+  if (Object.keys(request).some(key => !['id','params'].includes(key) || forbidden(key))) issues.push('unsupported_action_fields');
+  if (typeof request.id !== 'string' || !ID.test(request.id)) issues.push('action_id_invalid');
+  const spec = typeof request.id === 'string' ? actions.find(item => item.id === request.id) : null;
+  if (!spec) issues.push('action_id_unknown');
+  if (!plain(request.params)) issues.push('action_parameters_not_object');
+  if (spec && plain(request.params)) {
+    for (const [key, definition] of Object.entries(spec.parameters)) {
+      if (!Object.hasOwn(request.params,key)) {
+        if (definition.required !== false) missingParameters.push(key);
+      } else if (!validValue(request.params[key],definition)) invalidParameters.push(key);
+    }
+    for (const key of Object.keys(request.params)) {
+      if (!Object.hasOwn(spec.parameters,key) || forbidden(key)) unexpectedParameters.push(key);
+    }
+    if (missingParameters.length) issues.push('required_parameters_missing');
+    if (unexpectedParameters.length) issues.push('unexpected_parameters');
+    if (invalidParameters.length) issues.push('parameter_values_invalid');
+  }
+  if (Object.keys(request).length !== 2) issues.push('action_fields_mismatch');
+  try { if (bytes(request) > 2048) issues.push('action_proposal_too_large'); } catch { issues.push('action_object_invalid'); }
+  return {issues:[...new Set(issues)],missingParameters,unexpectedParameters,invalidParameters};
+}
+
 export const interactiveAction = spec => spec.requiresConfirmation !== undefined || spec.resultFields !== undefined || Object.values(spec.parameters).some(p => !p.enum);
 export const requestIdValid = id => typeof id === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 const scalar = value => value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) || printable(value,500);

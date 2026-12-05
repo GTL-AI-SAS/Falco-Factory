@@ -4,9 +4,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {sha256, RUNTIME_VERSION, runtimeFiles} from '../../lib/runtime-manifest.mjs';
-import {readProject} from '../../lib/projects.mjs';
-import {withProjectLock} from '../../lib/project-files.mjs';
+import {sha256, RUNTIME_VERSION, runtimeFiles} from '../../lib/runtime/runtime-manifest.mjs';
+import {readProject} from '../../lib/projects/projects.mjs';
+import {withProjectLock} from '../../lib/projects/project-files.mjs';
 import {normalizeActions} from '../../templates/worker/src/action-contract.mjs';
 import {normalizeExamples, exampleSource, assertExampleBudget} from '../../templates/worker/src/examples.mjs';
 import {runSimulatedWorkflow, summarizeProviderDiagnostics} from './live-client.mjs';
@@ -41,11 +41,11 @@ export function experimentPlan(cases, {arms=[0,1,3,5], repeats=1, contextBudget=
 export async function loadExperiment(root,{folder,reference=false,provider,model,librarySource='bundled',suite='canonical'}={}) {
   if(!['canonical','held-out'].includes(suite))throw Error('Choose canonical or held-out experiment suite.');
   if (Boolean(folder)===Boolean(reference)) throw Error('Choose exactly one: --project <saved Copilot folder> or --reference.');
-  if(!['bundled','project'].includes(librarySource)||reference&&librarySource==='project')throw Error('Choose the bundled library or a saved project library.');
+  if(!['bundled','project','spanish-candidate'].includes(librarySource)||reference&&librarySource==='project')throw Error('Choose the bundled library, Spanish candidate or saved project library.');
   const read=p=>fs.readFile(path.join(root,p),'utf8');
-  const [manifest,useCasesDocument,fixturesDocument,bundled]=await Promise.all([
+  const [manifest,useCasesDocument,fixturesDocument,bundled,spanishCandidate]=await Promise.all([
     readJson(path.join(root,QA,'actions-manifest.json')),readJson(path.join(root,QA,'use-cases.json')),
-    readJson(path.join(root,QA,'fixtures/simulation-fixtures.json')),read('copilot/examples.json')]);
+    readJson(path.join(root,QA,'fixtures/simulation-fixtures.json')),read('copilot/examples.json'),read('copilot/examples.es.json')]);
   const actions=normalizeActions(manifest.actions);
   let snapshot;
   if(reference){
@@ -72,7 +72,7 @@ export async function loadExperiment(root,{folder,reference=false,provider,model
     if(hash(normalizeActions(snapshot.actions))!==hash(actions))throw Error('Saved Copilot actions differ from the canonical benchmark. Reconcile contracts before evaluating.');
   }
   if(!Object.hasOwn(keys,snapshot.provider)||!/^[-\w.:]{2,100}$/.test(snapshot.model??''))throw Error('Select a real provider and valid explicit model.');
-  const library=normalizeExamples(librarySource==='project'?snapshot.examples:bundled,actions);
+  const library=normalizeExamples(librarySource==='project'?snapshot.examples:librarySource==='spanish-candidate'?spanishCandidate:bundled,actions);
   if(!library.examples.length)throw Error('The selected example library is empty.');
   let cases=useCasesDocument.useCases.filter(c=>c.status!=='deprecated'&&c.testLevels?.includes('live'));
   if(suite==='held-out'){

@@ -41,25 +41,38 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
   signal?.addEventListener('abort', abort, { once:true });
 });
 
-async function pollJob(api, id, signal, timeoutMs = 110000) {
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return { unknown:true };
+async function pollJob(api, id, signal, timeoutMs = 110000, {requestId,workerName,onLifecycleEvent=()=>{}} = {}) {
+  const emit=(stage,details={})=>{try{onLifecycleEvent({stage,...details});}catch{}};
+  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return { unknown:true, reason:'job_id_missing' };
   const deadline = Date.now() + timeoutMs;
+  let lastStatus='';
   try {
     while (Date.now() < deadline) {
-      const result = await api(`/api/jobs/${encodeURIComponent(id)}`, { signal });
+      emit('backend_request_started',{method:'GET',endpoint:'/api/jobs/:id',jobId:id});
+      const nameQuery=typeof workerName==='string'&&workerName?`?name=${encodeURIComponent(workerName)}`:'';
+      const result = await api(`/api/jobs/${encodeURIComponent(id)}${nameQuery}`, { signal,
+        ...(requestId?{headers:{'X-Falco-Copilot-Action-Request-Id':requestId}}:{}) });
       const job = result?.job;
-      if (!job || typeof job.status !== 'string') return { unknown:true };
+      if (!job || typeof job.status !== 'string') return { unknown:true, reason:'job_status_missing' };
+      if (requestId && job.copilotActionRequestId !== requestId) return {unknown:true,reason:'correlation_mismatch'};
+      if(job.status!==lastStatus){
+        lastStatus=job.status;
+        emit('backend_response_received',{method:'GET',endpoint:'/api/jobs/:id',httpStatus:200,jobId:id,jobStatus:job.status});
+      }
       if (TERMINAL_JOBS.has(job.status)) return { job };
       await wait(700, signal);
     }
   } catch (error) {
+    emit('backend_response_received',{method:'GET',endpoint:'/api/jobs/:id',httpStatus:Number.isInteger(error?.httpStatus)?error.httpStatus:null,
+      jobId:id,outcome:'unknown'});
     if (!signal?.aborted) throw error;
     // If the widget closes or its action times out, request cancellation through
     // Studio's existing job controller. The final outcome remains unconfirmed.
-    await api(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method:'POST', data:{} }).catch(() => {});
-    return { unknown:true };
+    await api(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method:'POST', data:{},
+      ...(requestId?{headers:{'X-Falco-Copilot-Action-Request-Id':requestId}}:{}) }).catch(() => {});
+    return { unknown:true, reason:'execution_interrupted' };
   }
-  return { unknown:true };
+  return { unknown:true, reason:'poll_timeout' };
 }
 
 function jobOutcome(job, workerName) {
@@ -97,6 +110,13 @@ export function createStudioCopilotHandlers(context = {}) {
     configureCreate = () => ({ ok:false, code:'create_unavailable', message:'The Create form cannot be configured from this Studio session.' }),
     getCreateApiKey = () => '',
     clearCreateApiKey = () => {},
+    getCreateProvider = () => '',
+    getCreateFallbackApiKey = () => '',
+    clearCreateFallbackApiKey = () => {},
+    getCreateFallbackProvider = () => '',
+    getCreateFallbackModel = () => '',
+    getCreateFallbackPrecheck = () => false,
+    getLocalProjects = () => [],
     getManageChanges = () => ({changed:false}),
     getManageEdits = () => ({}),
     loadManagedProject = async () => {},
@@ -105,11 +125,48 @@ export function createStudioCopilotHandlers(context = {}) {
   } = context;
   if (typeof api !== 'function') throw new TypeError('Studio Copilot requires the authenticated local Studio API client.');
 
-  async function startCurrentProject({ workerName, mode }, { signal } = {}) {
+  async function startCurrentProject({ workerName, mode }, { signal, requestId, onLifecycleEvent=()=>{} } = {}) {
+    const emit=(stage,details={})=>{try{onLifecycleEvent({stage,actionId:'studio.project.run_current',requestId,workerName,mode,...details});}catch{}};
+    try {
     requireWorker(workerName);
     if (!['generate','deploy','update'].includes(mode)) throw new Error('Choose generate, deploy or update.');
-    let payload;
-    let provider = '';
+    const correlationHeaders=requestId?{'X-Falco-Copilot-Action-Request-Id':requestId}:{};
+
+    const submitJob=async(payload,{clearPrimary=false,clearFallback=false}={})=>{
+      emit('backend_request_started',{method:'POST',endpoint:'/api/jobs'});
+      let started;
+      try {
+        started=await api('/api/jobs',{method:'POST',data:payload,signal,headers:correlationHeaders});
+      } catch(error) {
+        const httpStatus=Number.isInteger(error?.httpStatus)?error.httpStatus:null;
+        emit('backend_response_received',{method:'POST',endpoint:'/api/jobs',httpStatus,outcome:httpStatus!==null&&httpStatus<500?'rejected':'unknown'});
+        if(error?.code==='copilot_action_request_id_already_processed'||error?.code==='copilot_idempotency_store_unavailable'){emit('final_state',{status:'unknown',reason:error.code,httpStatus});return {code:'backend_outcome_unknown',message:'This Copilot request may already have been processed, or its idempotency record is unavailable. Inspect local operation history and Cloudflare before any new attempt.'};}
+        if(httpStatus!==null&&httpStatus<500){emit('final_state',{status:'failed',reason:'backend_rejected',httpStatus});return {ok:false,code:'backend_rejected',message:safeError(error)};}
+        emit('final_state',{status:'unknown',reason:'backend_acceptance_unconfirmed',httpStatus});
+        return {code:'backend_outcome_unknown',message:'Studio may have received the deployment request, but its acceptance response was not confirmed. Inspect the local operation history and Cloudflare before attempting anything again.'};
+      }
+      const job=started?.job;
+      emit('backend_response_received',{method:'POST',endpoint:'/api/jobs',httpStatus:202,jobId:job?.id||null,jobStatus:job?.status||'unknown'});
+      if(!job?.id){emit('final_state',{status:'unknown',reason:'job_id_missing'});return {code:'job_unconfirmed',message:'Studio did not return an operation ID. Inspect local operation history before retrying.'};}
+      if(requestId&&job.copilotActionRequestId!==requestId){emit('final_state',{status:'unknown',reason:'correlation_mismatch',jobId:job.id});return {code:'job_correlation_mismatch',message:'Studio accepted a job without matching the original Copilot action request ID. Its outcome is unknown; do not retry.'};}
+      if(clearPrimary) clearCreateApiKey();
+      if(clearFallback) clearCreateFallbackApiKey();
+      let final;
+      try{final=await pollJob(api,job.id,signal,110000,{requestId,workerName,onLifecycleEvent:event=>emit(event.stage,event)});}
+      catch(error){emit('final_state',{status:'unknown',reason:'backend_poll_failed',httpStatus:Number.isInteger(error?.httpStatus)?error.httpStatus:null,jobId:job.id});return {code:'job_unconfirmed',message:'Studio accepted the operation, but the status request failed. Inspect the operation and live Cloudflare state before retrying.'};}
+      if(final.unknown){
+        emit('final_state',{status:'unknown',reason:final.reason||'job_unconfirmed',jobId:job.id});
+        return {code:'job_unconfirmed',message:'Studio accepted the operation, but its final state could not be confirmed. Inspect the operation and live Cloudflare state before retrying.'};
+      }
+      const outcome=jobOutcome(final.job,workerName);
+      emit('final_state',{status:outcome.ok?'success':outcome.code==='job_unconfirmed'?'unknown':'failed',jobId:job.id,jobStatus:final.job.status});
+      try {
+        await refreshProjects();
+        if (mode === 'update' && outcome.ok) await loadManagedProject(getManagedProject()?.folder || payload.folder);
+      } catch { /* The operation result remains authoritative; the UI can be refreshed separately. */ }
+      return outcome;
+    };
+
     if (mode === 'update') {
       const project = getManagedProject();
       if (!project || project.name !== workerName) throw new Error(`Open ${workerName} in Manage before confirming its unsaved edits.`);
@@ -117,28 +174,58 @@ export function createStudioCopilotHandlers(context = {}) {
       const edits = getManageEdits();
       if (changes.actionsInvalid) throw new Error('The Actions manifest has invalid JSON. Fix it in Manage before updating.');
       if (!changes.changed && !edits.sections) throw new Error(`There are no unsaved changes to publish for ${workerName}.`);
-      payload = { mode:'update', folder:requireFolder(project.folder), revision:project.revision, ...edits };
-      provider = project.provider;
-    } else {
-      const config = getCreateConfig({ requireAccount:mode === 'deploy' });
-      if (!config || config.name !== workerName) throw new Error(`The Create form currently targets ${config?.name || 'no Worker'}. It does not match ${workerName}.`);
-      payload = { ...config, mode };
-      provider = config.provider;
-      if (mode === 'deploy') {
-        const key = getCreateApiKey();
-        if (key) payload.apiKey = key;
+      const payload = { mode:'update', folder:requireFolder(project.folder), revision:project.revision, ...edits };
+      return submitJob(payload);
+    }
+
+    // If a matching local project exists, deploy that exact saved project and
+    // its persisted account assignment. Do not silently substitute the Create
+    // form's independent deployment selector.
+    if(mode==='deploy'){
+      let localProjects=getLocalProjects?.();
+      if(!Array.isArray(localProjects)){
+        const listed=await api('/api/projects',{signal});
+        localProjects=listed.projects??[];
+      }
+      const matches=localProjects.filter(item=>item?.name===workerName);
+      if(matches.length>1)throw new Error(`Multiple local copies of ${workerName} exist. Select the exact folder in Manage before deploying.`);
+      if(matches.length===1){
+        const listed=matches[0],folder=requireFolder(listed.folder);
+        const detail=await api(`/api/projects/${encodeURIComponent(folder)}`,{signal});
+        const project=detail.project;
+        if(!project||project.name!==workerName||project.folder!==folder)throw new Error('The local project identity changed before deployment. Reload Manage and review the exact project.');
+        if(listed.revision&&project.revision!==listed.revision)throw new Error('The local project changed after the deployment confirmation was prepared. Reload it and confirm again.');
+        const account=requireAccount(project.accountId);
+        const authProfile=profileFor(project.authProfile,getSelectedAuthProfile);
+        const primaryProvider=getCreateProvider?.()??'';
+        const apiKey=primaryProvider===project.provider?getCreateApiKey():'';
+        const fallbackProvider=getCreateFallbackProvider?.()??'';
+        const fallbackModel=getCreateFallbackModel?.()??'';
+        const fallbackApiKey=project.fallbackEnabled&&fallbackProvider===project.fallbackProvider&&fallbackModel===project.fallbackModel
+          ? getCreateFallbackApiKey?.()??'' : '';
+        const fallbackPrecheck=Boolean(fallbackApiKey&&getCreateFallbackPrecheck?.()===true);
+        if(fallbackApiKey&&!fallbackPrecheck)throw new Error('Authorize the independent fallback-provider check in Create before using that key for this deployment.');
+        const payload={mode:'deploy',folder,revision:project.revision,...(apiKey?{apiKey}:{}),
+          ...(fallbackApiKey?{fallbackApiKey,fallbackPrecheck:true}:{})};
+        emit('project_preflight',{folder,revision:project.revision,accountIdMasked:maskAccount(account),authProfile:authProfile||'Legacy default'});
+        return submitJob(payload,{clearPrimary:Boolean(apiKey),clearFallback:Boolean(fallbackApiKey)});
       }
     }
-    const started = await api('/api/jobs', { method:'POST', data:payload, signal });
-    if (mode === 'deploy' && payload.apiKey) clearCreateApiKey();
-    const final = await pollJob(api, started?.job?.id, signal);
-    if (final.unknown) return { code:'job_unconfirmed', message:'Studio accepted the operation, but its final state could not be confirmed. Inspect the deployment log and Cloudflare before retrying.' };
-    const outcome = jobOutcome(final.job, workerName);
-    try {
-      await refreshProjects();
-      if (mode === 'update' && outcome.ok) await loadManagedProject(getManagedProject()?.folder || payload.folder);
-    } catch { /* The operation result remains authoritative; the UI can be refreshed separately. */ }
-    return outcome;
+
+    const config = getCreateConfig({ requireAccount:mode==='deploy' });
+    if (!config || config.name !== workerName) throw new Error(`The Create form currently targets ${config?.name || 'no Worker'}. It does not match ${workerName}.`);
+    const payload={...config,mode};
+    const apiKey=mode==='deploy'?getCreateApiKey():'';
+    const fallbackApiKey=mode==='deploy'&&config.fallbackEnabled?getCreateFallbackApiKey?.()??'':'';
+    const fallbackPrecheck=Boolean(fallbackApiKey&&getCreateFallbackPrecheck?.()===true);
+    if(fallbackApiKey&&!fallbackPrecheck)throw new Error('Authorize the independent fallback provider check before deploying this credential.');
+    if(apiKey)payload.apiKey=apiKey;
+    if(fallbackApiKey){payload.fallbackApiKey=fallbackApiKey;payload.fallbackPrecheck=true;}
+    return submitJob(payload,{clearPrimary:Boolean(apiKey),clearFallback:Boolean(fallbackApiKey)});
+    } catch(error) {
+      emit('final_state',{status:'failed',reason:'preflight_failed'});
+      return {ok:false,code:'preflight_failed',message:safeError(error)};
+    }
   }
 
   async function deleteLocalProject({ workerName, acknowledge }) {
@@ -223,8 +310,10 @@ export function createStudioCopilotHandlers(context = {}) {
         const profile = item.authProfile || 'legacy default';
         const availability = item.available === false ? 'unavailable' : 'available';
         const verified = item.lastVerifiedAt ? `last verified ${clipped(item.lastVerifiedAt,40)}` : 'not yet verified';
+        const readStatus = item.lastVerifiedWorkersRead || 'not checked';
+        const verifiedAccount = item.lastVerifiedAccountId ? `last verified account ${maskAccount(item.lastVerifiedAccountId)}` : 'no verified account';
         const defaultAccount = item.defaultAccountId ? `default account ${maskAccount(item.defaultAccountId)}` : 'no saved default account';
-        return `${clipped(label,70)} [${clipped(profile,64)}] · ${availability} · ${verified} · ${defaultAccount}`;
+        return `${clipped(label,70)} [${clipped(profile,64)}] · ${availability} · Workers read ${clipped(readStatus,24)} · ${verifiedAccount} · ${verified} · ${defaultAccount}`;
       }).join('\n');
       return { ok:true, data:{
         connectionCount:(listed.connections || []).length,
@@ -282,25 +371,47 @@ export function createStudioCopilotHandlers(context = {}) {
       const bindings = result.settings?.bindings || [];
       return { ok:true, data:{
         workerName:name,
-        healthStatus:`${result.health?.status || 'unavailable'}${Number.isInteger(result.health?.httpStatus) ? ` · HTTP ${result.health.httpStatus}` : ''}`,
+        healthStatus:result.health?.status || 'unavailable',
+        ...(Number.isInteger(result.health?.httpStatus)?{healthHttpStatus:result.health.httpStatus}:{}),
+        healthBodyStatus:result.health?.bodyStatus || 'not available',
         runtimeVersion:result.health?.runtimeVersion || '',
         activeVersion:clipped(versions.slice(0,4).map(item => `${clipped(item.id,50)} (${item.percentage ?? 'unknown'}%)`).join(', ') || 'not available',260),
         endpoint:result.endpoint || '',
         bindingsSummary:clipped(bindings.slice(0,12).map(item => `${clipped(item.name,50)}: ${clipped(item.type,24)}`).join(', ') || 'No public binding metadata available.',500)
-      }, message:'Inspected Cloudflare metadata and /health. Binding values and secrets were not returned.' };
+      }, message:`Inspected Cloudflare metadata. Transport HTTP ${result.health?.httpStatus ?? 'unavailable'}; application health ${result.health?.bodyStatus || 'unavailable'}; verdict ${result.health?.status || 'unavailable'}${result.health?.error?`; error ${clipped(result.health.error,80)}`:''}. Binding values and secrets were not returned.` };
     },
     'studio.worker.load': async ({ authProfile, accountId, workerName }, { signal } = {}) => {
       const selected = getSelectedCloudflareContext?.() || {};
       const profile = profileFor(authProfile, () => selected.authProfile || getSelectedAuthProfile());
       const account = accountId ? requireAccount(accountId) : requireAccount(selected.accountId);
       const name = requireWorker(workerName);
-      const result = await api('/api/cloudflare/workers/load', { method:'POST', data:{accountId:account,name,authProfile:profile}, signal });
+      let result;
+      try {
+        result = await api('/api/cloudflare/workers/load', { method:'POST', data:{accountId:account,name,authProfile:profile}, signal });
+      } catch (error) {
+        if (Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500) {
+          return {ok:false,code:/^[a-z][a-z0-9_]{1,47}$/.test(error.code||'')?error.code:'load_rejected',
+            message:safeError(error)};
+        }
+        // Network/5xx/timeout after the request may have been accepted are
+        // unknown. The action controller must preserve that distinction.
+        throw error;
+      }
       try {
         await refreshProjects();
         if (result.folder && navigate('manage')) await loadManagedProject(result.folder);
       } catch { /* The remote read/import result remains authoritative; the UI can be refreshed separately. */ }
+      const reconstructed = result.source === 'remote-reconstructed';
+      const warnings = [
+        result.runtimeUpgradeRequired ? `The deployed runtime is ${result.runtimeVersion}; the reconstructed local project uses ${result.localRuntimeVersion}. Review the runtime change before updating.` : '',
+        ['legacy-unverified','versioned-legacy'].includes(result.sourceIntegrity) ? 'The deployed runtime source cannot be compared with an exact historical Factory template; configuration and editable content were recovered, but custom runtime edits cannot be proven identical.' : '',
+        result.providerSecretConfigured === false ? 'No primary provider secret is configured remotely; enter its API key before updating.' : '',
+        result.extraSecretBindings?.length ? 'Additional custom secret values remain in Cloudflare and are not exported into local files.' : ''
+      ].filter(Boolean).join(' ');
       return { ok:true, data:{ workerName:name, folder:result.folder || '', status:result.status || 'loaded', remoteResourcesChanged:false },
-        message:'The Worker was linked into local Factory source. No Cloudflare Worker or deployment was modified.' };
+        message:reconstructed
+          ? `The deployed Falco configuration and editable content were reconstructed into a new local Factory project. Cloudflare was read only; no Worker or deployment was modified. ${warnings}`.trim()
+          : 'The Worker was linked to its existing local Factory source. No Cloudflare Worker or deployment was modified.' };
     },
     'studio.project.remote_state': async ({ folder }, { signal } = {}) => {
       const projectFolder = requireFolder(folder);
@@ -323,7 +434,7 @@ export function createStudioCopilotHandlers(context = {}) {
       const latest = rows[0];
       return { ok:true, data:{
         workerName:name, operationCount:rows.length,
-        latestOperation:latest ? `${clipped(latest.operation || latest.mode || 'operation',80)} · ${clipped(latest.createdAt,40)}` : 'No retained operation history.',
+        latestOperation:latest ? `${clipped(latest.operation || latest.mode || 'operation',80)} · ${clipped(latest.createdAt,40)}${latest.copilotActionRequestId ? ` · Copilot request ${clipped(latest.copilotActionRequestId,36)}` : ''}` : 'No retained operation history.',
         latestStatus:latest?.status || 'none'
       }, message:'Read the bounded local operation timeline. It may be empty when history is disabled or expired.' };
     },

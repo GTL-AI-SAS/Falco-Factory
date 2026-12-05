@@ -892,6 +892,57 @@ summary:hover { color: var(--mint); }
 .console-line.warning .event-mark, .console-line.warning strong { color: var(--amber); }
 .console-line.error .event-mark, .console-line.error strong { color: var(--red); }
 .console-cancel { margin: 0 12px 10px; }
+
+.console-tool-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:8px 12px 10px;
+  border-top:1px solid var(--line);
+}
+.console-tool-row span { color:var(--muted); font-size:11px; }
+.diagnostics-dialog {
+  width:min(1080px,96vw);
+  max-width:1080px;
+  max-height:90vh;
+  padding:0;
+  overflow:hidden;
+  color:var(--text);
+  background:var(--surface);
+  border:1px solid var(--line-bright);
+  border-radius:16px;
+  box-shadow:0 24px 80px #0009;
+}
+.diagnostics-dialog::backdrop { background:#000b; backdrop-filter:blur(3px); }
+.diagnostics-dialog .action-dialog-header { align-items:center; }
+.diagnostics-dialog .action-dialog-header .section-icon { display:grid; place-items:center; min-width:38px; min-height:38px; font:700 14px var(--mono); }
+.diagnostics-dialog-body { display:grid; gap:10px; padding:12px 16px; max-height:calc(90vh - 145px); overflow:auto; background:var(--canvas); }
+.diagnostics-dialog-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.diagnostics-dialog-toolbar span { flex:1; min-width:180px; color:var(--muted); font-size:11px; }
+.diagnostics-output {
+  min-height:240px;
+  max-height:calc(90vh - 230px);
+  overflow:auto;
+  margin:0;
+  padding:14px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  color:var(--secondary);
+  background:#080d14;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  tab-size:2;
+  font:11px/1.55 var(--mono);
+}
+.diagnostics-dialog .action-dialog-footer { background:var(--surface); }
+@media(max-width:620px) {
+  .diagnostics-dialog { width:96vw; max-height:94vh; }
+  .diagnostics-dialog-body { max-height:calc(94vh - 145px); padding:10px; }
+  .diagnostics-output { min-height:180px; max-height:calc(94vh - 240px); }
+}
+
 .result-links, .manage-live-links { display: flex; flex-wrap: wrap; gap: 7px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .test-chat, .manage-test-chat { display: grid; gap: 6px; padding: 0 12px 12px; }
 .test-chat-row, .manage-test-row { display: flex; gap: 7px; }
@@ -1058,6 +1109,7 @@ summary:hover { color: var(--mint); }
 .history-info strong { font-size: 12px; font-weight: 650; }
 .history-info small { color: var(--muted); font: 11px/1.5 var(--mono); }
 .history-controls { margin-top: 7px; }
+.runtime-upgrade-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
 .runtime-upgrade-panel { flex-wrap: wrap; justify-content: space-between; }
 .runtime-upgrade-panel > div { flex: 1 0 180px; }
 .runtime-upgrade-panel strong { font: 650 15px var(--display); }
@@ -1484,3 +1536,14 @@ summary:hover { color: var(--mint); }
 #labExperimentResults details { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border, #50545c); border-radius: 6px; }
 #labExperimentResults summary { cursor: pointer; overflow-wrap: anywhere; }
 #labExperimentResults p { overflow-wrap: anywhere; }
+
+
+/* Interaction and scroll affordances for the dense Manage workspace. */
+.nav-link { position:relative; z-index:1; min-height:44px; touch-action:manipulation; }
+.sidebar { position:relative; z-index:2; }
+.remote-worker-list {
+  max-height:min(54vh,520px); overflow-y:auto; overflow-x:hidden;
+  overscroll-behavior:contain; scrollbar-gutter:stable; padding:2px 5px 2px 0;
+}
+.remote-worker-list:focus-visible { outline:2px solid var(--mint); outline-offset:3px; border-radius:8px; }
+@media(max-width:900px) { .remote-worker-list { max-height:min(48vh,420px); } }

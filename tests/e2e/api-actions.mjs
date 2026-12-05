@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import worker from '../../templates/worker/src/index.mjs';
 import { normalizeActions } from '../../templates/worker/src/action-contract.mjs';
 import { workspaceApiActions } from '../../frontend-kit-template/integration/api-actions.example.js';
-import { createUiServer } from '../../lib/ui-server.mjs';
+import { createUiServer } from '../../lib/studio/ui-server.mjs';
 
 const manifest=normalizeActions(workspaceApiActions);
 const ticketAction=manifest.find(item=>item.id==='api.tickets.create');

@@ -4,8 +4,8 @@
   "worker": "falco-studio-copilot",
   "status": "draft_for_product_review",
   "generatedAt": "2026-12-02T16:21:02.926Z",
-  "sourceDiscoveryFingerprint": "ea43f856e03ac4b4ac38b0b57d5c50fddf9c3ebb8e9a06c84c7711f3f7518b31",
-  "sourceCapabilityGapsFingerprint": "8bbc9d8b584700f345d7c44535a936b0b11b9c1ae661d39467ae233dcc961ed4",
+  "sourceDiscoveryFingerprint": "5989efce9749f052329015d06f6de10d49ce790a33254c5746790787477452b4",
+  "sourceCapabilityGapsFingerprint": "91b63fa2d6753a394df29455f9997dd39ab9920f7ff0fa3146cf177f6428871d",
   "taxonomy": [
     {
       "recordType": "user_journey",
@@ -435,7 +435,7 @@
       "priority": "P3",
       "disposition": "out_of_scope",
       "decisionStatus": "recommended",
-      "rationale": "A deployed bundle cannot reliably reconstruct the exact original editable source; do not promise or simulate this capability."
+      "rationale": "Exact arbitrary custom source reconstruction remains out of scope. Factory-managed project rehydration is supported from verified deployed configuration/content and the official runtime template; do not promise arbitrary custom code recovery or secret-value retrieval."
     },
     {
       "discoveryId": "DISC-UC-051",
@@ -1052,7 +1052,7 @@
       "id": "BOUNDARY-004",
       "area": "source_reconstruction",
       "disposition": "out_of_scope",
-      "rule": "Do not claim to reconstruct exact original editable source solely from a deployed Worker bundle.",
+      "rule": "Do not claim exact arbitrary/custom original source recovery solely from a deployed Worker bundle. Supported Factory-managed project rehydration from verified settings/content using the official runtime template is distinct and does not recover arbitrary code edits or secret values.",
       "discoveryIds": [
         "DISC-UC-050"
       ]

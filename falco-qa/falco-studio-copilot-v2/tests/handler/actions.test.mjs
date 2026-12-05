@@ -74,6 +74,22 @@ test('v2 local Worker load resolves omitted account/profile but never mutates th
   assert.equal(result.data.remoteResourcesChanged,false);
 });
 
+test('v2 Worker load reports remote reconstruction without claiming a deployment',async()=>{
+  const handlers=createStudioCopilotHandlers({
+    api:async()=>({folder:'falco-recovered',status:'loaded',source:'remote-reconstructed',runtimeVersion:'1.12.0',
+      localRuntimeVersion:'1.12.0',runtimeUpgradeRequired:false,sourceIntegrity:'manifest-matched',providerSecretConfigured:true}),
+    getSelectedCloudflareContext:()=>({accountId:ACCOUNT,authProfile:'falco-team'}),
+    refreshProjects:async()=>{},navigate:()=>true,loadManagedProject:async()=>{}
+  });
+  const result=await handlers['studio.worker.load']({workerName:'falco-recovered'});
+  assert.equal(result.ok,true);
+  assert.equal(result.data.folder,'falco-recovered');
+  assert.equal(result.data.remoteResourcesChanged,false);
+  assert.match(result.message,/reconstructed into a new local Factory project/i);
+  assert.match(result.message,/no Worker or deployment was modified/i);
+  assert.doesNotMatch(JSON.stringify(result),/secret value|Bearer\s+\S+/i);
+});
+
 test('v2 local Worker load fails closed rather than guessing when no account is selected', async () => {
   let calls=0;
   const handlers=createStudioCopilotHandlers({api:async()=>{calls++;return {};}});

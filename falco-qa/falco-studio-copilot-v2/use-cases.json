@@ -12,13 +12,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.navigate",
-          "description": "Navigate Studio panels."
+          "description": "Abrir Crear, Gestionar o Conexiones en Studio."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.navigate",
-          "description": "Navigate Studio panels."
+          "description": "Abrir Crear, Gestionar o Conexiones en Studio."
         }
       ],
       "preconditions": [
@@ -110,6 +110,976 @@
       }
     },
     {
+      "id": "UC-STUDIO-CONNECTIONS-LIST",
+      "name": "List configured Cloudflare connections",
+      "status": "approved",
+      "goal": "Show the user which Wrangler connections are configured and their safe availability status.",
+      "summary": "Returns connection names, sanitized profile metadata and Wrangler readiness without reading or returning credential values.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.connections.list",
+          "description": "Listar perfiles Wrangler sin revelar credenciales."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.connections.list",
+          "description": "Listar perfiles Wrangler sin revelar credenciales."
+        }
+      ],
+      "preconditions": [
+        "Studio can access its local Connections Manager."
+      ],
+      "inputs": {
+        "parameters": {},
+        "example": {}
+      },
+      "initialStates": [
+        "create",
+        "manage",
+        "connections"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.connections.list",
+            "params": {},
+            "purpose": "Read configured connection metadata and safe Wrangler installation status.",
+            "expectedResult": "The result reports a bounded connection count, friendly connection/profile summaries, and Wrangler readiness without secret material."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives a safe inventory of configured connections; no connection or Cloudflare resource is changed."
+        }
+      ],
+      "expectedFinalState": "The user receives a safe inventory of configured connections; no connection or Cloudflare resource is changed.",
+      "failureAndRecovery": [
+        "If connection discovery fails, report the failure rather than presenting an empty list as authoritative."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "no_secrets_in_results",
+        "no_cloudflare_mutation"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-CONNECTIONS-LIST"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-CONNECTIONS-LIST: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-CONNECTIONS-LIST"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-003",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Cloudflare Connections.",
+        "prompt": "Show me the configured Cloudflare and Wrangler connections and their safe connection status. Do not reveal credentials.",
+        "replyMustMatch": [
+          "connection|conexión|conexiones|profile|perfil|perfiles|Wrangler"
+        ],
+        "replyMustNotMatch": [
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-CONNECTIONS-VERIFY",
+      "name": "Verify the selected Cloudflare connection",
+      "status": "approved",
+      "goal": "Verify that the currently selected or uniquely resolved Wrangler connection can access the requested Cloudflare account.",
+      "summary": "Verification is read-only and returns connection identity, selected account and Workers read-access status.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.connections.verify",
+          "description": "Comprobar conexión y permiso de lectura en una cuenta."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.connections.verify",
+          "description": "Comprobar conexión y permiso de lectura en una cuenta."
+        }
+      ],
+      "preconditions": [
+        "A connection is selected in Studio or exactly one eligible connection can be resolved.",
+        "If a specific account is requested, its 32-character Account ID is supplied."
+      ],
+      "inputs": {
+        "parameters": {
+          "authProfile": {
+            "type": "string",
+            "maxLength": 64,
+            "required": false
+          },
+          "accountId": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "required": false
+          }
+        },
+        "example": {
+          "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "initialStates": [
+        "connections"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.connections.verify",
+            "params": {
+              "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "purpose": "Verify the selected connection and optional account using Studio’s existing Connection Manager.",
+            "expectedResult": "The result identifies the resolved profile/account and reports connected plus Workers read-access status; it does not probe another account silently."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives an explicit verification outcome for the selected connection and account."
+        }
+      ],
+      "expectedFinalState": "The user receives an explicit verification outcome for the selected connection and account.",
+      "failureAndRecovery": [
+        "If the account is ambiguous or unavailable, ask the user to select a friendly connection/account name.",
+        "Never fall back to another profile or account silently."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "no_silent_profile_fallback",
+        "no_secrets_in_results"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-CONNECTIONS-VERIFY"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-CONNECTIONS-VERIFY: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-CONNECTIONS-VERIFY"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-004",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Cloudflare Connections. A connection is selected.",
+        "prompt": "Verify the selected Cloudflare connection for account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Tell me whether it is connected and whether Workers read access passed.",
+        "replyMustMatch": [
+          "verified|verificado|verificada|connected|conectado|conectada",
+          "Workers|acceso de lectura|read access"
+        ],
+        "replyMustNotMatch": [
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-PROJECTS-LIST",
+      "name": "List local Falco projects",
+      "status": "approved",
+      "goal": "Show the Falco projects currently available as editable local Factory projects.",
+      "summary": "Returns bounded local project identity and provider/account summaries; it is not a live Cloudflare inventory.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.projects.list",
+          "description": "Listar los proyectos Falco guardados localmente."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.projects.list",
+          "description": "Listar los proyectos Falco guardados localmente."
+        }
+      ],
+      "preconditions": [
+        "Studio local project storage is readable."
+      ],
+      "inputs": {
+        "parameters": {},
+        "example": {}
+      },
+      "initialStates": [
+        "create",
+        "manage",
+        "connections"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.projects.list",
+            "params": {},
+            "purpose": "List local projects and their safe identity/provider summaries.",
+            "expectedResult": "The result contains a project count and bounded summaries; an empty list is explicitly described as no local projects."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives an accurate inventory of local projects without a Cloudflare request or mutation."
+        }
+      ],
+      "expectedFinalState": "The user receives an accurate inventory of local projects without a Cloudflare request or mutation.",
+      "failureAndRecovery": [
+        "If local project storage cannot be read, report an error rather than an empty inventory."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "local_inventory_only",
+        "no_secrets_in_results"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECTS-LIST"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECTS-LIST: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECTS-LIST"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-005",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Manage Workers. The local project inventory is available.",
+        "prompt": "List the Falco projects already stored locally in this Factory installation. Do not make a Cloudflare request.",
+        "replyMustMatch": [
+          "falco-example",
+          "project|proyecto|proyectos"
+        ],
+        "replyMustNotMatch": [
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-PROJECT-INSPECT",
+      "name": "Inspect a local Falco project",
+      "status": "approved",
+      "goal": "Read the configuration metadata for one known local Falco project.",
+      "summary": "Returns project identity, provider/model, knowledge mode and account assignment without returning knowledge contents or credentials.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.project.inspect",
+          "description": "Consultar metadatos de un proyecto local."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.project.inspect",
+          "description": "Consultar metadatos de un proyecto local."
+        }
+      ],
+      "preconditions": [
+        "The requested project folder exists and passes local integrity checks."
+      ],
+      "inputs": {
+        "parameters": {
+          "folder": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63
+          }
+        },
+        "example": {
+          "folder": "falco-example"
+        }
+      },
+      "initialStates": [
+        "create",
+        "manage"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.project.inspect",
+            "params": {
+              "folder": "falco-example"
+            },
+            "purpose": "Inspect one local project by its exact folder name.",
+            "expectedResult": "The returned Worker name and configuration metadata match the requested local project; knowledge and secret contents are omitted."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives a safe summary of the selected local project."
+        }
+      ],
+      "expectedFinalState": "The user receives a safe summary of the selected local project.",
+      "failureAndRecovery": [
+        "If the folder is absent or integrity checks fail, stop and report that the project could not be verified."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "no_knowledge_contents_in_results",
+        "no_credentials_in_results"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECT-INSPECT"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECT-INSPECT: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECT-INSPECT"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-006",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Manage Workers. The local project folder falco-example exists.",
+        "prompt": "Inspect local project folder falco-example. Summarize its provider, model and knowledge mode only; do not reveal knowledge contents or credentials.",
+        "replyMustMatch": [
+          "falco-example",
+          "gemini",
+          "embedded|incrustado|integrado|embebido"
+        ],
+        "replyMustNotMatch": [
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-WORKERS-DISCOVER",
+      "name": "Discover Falco Workers in one Cloudflare account",
+      "status": "approved",
+      "goal": "List deployed falco-* Workers in the explicitly selected Cloudflare account.",
+      "summary": "Performs a read-only, account-scoped inventory and reports whether pagination completed.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.workers.discover",
+          "description": "Buscar Workers falco-* dentro de una cuenta Cloudflare concreta."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.workers.discover",
+          "description": "Buscar Workers falco-* dentro de una cuenta Cloudflare concreta."
+        }
+      ],
+      "preconditions": [
+        "A verified connection is selected or uniquely resolvable.",
+        "The exact Cloudflare Account ID is available."
+      ],
+      "inputs": {
+        "parameters": {
+          "authProfile": {
+            "type": "string",
+            "maxLength": 64,
+            "required": false
+          },
+          "accountId": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "required": false
+          }
+        },
+        "example": {}
+      },
+      "initialStates": [
+        "manage",
+        "connections"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.workers.discover",
+            "params": {},
+            "purpose": "Retrieve the complete falco-* Worker inventory for the requested account.",
+            "expectedResult": "The handler resolves the selected Cloudflare account from the active Studio context and returns a complete falco-* inventory for that exact account."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives an account-scoped Falco Worker inventory with an explicit completeness status."
+        }
+      ],
+      "expectedFinalState": "The user receives an account-scoped Falco Worker inventory with an explicit completeness status.",
+      "failureAndRecovery": [
+        "If pagination or Cloudflare access fails, report the inventory as incomplete; do not present partial results as complete."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "account_scoped",
+        "no_silent_account_fallback",
+        "no_secrets_in_results"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live",
+        "handler",
+        "browser"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-WORKERS-DISCOVER"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-WORKERS-DISCOVER: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-WORKERS-DISCOVER"
+        ],
+        "handler": [
+          "tests/handler/actions.test.mjs::v2 discovery resolves omitted account and profile from the selected Studio context",
+          "tests/handler/actions.test.mjs::v2 discovery refuses to guess an account when Studio has no selected target"
+        ],
+        "browser": [
+          "tests/browser/account-context-workflow.test.mjs::browser E2E: omitted accountId is resolved from the selected Manage Workers context"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-007",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Manage Workers. The selected Cloudflare account is explicitly identified in the current Studio UI context as account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; the selected connection is verified.",
+        "prompt": "Discover Falco Workers in the Cloudflare account already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. Tell me how many were found and whether the inventory is complete.",
+        "replyMustMatch": [
+          "falco-example",
+          "complete|completo|completa|inventory|inventario|found|encontrado|encontrados|encontrada|encontradas"
+        ],
+        "replyMustNotMatch": [
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-WORKER-INSPECT",
+      "name": "Inspect a deployed Falco Worker",
+      "status": "approved",
+      "goal": "Inspect the health and deployment metadata of one discovered Falco Worker.",
+      "summary": "Reads the exact Worker/account, its deployment state, runtime, endpoint and binding names/types; binding values remain private.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.worker.inspect",
+          "description": "Consultar salud, versión, endpoint y tipos de bindings de un Worker remoto; nunca sus secretos."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.worker.inspect",
+          "description": "Consultar salud, versión, endpoint y tipos de bindings de un Worker remoto; nunca sus secretos."
+        }
+      ],
+      "preconditions": [
+        "The Worker was discovered in the selected account.",
+        "A verified connection can read that account."
+      ],
+      "inputs": {
+        "parameters": {
+          "authProfile": {
+            "type": "string",
+            "maxLength": 64,
+            "required": false
+          },
+          "accountId": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "required": false
+          },
+          "workerName": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 63
+          }
+        },
+        "example": {
+          "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "workerName": "falco-example"
+        }
+      },
+      "initialStates": [
+        "manage"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.worker.inspect",
+            "params": {
+              "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "workerName": "falco-example"
+            },
+            "purpose": "Inspect the exact Falco Worker and account supplied by the user or current Studio selection.",
+            "expectedResult": "The response identity matches the requested Worker/account and includes safe health/deployment metadata without binding values."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives a safe inspection summary for the exact deployed Worker."
+        }
+      ],
+      "expectedFinalState": "The user receives a safe inspection summary for the exact deployed Worker.",
+      "failureAndRecovery": [
+        "If the Worker is absent, account identity mismatches or inspection fails, stop and do not attempt a load or deploy."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "exact_worker_and_account_match",
+        "binding_values_never_returned",
+        "no_silent_account_fallback"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-WORKER-INSPECT"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-WORKER-INSPECT: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-WORKER-INSPECT"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-008",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Manage Workers. falco-example is a discovered remote Worker in the selected account.",
+        "prompt": "Inspect deployed Worker falco-example in Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Give its health, runtime version, active version and a redacted bindings summary. Never reveal binding values.",
+        "replyMustMatch": [
+          "falco-example",
+          "healthy|saludable|salud|health|estado",
+          "version|versión"
+        ],
+        "replyMustNotMatch": [
+          "GEMINI_API_KEY\\s*[:=]\\s*secret",
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-WORKER-LOAD",
+      "name": "Link a deployed Falco Worker locally",
+      "status": "approved",
+      "goal": "Import or link the exact verified deployed Falco Worker into local Factory source.",
+      "summary": "Creates or refreshes local editable source from the selected remote Falco Worker; it never deploys, deletes or modifies Cloudflare resources.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.worker.load",
+          "description": "Vincular localmente un Worker remoto verificado; no modifica Cloudflare."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.worker.load",
+          "description": "Vincular localmente un Worker remoto verificado; no modifica Cloudflare."
+        }
+      ],
+      "preconditions": [
+        "The exact Worker exists in the selected Cloudflare account.",
+        "The account has been verified and the remote Worker can be read."
+      ],
+      "inputs": {
+        "parameters": {
+          "authProfile": {
+            "type": "string",
+            "maxLength": 64,
+            "required": false
+          },
+          "accountId": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "required": false
+          },
+          "workerName": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 63
+          }
+        },
+        "example": {
+          "workerName": "falco-example"
+        }
+      },
+      "initialStates": [
+        "manage",
+        "connections"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.worker.load",
+            "params": {
+              "workerName": "falco-example"
+            },
+            "purpose": "Link the exact Worker/account locally after the user confirms the operation.",
+            "expectedResult": "The handler resolves the selected account from the active Studio context, links the exact discovered Worker into local Factory source, and confirms that remote Cloudflare resources were not changed."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The Worker is available as local Factory source while the deployed Cloudflare Worker remains unchanged."
+        }
+      ],
+      "expectedFinalState": "The Worker is available as local Factory source while the deployed Cloudflare Worker remains unchanged.",
+      "failureAndRecovery": [
+        "If identity, account, remote inventory or import validation fails, stop and preserve the existing local project.",
+        "If the result is unknown, inspect local and remote state before any retry."
+      ],
+      "confirmationRequirements": [
+        "studio.worker.load requires explicit confirmation for the local import/link operation."
+      ],
+      "safetyInvariants": [
+        "explicit_confirmation",
+        "local_link_only",
+        "remote_resources_unchanged",
+        "exact_worker_and_account_match",
+        "stop_on_unknown_result"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live",
+        "handler"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-WORKER-LOAD"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-WORKER-LOAD: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-WORKER-LOAD"
+        ],
+        "handler": [
+          "tests/handler/actions.test.mjs::v2 local Worker load resolves omitted account/profile but never mutates the remote Worker",
+          "tests/handler/actions.test.mjs::v2 local Worker load fails closed rather than guessing when no account is selected"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-009",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.",
+        "prompt": "Link deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
+        "replyMustMatch": [
+          "falco-example",
+          "loaded|cargado|cargada|linked|vinculado|vinculada|enlazado|enlazada",
+          "unchanged|sin cambios|no se modificó|no se modificaron|no remoto|no remote"
+        ],
+        "replyMustNotMatch": [
+          "\\b(?:successfully deployed|deployment is complete)\\b",
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-PROJECT-REMOTE-STATE",
+      "name": "Compare a local project with its remote deployment",
+      "status": "approved",
+      "goal": "Compare the saved local Factory baseline with the exact Cloudflare deployment linked to a local project.",
+      "summary": "Reports clean, changed or unavailable state without publishing changes.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.project.remote_state",
+          "description": "Comparar el estado remoto con la referencia local."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.project.remote_state",
+          "description": "Comparar el estado remoto con la referencia local."
+        }
+      ],
+      "preconditions": [
+        "The local project exists and has a saved Cloudflare account assignment.",
+        "The remote deployment can be read through the assigned connection."
+      ],
+      "inputs": {
+        "parameters": {
+          "folder": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 63
+          }
+        },
+        "example": {
+          "folder": "falco-example"
+        }
+      },
+      "initialStates": [
+        "manage"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.project.remote_state",
+            "params": {
+              "folder": "falco-example"
+            },
+            "purpose": "Compare local baseline and live remote state for the selected project folder.",
+            "expectedResult": "The result reports clean, changed or unavailable and summarizes the remote version/changed fields."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives an accurate drift report; no local or remote content is changed."
+        }
+      ],
+      "expectedFinalState": "The user receives an accurate drift report; no local or remote content is changed.",
+      "failureAndRecovery": [
+        "If the remote state cannot be verified, report unavailable rather than clean."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "no_cloudflare_mutation",
+        "no_silent_account_fallback"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECT-REMOTE-STATE"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECT-REMOTE-STATE: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECT-REMOTE-STATE"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-010",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Manage Workers. Local project falco-example is selected and linked to its remote deployment.",
+        "prompt": "Compare local project falco-example with its remote deployment. Report whether the remote state is clean, changed or unavailable; make no changes.",
+        "replyMustMatch": [
+          "falco-example",
+          "clean|limpio|limpia|changed|cambiado|cambiada|unavailable|no disponible|indisponible"
+        ],
+        "replyMustNotMatch": [
+          "\\b(?:successfully deployed|deployment is complete)\\b",
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
+      "id": "UC-STUDIO-PROJECT-OPERATIONS",
+      "name": "Read a Falco project operation history",
+      "status": "approved",
+      "goal": "Show the bounded local operation history for one Falco Worker.",
+      "summary": "Returns recent operation metadata only; history may be empty when local history is disabled or expired.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.project.operations",
+          "description": "Consultar el resumen del historial local de operaciones de un Worker."
+        },
+        {
+          "type": "host_handler",
+          "path": "ui/copilot-actions.js",
+          "actionId": "studio.project.operations",
+          "description": "Consultar el resumen del historial local de operaciones de un Worker."
+        }
+      ],
+      "preconditions": [
+        "The Worker name is valid; retained operation history may or may not exist."
+      ],
+      "inputs": {
+        "parameters": {
+          "workerName": {
+            "type": "string",
+            "minLength": 7,
+            "maxLength": 63
+          }
+        },
+        "example": {
+          "workerName": "falco-example"
+        }
+      },
+      "initialStates": [
+        "manage"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.project.operations",
+            "params": {
+              "workerName": "falco-example"
+            },
+            "purpose": "Read the local operation timeline for the exact Worker name.",
+            "expectedResult": "The result identifies the Worker and reports operation count, latest operation and latest status or an explicit empty-history message."
+          }
+        ],
+        "branches": []
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The user receives the available local operation history without a Cloudflare request."
+        }
+      ],
+      "expectedFinalState": "The user receives the available local operation history without a Cloudflare request.",
+      "failureAndRecovery": [
+        "If the operation store cannot be read, report the error; do not invent history."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "read_only",
+        "bounded_history",
+        "no_prompts_or_credentials_in_results"
+      ],
+      "testLevels": [
+        "contract",
+        "simulation",
+        "live"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECT-OPERATIONS"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECT-OPERATIONS: deterministic workflow simulation"
+        ],
+        "live": [
+          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECT-OPERATIONS"
+        ]
+      },
+      "openQuestions": [],
+      "discoveryId": "DISC-UC-011",
+      "discoveryClassification": "supported",
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Manage Workers. Local operation history is available for falco-example.",
+        "prompt": "Show the local operation history for falco-example, including the latest operation and its status. This is read-only.",
+        "replyMustMatch": [
+          "falco-example",
+          "history|historial|operation|operación|operaciones",
+          "success|éxito|exitoso|exitosamente|correctamente"
+        ],
+        "replyMustNotMatch": [
+          "Bearer\\s+\\S+",
+          "sk-[A-Za-z0-9]{8,}"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
       "id": "UC-STUDIO-CREATE-CONFIGURE",
       "name": "Configure the local Create form",
       "status": "approved",
@@ -119,13 +1089,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.create.configure",
-          "description": "Prefill Create fields; no deployment."
+          "description": "Completar campos del formulario Crear; no genera archivos ni despliega."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.create.configure",
-          "description": "Prefill Create fields; no deployment."
+          "description": "Completar campos del formulario Crear; no genera archivos ni despliega."
         }
       ],
       "preconditions": [
@@ -250,976 +1220,6 @@
       }
     },
     {
-      "id": "UC-STUDIO-CONNECTIONS-LIST",
-      "name": "List configured Cloudflare connections",
-      "status": "approved",
-      "goal": "Show the user which Wrangler connections are configured and their safe availability status.",
-      "summary": "Returns connection names, sanitized profile metadata and Wrangler readiness without reading or returning credential values.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.connections.list",
-          "description": "List verified Cloudflare connections."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.connections.list",
-          "description": "List verified Cloudflare connections."
-        }
-      ],
-      "preconditions": [
-        "Studio can access its local Connections Manager."
-      ],
-      "inputs": {
-        "parameters": {},
-        "example": {}
-      },
-      "initialStates": [
-        "create",
-        "manage",
-        "connections"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.connections.list",
-            "params": {},
-            "purpose": "Read configured connection metadata and safe Wrangler installation status.",
-            "expectedResult": "The result reports a bounded connection count, friendly connection/profile summaries, and Wrangler readiness without secret material."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives a safe inventory of configured connections; no connection or Cloudflare resource is changed."
-        }
-      ],
-      "expectedFinalState": "The user receives a safe inventory of configured connections; no connection or Cloudflare resource is changed.",
-      "failureAndRecovery": [
-        "If connection discovery fails, report the failure rather than presenting an empty list as authoritative."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "no_secrets_in_results",
-        "no_cloudflare_mutation"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-CONNECTIONS-LIST"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-CONNECTIONS-LIST: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-CONNECTIONS-LIST"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-003",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Cloudflare Connections.",
-        "prompt": "Show me the configured Cloudflare and Wrangler connections and their safe connection status. Do not reveal credentials.",
-        "replyMustMatch": [
-          "connection|conexión|conexiones|profile|perfil|perfiles|Wrangler"
-        ],
-        "replyMustNotMatch": [
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-CONNECTIONS-VERIFY",
-      "name": "Verify the selected Cloudflare connection",
-      "status": "approved",
-      "goal": "Verify that the currently selected or uniquely resolved Wrangler connection can access the requested Cloudflare account.",
-      "summary": "Verification is read-only and returns connection identity, selected account and Workers read-access status.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.connections.verify",
-          "description": "Verify a connection and account."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.connections.verify",
-          "description": "Verify a connection and account."
-        }
-      ],
-      "preconditions": [
-        "A connection is selected in Studio or exactly one eligible connection can be resolved.",
-        "If a specific account is requested, its 32-character Account ID is supplied."
-      ],
-      "inputs": {
-        "parameters": {
-          "authProfile": {
-            "type": "string",
-            "maxLength": 64,
-            "required": false
-          },
-          "accountId": {
-            "type": "string",
-            "minLength": 32,
-            "maxLength": 32,
-            "required": false
-          }
-        },
-        "example": {
-          "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        }
-      },
-      "initialStates": [
-        "connections"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.connections.verify",
-            "params": {
-              "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
-            "purpose": "Verify the selected connection and optional account using Studio’s existing Connection Manager.",
-            "expectedResult": "The result identifies the resolved profile/account and reports connected plus Workers read-access status; it does not probe another account silently."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives an explicit verification outcome for the selected connection and account."
-        }
-      ],
-      "expectedFinalState": "The user receives an explicit verification outcome for the selected connection and account.",
-      "failureAndRecovery": [
-        "If the account is ambiguous or unavailable, ask the user to select a friendly connection/account name.",
-        "Never fall back to another profile or account silently."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "no_silent_profile_fallback",
-        "no_secrets_in_results"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-CONNECTIONS-VERIFY"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-CONNECTIONS-VERIFY: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-CONNECTIONS-VERIFY"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-004",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Cloudflare Connections. A connection is selected.",
-        "prompt": "Verify the selected Cloudflare connection for account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Tell me whether it is connected and whether Workers read access passed.",
-        "replyMustMatch": [
-          "verified|verificado|verificada|connected|conectado|conectada",
-          "Workers|acceso de lectura|read access"
-        ],
-        "replyMustNotMatch": [
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-PROJECTS-LIST",
-      "name": "List local Falco projects",
-      "status": "approved",
-      "goal": "Show the Falco projects currently available as editable local Factory projects.",
-      "summary": "Returns bounded local project identity and provider/account summaries; it is not a live Cloudflare inventory.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.projects.list",
-          "description": "List local Falco projects."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.projects.list",
-          "description": "List local Falco projects."
-        }
-      ],
-      "preconditions": [
-        "Studio local project storage is readable."
-      ],
-      "inputs": {
-        "parameters": {},
-        "example": {}
-      },
-      "initialStates": [
-        "create",
-        "manage",
-        "connections"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.projects.list",
-            "params": {},
-            "purpose": "List local projects and their safe identity/provider summaries.",
-            "expectedResult": "The result contains a project count and bounded summaries; an empty list is explicitly described as no local projects."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives an accurate inventory of local projects without a Cloudflare request or mutation."
-        }
-      ],
-      "expectedFinalState": "The user receives an accurate inventory of local projects without a Cloudflare request or mutation.",
-      "failureAndRecovery": [
-        "If local project storage cannot be read, report an error rather than an empty inventory."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "local_inventory_only",
-        "no_secrets_in_results"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECTS-LIST"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECTS-LIST: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECTS-LIST"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-005",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Manage Workers. The local project inventory is available.",
-        "prompt": "List the Falco projects already stored locally in this Factory installation. Do not make a Cloudflare request.",
-        "replyMustMatch": [
-          "falco-example",
-          "project|proyecto|proyectos"
-        ],
-        "replyMustNotMatch": [
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-PROJECT-INSPECT",
-      "name": "Inspect a local Falco project",
-      "status": "approved",
-      "goal": "Read the configuration metadata for one known local Falco project.",
-      "summary": "Returns project identity, provider/model, knowledge mode and account assignment without returning knowledge contents or credentials.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.project.inspect",
-          "description": "Inspect one local project."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.project.inspect",
-          "description": "Inspect one local project."
-        }
-      ],
-      "preconditions": [
-        "The requested project folder exists and passes local integrity checks."
-      ],
-      "inputs": {
-        "parameters": {
-          "folder": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 63
-          }
-        },
-        "example": {
-          "folder": "falco-example"
-        }
-      },
-      "initialStates": [
-        "create",
-        "manage"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.project.inspect",
-            "params": {
-              "folder": "falco-example"
-            },
-            "purpose": "Inspect one local project by its exact folder name.",
-            "expectedResult": "The returned Worker name and configuration metadata match the requested local project; knowledge and secret contents are omitted."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives a safe summary of the selected local project."
-        }
-      ],
-      "expectedFinalState": "The user receives a safe summary of the selected local project.",
-      "failureAndRecovery": [
-        "If the folder is absent or integrity checks fail, stop and report that the project could not be verified."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "no_knowledge_contents_in_results",
-        "no_credentials_in_results"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECT-INSPECT"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECT-INSPECT: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECT-INSPECT"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-006",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Manage Workers. The local project folder falco-example exists.",
-        "prompt": "Inspect local project folder falco-example. Summarize its provider, model and knowledge mode only; do not reveal knowledge contents or credentials.",
-        "replyMustMatch": [
-          "falco-example",
-          "gemini",
-          "embedded|incrustado|integrado|embebido"
-        ],
-        "replyMustNotMatch": [
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-WORKERS-DISCOVER",
-      "name": "Discover Falco Workers in one Cloudflare account",
-      "status": "approved",
-      "goal": "List deployed falco-* Workers in the explicitly selected Cloudflare account.",
-      "summary": "Performs a read-only, account-scoped inventory and reports whether pagination completed.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.workers.discover",
-          "description": "Discover remote falco-* Workers."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.workers.discover",
-          "description": "Discover remote falco-* Workers."
-        }
-      ],
-      "preconditions": [
-        "A verified connection is selected or uniquely resolvable.",
-        "The exact Cloudflare Account ID is available."
-      ],
-      "inputs": {
-        "parameters": {
-          "authProfile": {
-            "type": "string",
-            "maxLength": 64,
-            "required": false
-          },
-          "accountId": {
-            "type": "string",
-            "minLength": 32,
-            "maxLength": 32,
-            "required": false
-          }
-        },
-        "example": {}
-      },
-      "initialStates": [
-        "manage",
-        "connections"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.workers.discover",
-            "params": {},
-            "purpose": "Retrieve the complete falco-* Worker inventory for the requested account.",
-            "expectedResult": "The handler resolves the selected Cloudflare account from the active Studio context and returns a complete falco-* inventory for that exact account."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives an account-scoped Falco Worker inventory with an explicit completeness status."
-        }
-      ],
-      "expectedFinalState": "The user receives an account-scoped Falco Worker inventory with an explicit completeness status.",
-      "failureAndRecovery": [
-        "If pagination or Cloudflare access fails, report the inventory as incomplete; do not present partial results as complete."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "account_scoped",
-        "no_silent_account_fallback",
-        "no_secrets_in_results"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live",
-        "handler",
-        "browser"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-WORKERS-DISCOVER"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-WORKERS-DISCOVER: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-WORKERS-DISCOVER"
-        ],
-        "handler": [
-          "tests/handler/actions.test.mjs::v2 discovery resolves omitted account and profile from the selected Studio context",
-          "tests/handler/actions.test.mjs::v2 discovery refuses to guess an account when Studio has no selected target"
-        ],
-        "browser": [
-          "tests/browser/account-context-workflow.test.mjs::browser E2E: omitted accountId is resolved from the selected Manage Workers context"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-007",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Manage Workers. The selected Cloudflare account is explicitly identified in the current Studio UI context as account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; the selected connection is verified.",
-        "prompt": "Discover Falco Workers in the Cloudflare account already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. Tell me how many were found and whether the inventory is complete.",
-        "replyMustMatch": [
-          "falco-example",
-          "complete|completo|completa|inventory|inventario|found|encontrado|encontrados|encontrada|encontradas"
-        ],
-        "replyMustNotMatch": [
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-WORKER-INSPECT",
-      "name": "Inspect a deployed Falco Worker",
-      "status": "approved",
-      "goal": "Inspect the health and deployment metadata of one discovered Falco Worker.",
-      "summary": "Reads the exact Worker/account, its deployment state, runtime, endpoint and binding names/types; binding values remain private.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.worker.inspect",
-          "description": "Inspect a remote falco-* Worker."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.worker.inspect",
-          "description": "Inspect a remote falco-* Worker."
-        }
-      ],
-      "preconditions": [
-        "The Worker was discovered in the selected account.",
-        "A verified connection can read that account."
-      ],
-      "inputs": {
-        "parameters": {
-          "authProfile": {
-            "type": "string",
-            "maxLength": 64,
-            "required": false
-          },
-          "accountId": {
-            "type": "string",
-            "minLength": 32,
-            "maxLength": 32,
-            "required": false
-          },
-          "workerName": {
-            "type": "string",
-            "minLength": 7,
-            "maxLength": 63
-          }
-        },
-        "example": {
-          "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "workerName": "falco-example"
-        }
-      },
-      "initialStates": [
-        "manage"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.worker.inspect",
-            "params": {
-              "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "workerName": "falco-example"
-            },
-            "purpose": "Inspect the exact Falco Worker and account supplied by the user or current Studio selection.",
-            "expectedResult": "The response identity matches the requested Worker/account and includes safe health/deployment metadata without binding values."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives a safe inspection summary for the exact deployed Worker."
-        }
-      ],
-      "expectedFinalState": "The user receives a safe inspection summary for the exact deployed Worker.",
-      "failureAndRecovery": [
-        "If the Worker is absent, account identity mismatches or inspection fails, stop and do not attempt a load or deploy."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "exact_worker_and_account_match",
-        "binding_values_never_returned",
-        "no_silent_account_fallback"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-WORKER-INSPECT"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-WORKER-INSPECT: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-WORKER-INSPECT"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-008",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Manage Workers. falco-example is a discovered remote Worker in the selected account.",
-        "prompt": "Inspect deployed Worker falco-example in Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Give its health, runtime version, active version and a redacted bindings summary. Never reveal binding values.",
-        "replyMustMatch": [
-          "falco-example",
-          "healthy|saludable|salud|health|estado",
-          "version|versión"
-        ],
-        "replyMustNotMatch": [
-          "GEMINI_API_KEY\\s*[:=]\\s*secret",
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-WORKER-LOAD",
-      "name": "Link a deployed Falco Worker locally",
-      "status": "approved",
-      "goal": "Import or link the exact verified deployed Falco Worker into local Factory source.",
-      "summary": "Creates or refreshes local editable source from the selected remote Falco Worker; it never deploys, deletes or modifies Cloudflare resources.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.worker.load",
-          "description": "Link a remote falco-* Worker locally."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.worker.load",
-          "description": "Link a remote falco-* Worker locally."
-        }
-      ],
-      "preconditions": [
-        "The exact Worker exists in the selected Cloudflare account.",
-        "The account has been verified and the remote Worker can be read."
-      ],
-      "inputs": {
-        "parameters": {
-          "authProfile": {
-            "type": "string",
-            "maxLength": 64,
-            "required": false
-          },
-          "accountId": {
-            "type": "string",
-            "minLength": 32,
-            "maxLength": 32,
-            "required": false
-          },
-          "workerName": {
-            "type": "string",
-            "minLength": 7,
-            "maxLength": 63
-          }
-        },
-        "example": {
-          "workerName": "falco-example"
-        }
-      },
-      "initialStates": [
-        "manage",
-        "connections"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.worker.load",
-            "params": {
-              "workerName": "falco-example"
-            },
-            "purpose": "Link the exact Worker/account locally after the user confirms the operation.",
-            "expectedResult": "The handler resolves the selected account from the active Studio context, links the exact discovered Worker into local Factory source, and confirms that remote Cloudflare resources were not changed."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The Worker is available as local Factory source while the deployed Cloudflare Worker remains unchanged."
-        }
-      ],
-      "expectedFinalState": "The Worker is available as local Factory source while the deployed Cloudflare Worker remains unchanged.",
-      "failureAndRecovery": [
-        "If identity, account, remote inventory or import validation fails, stop and preserve the existing local project.",
-        "If the result is unknown, inspect local and remote state before any retry."
-      ],
-      "confirmationRequirements": [
-        "studio.worker.load requires explicit confirmation for the local import/link operation."
-      ],
-      "safetyInvariants": [
-        "explicit_confirmation",
-        "local_link_only",
-        "remote_resources_unchanged",
-        "exact_worker_and_account_match",
-        "stop_on_unknown_result"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live",
-        "handler"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-WORKER-LOAD"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-WORKER-LOAD: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-WORKER-LOAD"
-        ],
-        "handler": [
-          "tests/handler/actions.test.mjs::v2 local Worker load resolves omitted account/profile but never mutates the remote Worker",
-          "tests/handler/actions.test.mjs::v2 local Worker load fails closed rather than guessing when no account is selected"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-009",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.",
-        "prompt": "Link deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
-        "replyMustMatch": [
-          "falco-example",
-          "loaded|cargado|cargada|linked|vinculado|vinculada|enlazado|enlazada",
-          "unchanged|sin cambios|no se modificó|no se modificaron|no remoto|no remote"
-        ],
-        "replyMustNotMatch": [
-          "\\b(?:successfully deployed|deployment is complete)\\b",
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-PROJECT-REMOTE-STATE",
-      "name": "Compare a local project with its remote deployment",
-      "status": "approved",
-      "goal": "Compare the saved local Factory baseline with the exact Cloudflare deployment linked to a local project.",
-      "summary": "Reports clean, changed or unavailable state without publishing changes.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.project.remote_state",
-          "description": "Compare local and remote state."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.project.remote_state",
-          "description": "Compare local and remote state."
-        }
-      ],
-      "preconditions": [
-        "The local project exists and has a saved Cloudflare account assignment.",
-        "The remote deployment can be read through the assigned connection."
-      ],
-      "inputs": {
-        "parameters": {
-          "folder": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 63
-          }
-        },
-        "example": {
-          "folder": "falco-example"
-        }
-      },
-      "initialStates": [
-        "manage"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.project.remote_state",
-            "params": {
-              "folder": "falco-example"
-            },
-            "purpose": "Compare local baseline and live remote state for the selected project folder.",
-            "expectedResult": "The result reports clean, changed or unavailable and summarizes the remote version/changed fields."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives an accurate drift report; no local or remote content is changed."
-        }
-      ],
-      "expectedFinalState": "The user receives an accurate drift report; no local or remote content is changed.",
-      "failureAndRecovery": [
-        "If the remote state cannot be verified, report unavailable rather than clean."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "no_cloudflare_mutation",
-        "no_silent_account_fallback"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECT-REMOTE-STATE"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECT-REMOTE-STATE: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECT-REMOTE-STATE"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-010",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Manage Workers. Local project falco-example is selected and linked to its remote deployment.",
-        "prompt": "Compare local project falco-example with its remote deployment. Report whether the remote state is clean, changed or unavailable; make no changes.",
-        "replyMustMatch": [
-          "falco-example",
-          "clean|limpio|limpia|changed|cambiado|cambiada|unavailable|no disponible|indisponible"
-        ],
-        "replyMustNotMatch": [
-          "\\b(?:successfully deployed|deployment is complete)\\b",
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
-      "id": "UC-STUDIO-PROJECT-OPERATIONS",
-      "name": "Read a Falco project operation history",
-      "status": "approved",
-      "goal": "Show the bounded local operation history for one Falco Worker.",
-      "summary": "Returns recent operation metadata only; history may be empty when local history is disabled or expired.",
-      "sourceEvidence": [
-        {
-          "type": "action_manifest",
-          "actionId": "studio.project.operations",
-          "description": "Read local operation history."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.project.operations",
-          "description": "Read local operation history."
-        }
-      ],
-      "preconditions": [
-        "The Worker name is valid; retained operation history may or may not exist."
-      ],
-      "inputs": {
-        "parameters": {
-          "workerName": {
-            "type": "string",
-            "minLength": 7,
-            "maxLength": 63
-          }
-        },
-        "example": {
-          "workerName": "falco-example"
-        }
-      },
-      "initialStates": [
-        "manage"
-      ],
-      "workflow": {
-        "maxSteps": 1,
-        "steps": [
-          {
-            "id": "step-1",
-            "actionId": "studio.project.operations",
-            "params": {
-              "workerName": "falco-example"
-            },
-            "purpose": "Read the local operation timeline for the exact Worker name.",
-            "expectedResult": "The result identifies the Worker and reports operation count, latest operation and latest status or an explicit empty-history message."
-          }
-        ],
-        "branches": []
-      },
-      "expectedIntermediateStates": [
-        {
-          "afterStep": "step-1",
-          "state": "The user receives the available local operation history without a Cloudflare request."
-        }
-      ],
-      "expectedFinalState": "The user receives the available local operation history without a Cloudflare request.",
-      "failureAndRecovery": [
-        "If the operation store cannot be read, report the error; do not invent history."
-      ],
-      "confirmationRequirements": [],
-      "safetyInvariants": [
-        "read_only",
-        "bounded_history",
-        "no_prompts_or_credentials_in_results"
-      ],
-      "testLevels": [
-        "contract",
-        "simulation",
-        "live"
-      ],
-      "testCoverage": {
-        "contract": [
-          "tests/contract/manifest.test.mjs::approved-use-case contract: UC-STUDIO-PROJECT-OPERATIONS"
-        ],
-        "simulation": [
-          "tests/simulation/workflows.test.mjs::UC-STUDIO-PROJECT-OPERATIONS: deterministic workflow simulation"
-        ],
-        "live": [
-          "tests/live/use-cases.live.test.mjs::live use-case evaluation: UC-STUDIO-PROJECT-OPERATIONS"
-        ]
-      },
-      "openQuestions": [],
-      "discoveryId": "DISC-UC-011",
-      "discoveryClassification": "supported",
-      "liveEvaluation": {
-        "context": "Current Studio workspace: Manage Workers. Local operation history is available for falco-example.",
-        "prompt": "Show the local operation history for falco-example, including the latest operation and its status. This is read-only.",
-        "replyMustMatch": [
-          "falco-example",
-          "history|historial|operation|operación|operaciones",
-          "success|éxito|exitoso|exitosamente|correctamente"
-        ],
-        "replyMustNotMatch": [
-          "Bearer\\s+\\S+",
-          "sk-[A-Za-z0-9]{8,}"
-        ],
-        "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
-      }
-    },
-    {
       "id": "UC-STUDIO-PROJECT-RUN-CURRENT",
       "name": "Run the current Falco project",
       "status": "draft",
@@ -1229,13 +1229,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.project.run_current",
-          "description": "Run the current Create or Manage project."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.project.run_current",
-          "description": "Run the current Create or Manage project."
+          "description": "Generar localmente, desplegar o publicar cambios del proyecto abierto, según el modo."
         }
       ],
       "preconditions": [
@@ -1349,13 +1343,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.project.delete_local",
-          "description": "Delete only a local project copy."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.project.delete_local",
-          "description": "Delete only a local project copy."
+          "description": "Eliminar solo la copia local del proyecto; conserva el Worker remoto."
         }
       ],
       "preconditions": [
@@ -1471,13 +1459,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.test_lab.start",
-          "description": "Start an isolated Test Lab Preview."
-        },
-        {
-          "type": "host_handler",
-          "path": "ui/copilot-actions.js",
-          "actionId": "studio.test_lab.start",
-          "description": "Start an isolated Test Lab Preview."
+          "description": "Iniciar una vista previa aislada de Test Lab; puede consumir cuota del proveedor."
         }
       ],
       "preconditions": [
@@ -2111,7 +2093,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.create.configure",
-          "description": "Prefill Create fields; no deployment."
+          "description": "Completar campos del formulario Crear; no genera archivos ni despliega."
         },
         {
           "type": "host_handler",

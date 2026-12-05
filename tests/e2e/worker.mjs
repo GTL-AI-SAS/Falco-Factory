@@ -3,11 +3,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { normalizeConfig } from '../../lib/args.mjs';
-import { generate } from '../../lib/generate.mjs';
-import { runWrangler } from '../../lib/deploy.mjs';
-import { verifiedKnowledge } from '../../lib/knowledge-kv.mjs';
-import { smoke } from '../../lib/smoke.mjs';
+import { normalizeConfig } from '../../lib/shared/args.mjs';
+import { generate } from '../../lib/projects/generate.mjs';
+import { runWrangler } from '../../lib/cloudflare/deploy.mjs';
+import { verifiedKnowledge } from '../../lib/runtime/knowledge-kv.mjs';
+import { smoke } from '../../lib/shared/smoke.mjs';
 
 const require = createRequire(import.meta.url);
 const wranglerRequire = createRequire(require.resolve('wrangler/package.json'));

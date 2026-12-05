@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createUiServer } from '../../../../lib/ui-server.mjs';
+import { createUiServer } from '../../../../lib/studio/ui-server.mjs';
 import { falcoActions } from '../../../../copilot/actions.manifest.js';
 import { normalizeActions } from '../../../../frontend-kit-template/actions/action-contract.js';
 

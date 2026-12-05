@@ -61,7 +61,7 @@
           </div>
         </details>
         <button type="button" id="soundToggle" class="auth-small-button sound-toggle" aria-pressed="true" aria-label="Interface sounds" title="Mute interface sounds"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 4.5 7H2v4h2.5L8 14V4Z"/><path class="sound-waves" d="M11 6a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="sound-muted" d="m11 7 4 4m0-4-4 4"/></svg><span id="soundLabel">Sounds on</span></button>
-        <div class="side-footer"><span>127.0.0.1</span><span>v1.12.1</span></div>
+        <div class="side-footer"><span>127.0.0.1</span><span>v__FALCO_STUDIO_VERSION__</span></div>
       </div>
       </div>
     </aside>
@@ -258,7 +258,7 @@
 
 <details class="panel import-project" id="createExamplesPanel">
   <summary><strong>Examples · behavioral demonstrations</strong></summary>
-  <p class="helper">Optional, independent from knowledge and actions. Import or edit a versioned examples.json library. Only relevant demonstrations are sent to the model. Never include credentials or real private records.</p>
+  <p class="helper">This is the active Examples library for this project, stored separately from Instructions, Knowledge and Actions. Import / replace changes this library; retrieval happens only when enabled. Falco selects up to the configured maximum of relevant demonstrations within the context-token budget. Never include credentials or real private records.</p>
   <div class="action-help-row"><label class="upload-control" for="createExamplesFile">↑ Import / replace JSON</label><input type="file" id="createExamplesFile" class="visually-hidden editor-file" accept=".json,application/json"/><button type="button" class="btn ghost" id="createExamplesExport">Export JSON</button><button type="button" class="btn ghost" id="createExamplesClear">Clear library</button></div>
   <div class="knowledge-grid"><label class="field"><span><input type="checkbox" id="createExamplesEnabled"/> Enable example retrieval</span></label><label class="field">Maximum retrieved examples<input type="number" id="createExamplesMax" min="1" max="10" value="3"/></label><label class="field">Context budget (conservative estimated tokens)<input type="number" id="createExamplesBudget" min="128" max="8000" value="2000"/></label></div>
   <label class="field" for="createExamplesJson">Library JSON (schema 1.0)</label><textarea id="createExamplesJson" rows="9" spellcheck="false" aria-describedby="createExamplesStatus"></textarea>
@@ -309,6 +309,7 @@
             <details class="console-card side-panel" id="consoleCard" aria-labelledby="deployConsoleHeading">
               <summary class="console-top side-panel-summary"><h2 id="deployConsoleHeading"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="m5.5 6.5 2.5 2.5-2.5 2.5m4.5 0h2.5"/></svg> Deployment log</h2><span class="console-top-right" id="consoleStatus" data-tone="idle" role="status">IDLE</span></summary>
               <div class="console-body" id="consoleBody" role="log" aria-live="polite"><div class="console-line muted"><span class="event-mark" aria-hidden="true">›</span> Waiting for your first build...</div></div>
+              <div class="console-tool-row" id="createDiagnosticsTools" hidden><span>Detailed process output captured · credentials redacted</span><button class="btn ghost" type="button" id="createRawDiagnostics">Raw diagnostics</button></div>
               <button class="btn ghost console-cancel" type="button" id="cancelCreateJob" hidden>Cancel operation</button>
             </details>
             <details id="resultLinks" class="console-card side-panel" hidden>
@@ -389,7 +390,7 @@
                   <div class="field"><label for="kitPrivacyUrl">Published privacy policy URL</label><input type="url" id="kitPrivacyUrl" /></div>
                   <div class="field"><label for="kitPrivacyNotice">Short chatbot data notice</label><textarea id="kitPrivacyNotice" maxlength="400" rows="2"></textarea></div>
                 </details>
-                <div id="remoteWorkerList" class="remote-worker-list"><div class="remote-empty">Your deployed Workers will appear here after Cloudflare connects.</div></div>
+                <div id="remoteWorkerList" class="remote-worker-list" tabindex="0" role="region" aria-label="Deployed Cloudflare Workers"><div class="remote-empty">Your deployed Workers will appear here after Cloudflare connects.</div></div>
                 <div class="kit-note"><span class="kit-note-icon" aria-hidden="true">⌁</span><div><strong>Frontend integration kit</strong><p>The ZIP includes an editable client, demo, agent handoff instructions, and the verified website allowlist. Export works independently of deployment.</p></div></div>
                 <div class="remote-selection" id="remoteSelection" hidden>
                   <strong id="remoteSelectedName"></strong>
@@ -416,8 +417,8 @@
                   <p class="helper" id="projectConnectionStatus" role="status"></p>
                 </details>
                 <details class="import-project" id="importPanel"><summary>↳ Advanced: manually link source (only if auto-load failed)</summary>
-                  <p>Paste the full path to your earlier <code>.generated\falco-example-workspace</code> folder. This only copies Factory-managed source files; it never deploys. The Worker name and Cloudflare account must match the selected remote Worker.</p>
-                  <div class="field"><label for="importPath">Existing local project folder (absolute path)</label><input type="text" id="importPath" placeholder="C:\Users\...\.generated\.generated\falco-example-workspace" spellcheck="false" autocomplete="off" /></div>
+                  <p>Only use this fallback if automatic remote recovery cannot safely reconstruct the Worker and you have its original Factory source. Paste the full path to the existing <code>.generated\falco-example-workspace</code> folder. This copies Factory-managed source files only; it never deploys. The Worker name and Cloudflare account must match the selected remote Worker.</p>
+                  <div class="field"><label for="importPath">Existing local project folder (absolute path)</label><input type="text" id="importPath" placeholder="C:\Users\...\Falco Factory\.generated\falco-example-workspace" spellcheck="false" autocomplete="off" /></div>
                   <p class="link-target" id="linkTargetMessage" hidden></p><button type="button" class="btn ghost import-btn" id="importBtn">Link local source →</button>
                 </details>
               </section>
@@ -458,7 +459,7 @@
   </section>
 <details class="panel import-project" id="manageExamplesPanel">
   <summary><strong>Examples · behavioral demonstrations</strong></summary>
-  <p class="helper">Optional, independent from knowledge and actions. Import or edit a versioned examples.json library. Only relevant demonstrations are sent to the model. Never include credentials or real private records.</p>
+  <p class="helper">This editor controls the selected Worker’s saved Examples library. Import / replace updates that project’s library; retrieval happens only when enabled. Falco selects up to the configured maximum of relevant demonstrations within the context-token budget. Never include credentials or real private records.</p>
   <div class="action-help-row"><label class="upload-control" for="manageExamplesFile">↑ Import / replace JSON</label><input type="file" id="manageExamplesFile" class="visually-hidden editor-file" accept=".json,application/json"/><button type="button" class="btn ghost" id="manageExamplesExport">Export JSON</button><button type="button" class="btn ghost" id="manageExamplesClear">Clear library</button></div>
   <div class="knowledge-grid"><label class="field"><span><input type="checkbox" id="manageExamplesEnabled"/> Enable example retrieval</span></label><label class="field">Maximum retrieved examples<input type="number" id="manageExamplesMax" min="1" max="10" value="3"/></label><label class="field">Context budget (conservative estimated tokens)<input type="number" id="manageExamplesBudget" min="128" max="8000" value="2000"/></label></div>
   <label class="field" for="manageExamplesJson">Library JSON (schema 1.0)</label><textarea id="manageExamplesJson" rows="9" spellcheck="false" aria-describedby="manageExamplesStatus"></textarea>
@@ -502,12 +503,22 @@
                         <div id="manageFallbackFields" hidden>
                           <div class="form-grid two"><div class="field"><label for="managedFallbackProviderEdit">Fallback provider</label><select id="managedFallbackProviderEdit" class="styled-select"><option value="gemini">Gemini</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></div>
                           <div class="field"><label for="managedFallbackModelEdit">Fallback model</label><select id="managedFallbackModelEdit" class="styled-select"><option value="">Saved fallback model or fetch models</option></select></div></div>
-                          <div class="field"><label for="managedFallbackKeyEdit">Fallback API key <span class="optional-label">separate Cloudflare secret</span></label><input id="managedFallbackKeyEdit" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to preserve the saved secret"/></div>
+                          <div class="field"><label for="managedFallbackKeyEdit">Fallback API key <span class="optional-label">legacy single fallback only</span></label><input id="managedFallbackKeyEdit" type="password" autocomplete="off" spellcheck="false" placeholder="Leave empty to preserve the saved secret"/></div>
                           <div class="action-help-row"><button type="button" class="btn outline compact" id="loadManagedFallbackModels">Fetch fallback models</button><span id="managedFallbackModelStatus" class="helper model-fetch-status" data-state="idle" role="status">The saved fallback model is retained.</span></div>
-                          <div class="field"><label><input type="checkbox" id="manageFallbackOnRateLimit" /> Also fall back on provider rate limits</label><label><input type="checkbox" id="manageFallbackPrecheck" /> Authorize one independent fallback provider check (may incur charges)</label></div>
+                          <details class="import-project" id="manageFallbackChainPanel">
+                            <summary>Advanced ordered failover chain <span class="optional-label">up to 3 independent models</span></summary>
+                            <div class="field"><label for="manageFallbackChainJson">Fallback chain configuration (JSON, no secrets)</label><textarea id="manageFallbackChainJson" rows="5" spellcheck="false" placeholder='[{"provider":"openai","model":"gpt-4.1-mini","secretBinding":"FALCO_FALLBACK_1_API_KEY"},{"provider":"anthropic","model":"claude-3-5-haiku","secretBinding":"FALCO_FALLBACK_2_API_KEY","onRateLimit":true}]'></textarea></div>
+                            <p class="helper">Entries are tried in order after the primary. Each tier uses its own Cloudflare secret binding. Leave a key blank to preserve an unchanged, already-configured binding; enter a key only for a new/changed tier or a rotation. Each supplied key is tested independently before deployment when precheck is authorized.</p>
+                            <div class="form-grid two">
+                              <div class="field"><label for="manageFallbackChainKey1">Tier 1 secret</label><input id="manageFallbackChainKey1" type="password" autocomplete="off" placeholder="FALCO_FALLBACK_1_API_KEY"/></div>
+                              <div class="field"><label for="manageFallbackChainKey2">Tier 2 secret</label><input id="manageFallbackChainKey2" type="password" autocomplete="off" placeholder="FALCO_FALLBACK_2_API_KEY"/></div>
+                              <div class="field"><label for="manageFallbackChainKey3">Tier 3 secret</label><input id="manageFallbackChainKey3" type="password" autocomplete="off" placeholder="FALCO_FALLBACK_3_API_KEY"/></div>
+                            </div>
+                          </details>
+                          <div class="field"><label><input type="checkbox" id="manageFallbackOnRateLimit" /> Also fall back on provider rate limits</label><label><input type="checkbox" id="manageFallbackPrecheck" /> Authorize independent checks for supplied fallback tiers (may incur charges)</label></div>
                           <p class="helper" id="manageFallbackSecretStatus">Fallback credentials are stored as Worker secrets and are never returned by Cloudflare.</p>
                           <div class="action-help-row"><button type="button" class="btn ghost" id="rotateFallbackKey">Replace fallback key</button></div>
-                          <p class="helper">The primary and fallback provider calls have a combined 20-second deadline. Only transient provider failures qualify. Same-provider fallback may share quota or outage. Cross-provider fallback sends the request context to that provider.</p>
+                          <p class="helper">The total provider deadline is bounded to 27 seconds. Transient provider failures and action-schema repair failures may fail over; provider rate limits are opt-in per tier. Cross-provider fallback sends the conversation and action result to that provider.</p>
                         </div>
                       </details>
                       <div class="field"><label><input type="checkbox" id="manageObservability" /> Sample metadata-only Workers Logs</label><label><input type="checkbox" id="manageBudget" /> Enforce global provider call limits</label></div>
@@ -530,7 +541,7 @@
                 </details>
                 <div class="runtime-upgrade-panel">
                   <div><strong>Runtime diagnostics</strong><p id="runtimeUpgradeStatus">Checking installed Worker runtime…</p></div>
-                  <button type="button" class="btn outline" id="upgradeDiagnostics" disabled>Upgrade runtime &amp; deploy ↗︎</button>
+                  <div class="runtime-upgrade-actions"><button type="button" class="btn ghost" id="validateLocalBundle" disabled>Validate local bundle · no deploy</button><button type="button" class="btn outline" id="upgradeDiagnostics" disabled>Upgrade runtime &amp; deploy ↗︎</button></div>
                 </div>
               </section>
             </div>
@@ -576,7 +587,9 @@
                   <section class="worker-inspection-section" aria-labelledby="workerHealthHeading"><h3 id="workerHealthHeading">Live health</h3>
                     <div class="worker-health-row"><span class="worker-inspection-badge" id="cfHealthBadge" data-state="idle">NOT CHECKED</span><strong id="cfHealthSummary">No health check yet.</strong></div>
                     <div class="worker-inspection-grid">
-                      <div><span>HTTP STATUS</span><strong id="cfHealthHttp">—</strong></div>
+                      <div><span>TRANSPORT HTTP</span><strong id="cfHealthHttp">—</strong></div>
+                      <div><span>APPLICATION STATUS</span><strong id="cfHealthBody">—</strong></div>
+                      <div><span>APPLICATION ERROR</span><strong id="cfHealthError">—</strong></div>
                       <div><span>RESPONSE TIME</span><strong id="cfHealthLatency">—</strong></div>
                       <div><span>RUNTIME VERSION</span><strong id="cfHealthRuntime">—</strong></div>
                       <div><span>SERVICE</span><strong id="cfHealthService">—</strong></div>
@@ -593,6 +606,7 @@
               </details>
               <details class="console-card manage-console side-panel" id="manageConsole" aria-labelledby="releaseConsoleHeading"><summary class="console-top side-panel-summary"><h2 id="releaseConsoleHeading"><svg class="icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="12" rx="2"/><path d="m5.5 6.5 2.5 2.5-2.5 2.5m4.5 0h2.5"/></svg> Release log</h2><span class="console-top-right" id="manageConsoleStatus" data-tone="idle" role="status">IDLE</span></summary>
                 <div class="console-body" id="manageConsoleBody" role="log" aria-live="polite"><div class="console-line muted"><span class="event-mark" aria-hidden="true">›</span> Your changes will appear here.</div></div>
+                <div class="console-tool-row" id="manageDiagnosticsTools" hidden><span>Detailed process output captured · credentials redacted</span><button class="btn ghost" type="button" id="manageRawDiagnostics">Raw diagnostics</button></div>
                 <button type="button" class="btn ghost console-cancel" id="cancelManageJob" hidden>Cancel operation</button>
               </details>
               <details class="console-card side-panel" id="manageLiveLinks" hidden>
@@ -608,7 +622,7 @@
           </div>
           
         </div>
-        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v1.12.1 · GTL AI</span></div><span>Cloudflare Workers</span></footer>
+        <footer class="footer"><div class="footer-brand"><img src="/assets/falco-logo-dark.png" alt="FALCO" width="150" height="44" /><span>Factory Studio v__FALCO_STUDIO_VERSION__ · GTL AI</span></div><span>Cloudflare Workers</span></footer>
       </div>
     </main>
     <div id="falcoCopilotMount"></div>
@@ -622,6 +636,17 @@
       <div id="workerChatReply" class="test-reply" role="status" aria-live="polite"></div>
     </form>
     <footer class="action-dialog-footer"><button type="button" id="closeWorkerChat" class="btn ghost">Close</button></footer>
+  </dialog>
+  <dialog id="diagnosticsDialog" class="diagnostics-dialog" aria-labelledby="diagnosticsTitle">
+    <header class="action-dialog-header">
+      <span class="section-icon" aria-hidden="true">{ }</span>
+      <div><h2 id="diagnosticsTitle">Raw diagnostics</h2><p>Captured process output for this local Factory operation. Known credentials and secrets are redacted.</p></div>
+    </header>
+    <div class="diagnostics-dialog-body">
+      <div class="diagnostics-dialog-toolbar"><span id="diagnosticsMeta" role="status"></span><button type="button" class="btn ghost" id="copyDiagnostics">Copy diagnostics</button><button type="button" class="btn ghost" id="downloadDiagnostics">Download .txt</button></div>
+      <pre id="diagnosticsContent" class="diagnostics-output" tabindex="0"></pre>
+    </div>
+    <footer class="action-dialog-footer"><div class="dialog-controls"><span id="diagnosticsActionStatus" role="status"></span><button type="button" class="btn ghost" id="closeDiagnostics">Close</button></div></footer>
   </dialog>
   <dialog id="actionDialog" aria-labelledby="actionDialogTitle">
     <header class="action-dialog-header">

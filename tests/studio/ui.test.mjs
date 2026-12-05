@@ -1,0 +1,668 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { createUiServer, configFromForm } from '../../lib/studio/ui-server.mjs';
+import { VERSION } from '../../lib/shared/args.mjs';
+
+const baseline = { name: 'falco-ui-test', business: 'UI Test Business', provider: 'anthropic', model:'claude-sonnet-5-5', origin: 'http://localhost:3000', faq: 'Opening hours: 9 to 5', instructions: 'Only answer documented facts.' };
+
+async function withServer(t, options = {}) {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-ui-test-'));
+  const app = createUiServer({ port: 0, root: tmp, ...options });
+  const url = await app.listen();
+  const bootstrap = await (await fetch(`${url}/api/bootstrap`)).json();
+  t.after(async () => { await app.close(); await fs.rm(tmp, { recursive: true, force: true }); });
+  return { tmp, app, url, token: bootstrap.token,
+    async post(route, data, extraHeaders = {}) {
+      const resp = await fetch(`${url}${route}`, { method: 'POST', headers: {
+        'Content-Type': 'application/json', 'X-Falco-Local-Token': bootstrap.token, Origin: url, ...extraHeaders,
+      }, body: JSON.stringify(data) });
+      return { code: resp.status, body: await resp.json() };
+    } };
+}
+async function waitForJob(env, id) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const response = await fetch(`${env.url}/api/jobs/${id}`);
+    const data = await response.json();
+    if (['failed', 'partial', 'deployed', 'generated'].includes(data.job.status)) return data.job;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  throw new Error('Job did not finish');
+}
+
+
+test('Cloudflare Connections is a dedicated workspace with Wrangler diagnostics and FOX-compatible state helpers', async t => {
+  const env = await withServer(t, { runner: { connectionStatus: async () => ({ wranglerReady:true,version:'4.166.0',installedVersion:'4.166.0',cliPresent:true,nodeVersion:'v22.16.0',platform:'win32' }) } });
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, new RegExp(`v${VERSION.replaceAll('.', '\\.')}`));
+  assert.match(html, new RegExp(`Factory Studio v${VERSION.replaceAll('.', '\\.')}`));
+  assert.doesNotMatch(html, /__FALCO_STUDIO_VERSION__/);
+  assert.match(html, /id="sidebarConnections"/);
+  assert.match(html, /id="connectionsView" hidden/);
+  assert.match(html, /id="cfIdentity"/);
+  assert.match(html, /id="connectionProfile"[^>]*maxlength="58"/);
+  assert.match(html, /<span class="prefix-name">falco-<\/span>/);
+  assert.doesNotMatch(html, /Delete connection/);
+  const status = await (await fetch(env.url + '/api/connections/status')).json();
+  assert.equal(status.wranglerReady,true);
+  assert.equal(status.installedVersion,'4.166.0');
+  const stateModule = await (await fetch(env.url + '/connection-state.js')).text();
+  assert.match(stateModule,/summarizeConnections/);
+});
+
+test('Falco creation always canonicalizes one mandatory falco- prefix', () => {
+  const suffix = configFromForm({ ...baseline, name: 'example-workspace' });
+  const full = configFromForm({ ...baseline, name: 'falco-example-workspace' });
+  const repeated = configFromForm({ ...baseline, name: 'falco-falco-example-workspace' });
+  assert.equal(suffix.name, 'falco-example-workspace');
+  assert.equal(full.name, 'falco-example-workspace');
+  assert.equal(repeated.name, 'falco-example-workspace');
+});
+
+test('Create form persists an optional independent fallback provider/model without storing its key',()=>{
+  const c=configFromForm({...baseline,name:'fallback-demo',fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-fallback',fallbackOnRateLimit:true});
+  assert.equal(c.fallbackEnabled,true);assert.equal(c.fallbackProvider,'openai');assert.equal(c.fallbackModel,'gpt-fallback');
+  assert.equal(c.fallbackOnRateLimit,true);assert.equal(JSON.stringify(c).includes('API_KEY'),false);
+  assert.throws(()=>configFromForm({...baseline,fallbackEnabled:true,fallbackProvider:'mock',fallbackModel:'mock-v1'}),/fallback/i);
+});
+
+test('Studio exposes separate fallback provider controls in Create and Manage',async t=>{
+  const env=await withServer(t);const html=await(await fetch(env.url)).text();
+  for(const id of ['createFallbackEnabled','createFallbackProvider','createFallbackModel','createFallbackKey','createFallbackOnRateLimit','createFallbackPrecheck',
+    'manageFallbackEnabled','managedFallbackProviderEdit','managedFallbackModelEdit','managedFallbackKeyEdit','manageFallbackOnRateLimit','manageFallbackPrecheck','rotateFallbackKey'])
+    assert.match(html,new RegExp(`id="${id}"`),id);
+  assert.match(html,/FALLBACK_API_KEY/);
+  assert.match(html,/same-provider fallback may share/i);
+});
+
+test('Create form never inherits CLOUDFLARE_ACCOUNT_ID and deployment requires an explicit account selection', () => {
+  const prior = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const environmentAccount = 'b'.repeat(32), selectedAccount = 'a'.repeat(32);
+  process.env.CLOUDFLARE_ACCOUNT_ID = environmentAccount;
+  try {
+    const localOnly = configFromForm({ ...baseline });
+    assert.equal(localOnly.accountId, '', 'a local generation must not inherit the launcher account');
+    assert.throws(() => configFromForm({ ...baseline }, { deployRequested: true }), /choose the exact Cloudflare account/);
+    const pinned = configFromForm({ ...baseline, accountId: selectedAccount }, { deployRequested: true });
+    assert.equal(pinned.accountId, selectedAccount, 'the selected account must override the environment default');
+  } finally {
+    if (prior === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = prior;
+  }
+});
+
+test('form validation: accepts plain business instructions; rejects path traversal and oversized FAQ', () => {
+  const good = configFromForm({ ...baseline, outputFolder: 'falco-unique', faq: 'x'.repeat(1500) });
+  assert.ok(good.output.endsWith(path.join('.generated', 'falco-unique')));
+  assert.equal(good.instructions, baseline.instructions);
+  assert.throws(() => configFromForm({ ...baseline, outputFolder: '../../secret' }), /Output folder/);
+  assert.doesNotThrow(() => configFromForm({ ...baseline, faq: 'x'.repeat(254000), instructions:'i'.repeat(2000) }));
+  assert.throws(() => configFromForm({ ...baseline, faq: 'x'.repeat(254001), instructions:'i'.repeat(2000) }), /Shared Embedded/);
+});
+
+test('replacement requires typed exact worker name', () => {
+  assert.throws(() => configFromForm({ ...baseline, force: true, confirmName: 'wrong' }), /type its exact name/);
+  assert.equal(configFromForm({ ...baseline, force: true, confirmName: baseline.name }).force, true);
+});
+
+test('Create exposes one account-first deployment target selector and no conflicting manual account field', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /id="createDeploymentTarget"[^>]*required/);
+  assert.match(html, /id="refreshCreateAccounts"/);
+  assert.match(html, /Create this Worker in Cloudflare account/);
+  assert.doesNotMatch(html, /id="createAuthProfile"/);
+  assert.doesNotMatch(html, /id="createAccountSelect"/);
+  assert.doesNotMatch(html, /id="accountId"/);
+  assert.match(html, /id="summaryAccount"/);
+});
+
+test('create form renders falco- as a fixed prefix before a suffix-only input', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /<span class=\"prefix-name\">falco-<\/span>/);
+  assert.match(html, /id=\"name\"[^>]*placeholder=\"example-workspace\"[^>]*maxlength=\"57\"/);
+  assert.match(html, /The <code>falco-<\/code> prefix is fixed/);
+});
+
+test('generic starter example loads neutral knowledge and GET/POST/PATCH/archive API actions', async t => {
+  const env = await withServer(t);
+  const response = await fetch(env.url + '/api/example/workspace');
+  assert.equal(response.status, 200);
+  const example = await response.json();
+  assert.equal(example.name, 'falco-example-workspace');
+  assert.equal(example.business, 'Example Workspace');
+  assert.deepEqual(example.actions.map(action => action.id), [
+    'api.records.get','api.tickets.create','api.tickets.update','api.records.archive'
+  ]);
+  assert.equal(example.actions[0].requiresConfirmation, false);
+  assert.ok(example.actions.slice(1).every(action => action.requiresConfirmation === true));
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /Load generic example/);
+  assert.match(html, /Use API actions example/);
+  assert.doesNotMatch(html, /Gallinas|Valientes|Make a reservation|restaurant/i);
+});
+
+
+test('create and edit import .txt/.md into knowledge editors and .json/.txt/.md into action editors', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  for (const id of ['instructionsFile','faqFile','manageInstructionsFile','manageFaqFile']) {
+    assert.match(html, new RegExp(`id=\"${id}\"[^>]*accept=\"\.md,\.txt`));
+    assert.doesNotMatch(html.match(new RegExp(`<input[^>]*id=\"${id}\"[^>]*>`))?.[0] ?? '', /\.json/);
+  }
+  for (const id of ['actionsFile','manageActionsFile']) {
+    assert.match(html, new RegExp(`id=\"${id}\"[^>]*accept=\"\.json,\.md,\.txt,application\/json`));
+  }
+  assert.match(html, /id=\"historyEnabled\"/);
+  assert.match(html, /id=\"manageHistoryEnabled\"/);
+  assert.match(html, /3 prior content versions for 7 days/);
+  const app = await fs.readFile(new URL('../../ui/app.js', import.meta.url), 'utf8');
+  assert.match(app, /new TextDecoder\('utf-8', \{ fatal: true \}\)/);
+  assert.ok(app.includes("key === 'actions' ? /\\.(?:json|md|txt)$/i : /\\.(?:md|txt)$/i"));
+  assert.match(app, /api\('\/api\/actions\/validate'/);
+  assert.match(app, /setManagedHistoryEnabled/);
+  assert.equal(configFromForm({ ...baseline }).historyEnabled, undefined, 'new projects keep local history off by default');
+  assert.equal(configFromForm({ ...baseline, historyEnabled: true }).historyEnabled, true);
+});
+
+test('Create UI replaces Mock with Anthropic and uses a live model dropdown', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /data-provider="anthropic"/);
+  assert.match(html, /value="anthropic" checked/);
+  assert.match(html, /id="model" name="model" class="styled-select"/);
+  assert.match(html, /id="loadModels"/);
+  assert.match(html, /Fetch models/);
+  assert.doesNotMatch(html, /data-provider="mock"/);
+  assert.match(html, /id="managedModelEdit" class="styled-select"/);
+  assert.match(html, /id="labModel" class="styled-select"/);
+});
+
+test('provider token count endpoint is local-token protected and never returns or persists provider credentials',async t=>{
+  let called;
+  const env=await withServer(t,{runner:{tokenCounter:async data=>{called={...data};return {provider:data.provider,model:data.model,inputTokens:987,measuredBy:'provider-tokenizer'};}}});
+  const payload={provider:'anthropic',model:'claude-sonnet-5-5',apiKey:'provider-secret',content:'Falco static prompt',actions:[]};
+  const denied=await env.post('/api/provider-token-count',payload,{'X-Falco-Local-Token':'bad'});
+  assert.equal(denied.code,403);
+  const response=await env.post('/api/provider-token-count',payload);
+  assert.equal(response.code,200);
+  assert.equal(response.body.inputTokens,987);
+  assert.equal(called.apiKey,'provider-secret');
+  assert.equal(JSON.stringify(response.body).includes('provider-secret'),false);
+});
+
+test('provider model catalog endpoint is local-token protected and proxies the selected provider securely', async t => {
+  const env = await withServer(t);
+  const originalFetch = globalThis.fetch;
+  let upstream;
+  globalThis.fetch = async (url, options) => {
+    upstream = { url:String(url), headers:options.headers };
+    return Response.json({ data:[{id:'gpt-5.4-mini'},{id:'text-embedding-3-large'}] });
+  };
+  const request = (headers = {}) => new Promise((resolve,reject) => {
+    const target = new URL('/api/provider-models',env.url);
+    const body = JSON.stringify({provider:'openai',apiKey:'provider-secret'});
+    const req = http.request(target,{method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body),Origin:env.url,...headers}},res => {
+      const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>resolve({code:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString())}));
+    });
+    req.on('error',reject);req.end(body);
+  });
+  try {
+    const rejected = await request();
+    assert.equal(rejected.code,403);
+    const response = await request({'X-Falco-Local-Token':env.token});
+    assert.equal(response.code,200);
+    assert.deepEqual(response.body.models.map(model=>model.id),['gpt-5.4-mini']);
+    assert.equal(upstream.url,'https://api.openai.com/v1/models');
+    assert.equal(upstream.headers.Authorization,'Bearer provider-secret');
+    assert.equal(JSON.stringify(response.body).includes('provider-secret'),false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('dashboard side panels start collapsed, remember explicit preferences, and expose live Cloudflare Worker diagnostics', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  const sidePanels = [...html.matchAll(/<details\b[^>]*class="[^"]*\bside-panel\b[^"]*"[^>]*>/g)].map(match => match[0]);
+  assert.ok(sidePanels.length >= 8, 'Create and Manage keep their optional panels');
+  assert.ok(sidePanels.every(tag => !/\sopen(?:\s|>|=)/.test(tag)), 'every optional side panel starts collapsed');
+  assert.doesNotMatch(html, /assistantPreviewPanel|previewBusiness|previewMessage|Assistant preview/);
+  for (const id of ['cloudflareWorkerPanel','cfWorkerName','cfWorkerAccount','cfDeploymentId','cfActiveVersions',
+    'cfCompatibilityDate','cfCompatibilityFlags','cfRemoteState','cfBindingList','cfHealthBadge','refreshCloudflareWorker']) assert.match(html,new RegExp(`id="${id}"`));
+  const app = await fs.readFile(new URL('../../ui/app.js', import.meta.url), 'utf8');
+  assert.match(app,/falco\.studio\.side-panels\.v1/);
+  assert.match(app,/localStorage\.setItem\(sidePanelPreferenceKey/);
+  assert.match(app,/api\(`\/api\/cloudflare\/workers\/inspect\?/);
+  assert.doesNotMatch(app,/\$\('previewBusiness'\)|\$\('previewMessage'\)/);
+});
+
+test('Studio exposes confirmed stale-local cleanup and dismissible alerts without a sidebar cinematic widget', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /id="staleLocalProjectsDialog"/);
+  assert.match(html, /id="deleteStaleLocalProjects"/);
+  assert.match(html, /id="keepStaleLocalProjects"/);
+  assert.match(html, /id="dismissRemoteWorkerStatus"/);
+  assert.match(html, /data-dismiss-alert="formError"/);
+  assert.match(html, /data-dismiss-alert="manageError"/);
+  assert.match(html, /data-dismiss-alert="testLabRecovery"/);
+  for (const id of ['modelHelp','managedModelStatus','labModelStatus']) assert.match(html, new RegExp(`data-dismiss-model-status=\"${id}\"`));
+  assert.doesNotMatch(html, /sidebar-film|brandFilm|replayIntro/);
+  assert.match(html, /id="introVideo"/, 'the startup cinematic remains available');
+});
+
+test('Studio serves the official Falco identity assets and favicon with the correct media types', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /rel="icon" href="\/favicon.ico"/);
+  assert.match(html, /rel="apple-touch-icon"/);
+  assert.doesNotMatch(html, /M6 12 40 5/);
+  for (const [route, file, type] of [
+    ['/favicon.ico', 'favicon.ico', 'image/x-icon'],
+    ['/assets/falco-emblem.svg', 'falco-emblem.svg', 'image/svg+xml'],
+    ['/assets/falco-app-icon.svg', 'falco-app-icon.svg', 'image/svg+xml'],
+    ['/assets/falco-logo-dark.png', 'falco-logo-dark.png', 'image/png'],
+    ['/assets/falco-logo-compact.png', 'falco-logo-compact.png', 'image/png'],
+    ['/assets/apple-touch-icon.png', 'apple-touch-icon.png', 'image/png'],
+    ['/assets/favicon-32.png', 'favicon-32.png', 'image/png']
+  ]) {
+    const response = await fetch(env.url + route);
+    assert.equal(response.status, 200, route);
+    assert.equal(response.headers.get('content-type'), type);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), await fs.readFile(new URL('../../ui/assets/' + file, import.meta.url)));
+  }
+  assert.equal((await fetch(env.url + '/assets/not-public.svg')).status, 404);
+});
+
+test('existing Worker chat works without a deployment job or local source and uses the selected account', async t => {
+  const accountId = 'a'.repeat(32);
+  let called;
+  const env = await withServer(t, { runner: {
+    cloudWorkers: async input => { assert.equal(input.accountId, accountId); return { accountId, workers: [{ name: baseline.name }] }; },
+    workerEndpoint: async input => { assert.deepEqual(input, { accountId, name: baseline.name }); return 'https://falco-ui-test.demo.workers.dev/chat'; },
+    chatFetch: async (endpoint, options) => { called = { endpoint, options }; return Response.json({ reply: 'Hello from the existing Falco', action: { id: 'workspace.open_view', params: { view:'overview' } } }); },
+    deploy: async () => { throw new Error('Chat must not deploy'); }
+  } });
+  const result = await env.post('/api/cloudflare/workers/chat', { accountId, name: baseline.name, message: 'Hola' });
+  assert.equal(result.code, 200);
+  assert.equal(result.body.reply, 'Hello from the existing Falco');
+  assert.equal(result.body.action.id, 'workspace.open_view');
+  assert.equal(called.endpoint, 'https://falco-ui-test.demo.workers.dev/chat');
+  assert.deepEqual(JSON.parse(called.options.body), { message: 'Hola', history: [], actionProtocol:2 });
+  assert.equal(called.options.headers.Authorization, undefined, 'Cloudflare management credentials are not sent to chat');
+  assert.equal(env.app.jobs.size, 0);
+  assert.deepEqual(await fs.readdir(env.tmp), []);
+});
+
+test('Studio serves the cinematic film with HEAD and byte ranges for native video playback', async t => {
+  const env = await withServer(t);
+  const video = await fs.readFile(new URL('../../assets/brand/falco-brushstroke-cinematic.mp4', import.meta.url));
+  const route = env.url + '/assets/falco-brushstroke-cinematic.mp4';
+  const head = await fetch(route, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-type'), 'video/mp4');
+  assert.equal(head.headers.get('content-length'), String(video.length));
+  assert.equal(head.headers.get('accept-ranges'), 'bytes');
+  assert.equal((await head.arrayBuffer()).byteLength, 0);
+  for (const [range, expected, position] of [
+    ['bytes=0-63', video.subarray(0, 64), `0-63`],
+    ['bytes=-64', video.subarray(-64), `${video.length - 64}-${video.length - 1}`],
+    [`bytes=${video.length - 64}-`, video.subarray(-64), `${video.length - 64}-${video.length - 1}`]
+  ]) {
+    const response = await fetch(route, { headers: { Range: range } });
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get('content-range'), `bytes ${position}/${video.length}`);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected);
+  }
+  for (const range of [`bytes=${video.length}-`, 'bytes=20-10', 'bytes=-0', 'bytes=0-1,4-5', 'invalid']) {
+    const response = await fetch(route, { headers: { Range: range } });
+    assert.equal(response.status, 416);
+    assert.equal(response.headers.get('content-range'), `bytes */${video.length}`);
+    assert.equal((await response.arrayBuffer()).byteLength, 0);
+  }
+  assert.deepEqual(Buffer.from(await (await fetch(route)).arrayBuffer()), video);
+});
+
+test('existing Worker chat rejects invalid targets and messages and preserves Worker diagnostics', async t => {
+  const accountId = 'a'.repeat(32);
+  let requests = 0;
+  const env = await withServer(t, { runner: {
+    cloudWorkers: async () => ({ accountId, workers: [{ name: baseline.name }] }),
+    workerEndpoint: async () => 'https://falco-ui-test.demo.workers.dev/chat',
+    chatFetch: async () => { requests++; return Response.json({ error: 'provider_rate_limited', message: 'Provider quota reached.', providerStatus: 429 }, { status: 503 }); }
+  } });
+  const payload = { accountId, name: baseline.name, message: 'Hola' };
+  for (const invalid of [{ accountId: 'bad' }, { name: '../../other' }, { message: '' }, { message: 'a'.repeat(2001) }]) {
+    assert.equal((await env.post('/api/cloudflare/workers/chat', { ...payload, ...invalid })).code, 400);
+  }
+  assert.equal((await env.post('/api/cloudflare/workers/chat', { ...payload, name: 'falco-missing' })).code, 404);
+  assert.equal((await env.post('/api/cloudflare/workers/chat', { ...payload, accountId: 'b'.repeat(32) })).code, 404);
+  assert.equal((await env.post('/api/cloudflare/workers/chat', payload, { 'X-Falco-Local-Token': 'bad' })).code, 403);
+  assert.equal(requests, 0);
+  const failed = await env.post('/api/cloudflare/workers/chat', payload);
+  assert.equal(failed.code, 503);
+  assert.equal(failed.body.code, 'provider_rate_limited');
+  assert.match(failed.body.error, /Provider quota reached/);
+  assert.equal(requests, 1);
+});
+
+test('studio serves the frontend and blocks cross-origin mutation or requests missing token', async t => {
+  const env = await withServer(t);
+  const html = await (await fetch(env.url)).text();
+  assert.match(html, /<title>Falco Studio<\/title>/);
+  assert.match(html, /Generate & deploy/);
+  assert.match(html, /Authentication &amp; permissions/);
+  assert.match(html, /copyAuthSecureCommand/);
+  assert.match(html, /createActionCheck/);
+  assert.match(html, /manageActionCheck/);
+  const noToken = await fetch(`${env.url}/api/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: env.url }, body: '{}' });
+  assert.equal(noToken.status, 403);
+  const evilOrigin = await env.post('/api/preview', baseline, { Origin: 'https://evil.example' });
+  assert.equal(evilOrigin.code, 403);
+  const badHostCode = await new Promise((resolve, reject) => {
+    http.get(env.url + '/api/bootstrap', { headers: { Host: 'somewhere.example:1234' } }, response => {
+      response.resume(); resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  assert.equal(badHostCode, 403);
+});
+
+test('preview leaves disk unchanged and generation writes complete project', async t => {
+  const env = await withServer(t);
+  const before = await env.post('/api/preview', baseline);
+  assert.equal(before.code, 200);
+  assert.equal(before.body.localExists, false);
+  assert.ok(before.body.files.includes('package-lock.json'));
+  assert.ok(before.body.files.includes('.falco-runtime.json'));
+  await assert.rejects(fs.stat(path.join(env.tmp, '.generated')));
+  const started = await env.post('/api/jobs', { ...baseline, mode: 'generate' });
+  assert.equal(started.code, 202);
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'generated');
+  const marker = JSON.parse(await fs.readFile(path.join(env.tmp, '.generated', baseline.name, '.falco-generated.json'), 'utf8'));
+  assert.equal(marker.historyEnabled, false, 'new projects keep local history off by default');
+  assert.equal(job.url, null);
+  const context = await fs.readFile(path.join(env.tmp, '.generated', baseline.name, 'src/business-context.mjs'), 'utf8');
+  assert.match(context, /Opening hours: 9 to 5/);
+  const after = await env.post('/api/preview', baseline);
+  assert.equal(after.body.localExists, true);
+  assert.equal(after.body.forceRequired, true);
+});
+
+test('default mode never overwrites existing generated project', async t => {
+  const env = await withServer(t);
+  let started = await env.post('/api/jobs', { ...baseline, mode: 'generate' });
+  assert.equal((await waitForJob(env, started.body.job.id)).status, 'generated');
+  started = await env.post('/api/jobs', { ...baseline, mode: 'generate' });
+  const second = await waitForJob(env, started.body.job.id);
+  assert.equal(second.status, 'failed');
+  assert.match(second.error, /Project directory exists/);
+  started = await env.post('/api/jobs', { ...baseline, force: true, confirmName: baseline.name, mode: 'generate' });
+  assert.equal((await waitForJob(env, started.body.job.id)).status, 'generated');
+});
+
+test('Copilot lifecycle telemetry is locally authenticated and persists only allowlisted metadata',async t=>{
+  const env=await withServer(t);
+  const event={stage:'confirmation_displayed',at:new Date().toISOString(),actionId:'studio.project.run_current',requestId:randomUUID(),
+    workerName:'falco-telemetry-test',mode:'deploy',accountIdMasked:'abcdef…1234',apiKey:'do-not-store-this-secret'};
+  const saved=await env.post('/api/copilot/telemetry',event);
+  assert.equal(saved.code,202);
+  assert.equal(saved.body.accepted,true);
+  const persisted=await fs.readFile(path.join(env.tmp,'.falco-operations','copilot-lifecycle.json'),'utf8');
+  assert.match(persisted,/confirmation_displayed/);
+  assert.match(persisted,/abcdef…1234/);
+  assert.doesNotMatch(persisted,/do-not-store-this-secret|apiKey/);
+});
+
+test('existing local project deploy uses its persisted account, correlates the action ID and deduplicates repeats',async t=>{
+  const accountId='a'.repeat(32),actionRequestId=randomUUID(),key='local-deploy-test-key-do-not-persist';
+  let deployCalls=0,receivedConfig,receivedOptions,remoteChecks=0;
+  const runner={
+    session:async c=>({accountId:c.accountId,authProfile:c.authProfile||''}),
+    cloudflareGet:async(session,endpoint)=>{remoteChecks++;assert.equal(session.accountId,accountId);assert.equal(endpoint,'/workers/scripts/falco-local-deploy');return {found:false};},
+    deploy:async(c,options)=>{deployCalls++;receivedConfig=c;receivedOptions=options;options.logger('Synthetic deployment accepted.');return {status:'deployed',url:'https://falco-local-deploy.gtl-ai.workers.dev',secret:'configured',accountId};},
+    smoke:async()=>({health:true,cors:true,chat:true,verification:{health:true,cors:true,chat:true,action:null,healthStatus:'pass',corsStatus:'pass',chatStatus:'pass'}})
+  };
+  const env=await withServer(t,{runner});
+  const generated=await env.post('/api/jobs',{...baseline,name:'falco-local-deploy',provider:'gemini',model:'gemini-2.5-flash',accountId,historyEnabled:true,mode:'generate'});
+  assert.equal(generated.code,202);
+  assert.equal((await waitForJob(env,generated.body.job.id)).status,'generated');
+  const listing=await(await fetch(`${env.url}/api/projects`)).json();
+  const project=listing.projects.find(item=>item.name==='falco-local-deploy');
+  assert.ok(project);
+  assert.equal(project.accountId,accountId);
+  const payload={mode:'deploy',folder:project.folder,revision:project.revision,apiKey:key};
+  const headers={'X-Falco-Copilot-Action-Request-Id':actionRequestId};
+  const started=await env.post('/api/jobs',payload,headers);
+  assert.equal(started.code,202);
+  assert.equal(started.body.job.copilotActionRequestId,actionRequestId);
+  assert.ok(!JSON.stringify(started.body).includes(key));
+  const job=await waitForJob(env,started.body.job.id);
+  assert.equal(job.status,'deployed');
+  assert.equal(job.operation,'deploy');
+  assert.equal(job.accountId,accountId);
+  assert.equal(job.copilotActionRequestId,actionRequestId);
+  assert.equal(receivedConfig.accountId,accountId);
+  assert.equal(receivedConfig.force,false,'first deploy must never replace an existing remote Worker');
+  assert.equal(receivedOptions.apiKey,key);
+  assert.equal(receivedOptions.requireExisting,false);
+  assert.equal(receivedOptions.preserveSecret,false);
+  assert.equal(deployCalls,1);
+  assert.equal(remoteChecks,1);
+  assert.ok(!JSON.stringify(job).includes(key));
+  const duplicate=await env.post('/api/jobs',payload,headers);
+  assert.equal(duplicate.code,202);
+  assert.equal(duplicate.body.reused,true);
+  assert.equal(duplicate.body.job.id,started.body.job.id);
+  assert.equal(deployCalls,1,'the same actionRequestId must not execute a second deployment');
+  const mismatched=await env.post('/api/jobs',{...payload,revision:'d'.repeat(64)},headers);
+  assert.equal(mismatched.code,409,'a request ID cannot be reused for a different payload');
+  const history=await(await fetch(`${env.url}/api/operations?name=falco-local-deploy`)).json();
+  assert.ok(history.operations.some(item=>item.copilotActionRequestId===actionRequestId));
+  // Simulate a Studio restart: the process-local cache is gone, but the local
+  // idempotency journal and operation history must still block a second deploy.
+  const restarted=createUiServer({root:env.tmp,port:0,runner});
+  const restartedUrl=await restarted.listen();
+  t.after(async()=>restarted.close());
+  const bootstrap=await(await fetch(`${restartedUrl}/api/bootstrap`)).json();
+  const replay=await fetch(`${restartedUrl}/api/jobs`,{method:'POST',headers:{'Content-Type':'application/json','X-Falco-Local-Token':bootstrap.token,Origin:restartedUrl,...headers},body:JSON.stringify(payload)});
+  const replayBody=await replay.json();
+  assert.equal(replay.status,202);
+  assert.equal(replayBody.reused,true);
+  assert.equal(replayBody.job.id,started.body.job.id);
+  assert.equal(deployCalls,1,'a restart must not make the same actionRequestId deploy twice');
+});
+
+test('first deploy of an existing local project refuses to overwrite an already-present remote Worker',async t=>{
+  const accountId='b'.repeat(32);let deployCalls=0,remoteChecks=0;
+  const env=await withServer(t,{runner:{
+    session:async c=>({accountId:c.accountId}),
+    cloudflareGet:async()=>{remoteChecks++;return {found:true};},
+    deploy:async()=>{deployCalls++;throw new Error('Deployment must be blocked before Wrangler is invoked.');}
+  }});
+  const generated=await env.post('/api/jobs',{...baseline,name:'falco-existing-remote',provider:'gemini',model:'gemini-2.5-flash',accountId,mode:'generate'});
+  assert.equal((await waitForJob(env,generated.body.job.id)).status,'generated');
+  const listing=await(await fetch(`${env.url}/api/projects`)).json();
+  const project=listing.projects.find(item=>item.name==='falco-existing-remote');
+  const started=await env.post('/api/jobs',{mode:'deploy',folder:project.folder,revision:project.revision,apiKey:'test-key'});
+  const result=await waitForJob(env,started.body.job.id);
+  assert.equal(result.status,'failed');
+  assert.match(result.error,/already exists.*Use Manage.*Update/i);
+  assert.equal(remoteChecks,1);
+  assert.equal(deployCalls,0);
+});
+
+test('UI deploy supplies key to Wrangler adapter without including it in job or generated files', async t => {
+  let capturedKey = '',capturedFallbackKey='',fallbackCheck;
+  const accountId = 'a'.repeat(32);
+  const env = await withServer(t, { runner: {
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
+    testProvider:async args=>{fallbackCheck=args;return {ok:true};},
+    deploy: async (c, options) => { capturedKey = options.apiKey;capturedFallbackKey=options.fallbackApiKey; options.logger('Authentication: OK'); assert.equal(c.accountId, accountId); return { status: 'deployed', url: 'https://falco-ui-ai.gtl-ai.workers.dev', secret: 'configured' }; },
+    smoke: async () => ({ health: { status: 'ok' }, chat: null }),
+  } });
+  const key = 'secret-UNIT-TEST-ONLY-do-not-persist';
+  const fallbackKey='fallback-UNIT-TEST-ONLY-do-not-persist';
+  const request = { ...baseline, name:'falco-ui-ai',provider:'openai',model:'gpt-5.4-mini',accountId,apiKey:key,mode:'deploy',
+    fallbackEnabled:true,fallbackProvider:'anthropic',fallbackModel:'claude-sonnet-5-5',fallbackApiKey:fallbackKey,fallbackPrecheck:true };
+  const started = await env.post('/api/jobs', request);
+  assert.equal(started.code, 202);
+  assert.ok(!JSON.stringify(started.body).includes(key));
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'deployed');
+  assert.equal(job.verification.health, true);
+  assert.equal(capturedKey, key);
+  assert.equal(capturedFallbackKey,fallbackKey);assert.equal(fallbackCheck.provider,'anthropic');assert.equal(fallbackCheck.model,'claude-sonnet-5-5');
+  assert.ok(!JSON.stringify(job).includes(key));
+  assert.ok(!JSON.stringify(job).includes(fallbackKey));
+  const generated = await fs.readFile(path.join(env.tmp, '.generated', request.name, 'wrangler.json'), 'utf8');
+  assert.ok(!generated.includes(key));assert.ok(!generated.includes(fallbackKey));
+});
+
+test('Create deployment endpoint rejects a missing account even when the launcher exports a default account', async t => {
+  const prior = process.env.CLOUDFLARE_ACCOUNT_ID;
+  process.env.CLOUDFLARE_ACCOUNT_ID = 'b'.repeat(32);
+  try {
+    const env = await withServer(t);
+    const response = await env.post('/api/jobs', { ...baseline, apiKey:'test-provider-key', mode:'deploy' });
+    assert.equal(response.code, 400);
+    assert.match(response.body.error, /choose the exact Cloudflare account/i);
+  } finally {
+    if (prior === undefined) delete process.env.CLOUDFLARE_ACCOUNT_ID;
+    else process.env.CLOUDFLARE_ACCOUNT_ID = prior;
+  }
+});
+
+test('deployment is blocked before generation when Wrangler resolves a different Cloudflare account', async t => {
+  const selectedAccount = 'a'.repeat(32), resolvedAccount = 'b'.repeat(32);
+  let generated = false, deployed = false;
+  const env = await withServer(t, { runner: {
+    session: async () => ({ accountId: resolvedAccount }),
+    generate: async c => { generated = true; return { config:c, files:[] }; },
+    deploy: async () => { deployed = true; return { status:'deployed', url:'https://wrong-account.example.workers.dev' }; }
+  } });
+  const started = await env.post('/api/jobs', { ...baseline, accountId:selectedAccount, apiKey:'test-provider-key', mode:'deploy' });
+  assert.equal(started.code, 202);
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'failed');
+  assert.match(job.error, /account verification mismatch/i);
+  assert.equal(generated, false, 'project generation must not start when the selected account does not match');
+  assert.equal(deployed, false, 'no Cloudflare deployment may occur after an account mismatch');
+});
+
+test('paid provider deployment requires key, but preview and generate-only do not', async t => {
+  const env = await withServer(t);
+  const d = { ...baseline, provider: 'gemini', model: 'gemini-2.5-flash', accountId: 'a'.repeat(32) };
+  assert.equal((await env.post('/api/preview', d)).code, 200);
+  const blocked = await env.post('/api/jobs', { ...d, mode: 'deploy' });
+  assert.equal(blocked.code, 400);
+  assert.match(blocked.body.error, /provider API key/);
+  const generated = await env.post('/api/jobs', { ...d, mode: 'generate' });
+  assert.equal((await waitForJob(env, generated.body.job.id)).status, 'generated');
+});
+
+test('deployment partial failure reports status correctly; no false success', async t => {
+  const accountId = 'a'.repeat(32);
+  const env = await withServer(t, { runner: {
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
+    deploy: async () => ({ status: 'deployed_without_secret', url: 'https://falco-ui-test.gtl-ai.workers.dev', secret: 'not configured', secretError: 'Secure secret configuration is incomplete.' }),
+  } });
+  const started = await env.post('/api/jobs', { ...baseline, accountId, apiKey:'test-provider-key', mode: 'deploy' });
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'partial');
+  assert.equal(job.partial, true);
+  assert.match(job.events.map(e => e.message).join(' '), /secret configuration is incomplete/);
+});
+
+
+test('confirmed deployment remains deployed when post-deployment verification fails', async t => {
+  const accountId = 'a'.repeat(32);
+  const verification = {
+    health:true,cors:false,chat:null,action:null,
+    healthStatus:'pass',corsStatus:'failed',chatStatus:'skipped',actionStatus:'not_configured'
+  };
+  const env = await withServer(t, { runner: {
+    session: async c => ({ accountId:c.accountId, authProfile:c.authProfile || '' }),
+    deploy: async () => ({ status:'deployed', url:'https://falco-ui-ai.gtl-ai.workers.dev', secret:'configured' }),
+    smoke: async () => { throw Object.assign(new Error('CORS preflight failed for http://localhost:3000 (HTTP 404).'), { verification }); }
+  }});
+  const started = await env.post('/api/jobs', {
+    ...baseline, name:'falco-ui-ai', accountId, apiKey:'test-provider-key', mode:'deploy'
+  });
+  assert.equal(started.code, 202);
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'deployed', 'a verified active Cloudflare version remains a successful deployment');
+  assert.equal(job.partial, false);
+  assert.equal(job.readiness, 'verification incomplete');
+  assert.match(job.error, /Deployment succeeded, but post-deployment verification is incomplete/);
+  assert.equal(job.verification.corsStatus, 'failed');
+  assert.ok(job.events.some(event => event.stage === 'warning' && /Deployment succeeded/.test(event.message)));
+});
+
+test('action verification configuration requires an existing action and an explicit test message', () => {
+  const action = [{ id:'workspace.open_view', description:'Open a workspace view when requested.', parameters:{ view:{ type:'string', enum:['overview','projects','support'] } } }];
+  const config = configFromForm({ ...baseline, provider:'gemini', actions:action, checkAction:true, actionMessage:'Please open the overview.' });
+  assert.equal(config.checkAction, true);
+  assert.equal(config.actionMessage, 'Please open the overview.');
+  assert.throws(() => configFromForm({ ...baseline, provider:'gemini', checkAction:true, actionMessage:'Please open the overview.' }), /configure at least one action/);
+  assert.throws(() => configFromForm({ ...baseline, provider:'gemini', actions:action, checkAction:true, actionMessage:'' }), /test message/);
+  assert.throws(() => configFromForm({ ...baseline, provider:'mock', actions:action, checkAction:true, actionMessage:'Please open the overview.' }), /Mock is available only/);
+});
+
+test('action verification after deployment is opt-in and uses one request to check chat plus proposal', async t => {
+  let captured;
+  const action = [{ id:'workspace.open_view', description:'Open a workspace view when requested.', parameters:{ view:{ type:'string', enum:['overview','projects','support'] } } }];
+  const accountId = 'a'.repeat(32);
+  const env = await withServer(t, { runner: {
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
+    deploy: async () => ({ status:'deployed', url:'https://falco-ui-ai.gtl-ai.workers.dev', secret:'preserved (not changed)' }),
+    smoke: async (url, options) => {
+      captured = { url, options };
+      return { health:{status:'ok'}, chat:{reply:'Opening option 01'}, verification:{
+        health:true,cors:true,chat:true,action:true,actionId:'workspace.open_view',
+        healthStatus:'pass',corsStatus:'pass',chatStatus:'pass',actionStatus:'pass'
+      }};
+    }
+  }});
+  const request = { ...baseline, name:'falco-ui-ai', provider:'gemini', model:'gemini-2.5-flash',
+    accountId, apiKey:'test-provider-key', actions:action, checkAction:true, actionMessage:'Please open the overview.', mode:'deploy' };
+  const started = await env.post('/api/jobs', request);
+  assert.equal(started.code, 202);
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.status, 'deployed');
+  assert.equal(job.readiness, 'ready');
+  assert.equal(captured.options.chat, true);
+  assert.equal(captured.options.action.id, 'workspace.open_view');
+  assert.deepEqual(captured.options.action.params, { view:'overview' });
+  assert.equal(captured.options.action.message, 'Please open the overview.');
+});
+
+test('Studio explains untested provider and action checks with explicit statuses', async t => {
+  const accountId = 'a'.repeat(32);
+  const env = await withServer(t, { runner: {
+    session: async c => ({ accountId: c.accountId, authProfile: c.authProfile || '' }),
+    deploy: async () => ({ status:'deployed', url:'https://falco-ui-ai.gtl-ai.workers.dev', secret:'preserved (not changed)' }),
+    smoke: async () => ({ health:{status:'ok'}, chat:null, verification:{
+      health:true,cors:true,chat:null,action:null,
+      healthStatus:'pass',corsStatus:'pass',chatStatus:'not_authorized',actionStatus:'not_configured'
+    }})
+  }});
+  const request = { ...baseline, name:'falco-ui-ai', provider:'gemini', model:'gemini-2.5-flash',
+    accountId, apiKey:'test-provider-key', mode:'deploy' };
+  const started = await env.post('/api/jobs', request);
+  const job = await waitForJob(env, started.body.job.id);
+  assert.equal(job.verification.chatStatus, 'not_authorized');
+  assert.equal(job.verification.actionStatus, 'not_configured');
+  assert.equal(job.readiness, 'verification incomplete');
+});
+
+test('Manage keeps remote-recovery and runtime/secret warnings visible after reopening a reconstructed project', async () => {
+  const source = await fs.readFile(new URL('../../ui/app.js', import.meta.url), 'utf8');
+  assert.match(source, /project\.recovery\?\.source === 'cloudflare'/);
+  assert.match(source, /custom runtime source not fully verifiable/);
+  assert.match(source, /primary API key required before update/);
+});

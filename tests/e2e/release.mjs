@@ -7,7 +7,7 @@ import { inflateRawSync } from 'node:zlib';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright';
-import { VERSION } from '../../lib/args.mjs';
+import { VERSION } from '../../lib/shared/args.mjs';
 
 if (process.platform !== 'win32') throw new Error('Packaged native Studio verification requires Windows.');
 const archive = path.resolve(process.argv[2] || `dist/GTL_AI_Falco_Factory_v${VERSION}.zip`);
@@ -20,8 +20,8 @@ for (let pos = 0; bytes.readUInt32LE(pos) === 0x04034b50;) {
   entries.set(name, bytes.readUInt16LE(pos + 8) === 8 ? inflateRawSync(body) : body);
   pos = start + size;
 }
-for (const name of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','bin/falco-ui.mjs','lib/cloudflare-auth.mjs',
-  'lib/wrangler-process.mjs','lib/project-connection.mjs','ui/connections.js','ui/index.html','docs/CLOUDFLARE_CONNECTIONS.md',
+for (const name of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','bin/falco-ui.mjs','lib/cloudflare/cloudflare-auth.mjs',
+  'lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','ui/index.html','docs/guides/CLOUDFLARE_CONNECTIONS.md',
   'docs/releases/VALIDATION_v1.7.0.md']) assert.ok(entries.has(name), name + ' is packaged');
 assert.equal(JSON.parse(entries.get('package.json')).version, VERSION);
 assert.ok(![...entries.keys()].some(name => /(?:^|\/)(?:\.generated|\.wrangler|\.falco-operations|\.falco-connections\.json|\.env(?:\.|$)|\.dev\.vars(?:\.|$))/.test(name)));

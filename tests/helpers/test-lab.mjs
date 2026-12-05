@@ -2,11 +2,11 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { generate } from '../../lib/generate.mjs';
-import { normalizeConfig } from '../../lib/args.mjs';
-import { readProject } from '../../lib/projects.mjs';
-import { createTestLab } from '../../lib/test-lab.mjs';
-import { createPreviewAdapter } from '../../lib/preview-deploy.mjs';
+import { generate } from '../../lib/projects/generate.mjs';
+import { normalizeConfig } from '../../lib/shared/args.mjs';
+import { readProject } from '../../lib/projects/projects.mjs';
+import { createTestLab } from '../../lib/test-lab/test-lab.mjs';
+import { createPreviewAdapter } from '../../lib/cloudflare/preview-deploy.mjs';
 
 export async function labFixture(t, options = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'falco-lab-test-'));

@@ -5,6 +5,24 @@ const PROVIDER_KEYS = Object.freeze({
   gemini: 'GEMINI_API_KEY',
   anthropic: 'ANTHROPIC_API_KEY',
 });
+const FALLBACK_SECRET_BINDINGS = Object.freeze([
+  'FALCO_FALLBACK_1_API_KEY',
+  'FALCO_FALLBACK_2_API_KEY',
+  'FALCO_FALLBACK_3_API_KEY',
+]);
+const MODEL_ID = /^[\w.:-]{2,100}$/;
+const TOTAL_DEADLINE_MS = 27_000;
+const PRIMARY_TIMEOUT_MS = 12_000;
+const FALLBACK_TIMEOUT_MS = 5_000;
+const PROVIDERS = new Set(Object.keys(PROVIDER_KEYS));
+
+function validSecret(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= 1024 && !/[\r\n\0]/.test(value);
+}
+function providerAttemptId() {
+  try { return globalThis.crypto?.randomUUID?.() ?? null; } catch { return null; }
+}
+
 // Bound the entire provider attempt, including body parsing. The adapter receives
 // the same cancellation signal so its network request is aborted as well.
 async function bounded(work, ms, parent) {
@@ -22,55 +40,110 @@ async function bounded(work, ms, parent) {
     })]);
   } finally { clearTimeout(timer); parent?.removeEventListener('abort',abort); }
 }
-const MODEL_ID = /^[\w.:-]{2,100}$/;
-const TOTAL_DEADLINE_MS = 20_000;
-const PRIMARY_TIMEOUT_MS = 12_000;
-const FALLBACK_TIMEOUT_MS = 8_000;
 
-export function fallbackStatus(env = {}) {
+function normalizeChain(env = {}) {
+  if (env.FALCO_FALLBACK_CHAIN_JSON !== undefined) {
+    if (env.FALCO_FALLBACK_ENABLED !== undefined && env.FALCO_FALLBACK_ENABLED !== 'true' && env.FALCO_FALLBACK_ENABLED !== 'false') {
+      return {enabled:true,valid:false,reason:'invalid_configuration',entries:[]};
+    }
+    if (typeof env.FALCO_FALLBACK_CHAIN_JSON !== 'string' || env.FALCO_FALLBACK_CHAIN_JSON.length > 2048) {
+      return {enabled:true,valid:false,reason:'invalid_configuration',entries:[]};
+    }
+    let raw;
+    try { raw = JSON.parse(env.FALCO_FALLBACK_CHAIN_JSON); } catch {
+      return { enabled:true, valid:false, reason:'invalid_configuration', entries:[] };
+    }
+    if (!Array.isArray(raw) || raw.length < 1 || raw.length > 3) {
+      return { enabled:true, valid:false, reason:'invalid_configuration', entries:[] };
+    }
+    const usedBindings = new Set();
+    const entries = [];
+    for (let i = 0; i < raw.length; i++) {
+      const item = raw[i];
+      const expectedBinding = FALLBACK_SECRET_BINDINGS[i];
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          Object.keys(item).some(key => !['provider','model','secretBinding','onRateLimit'].includes(key)) ||
+          !PROVIDERS.has(item.provider) || typeof item.model !== 'string' || !MODEL_ID.test(item.model) ||
+          item.secretBinding !== expectedBinding || usedBindings.has(item.secretBinding) ||
+          (item.onRateLimit !== undefined && typeof item.onRateLimit !== 'boolean')) {
+        return { enabled:true, valid:false, reason:'invalid_configuration', entries:[] };
+      }
+      usedBindings.add(item.secretBinding);
+      entries.push({ provider:item.provider, model:item.model, secretBinding:item.secretBinding,
+        onRateLimit:item.onRateLimit === true, credentialConfigured:validSecret(env[item.secretBinding]) });
+    }
+    if(env.FALCO_FALLBACK_ENABLED==='false') return {enabled:false,valid:true,entries:[],credentialConfigured:false};
+    return { enabled:true, valid:true, entries, credentialConfigured:entries.every(item=>item.credentialConfigured) };
+  }
+
   const rawEnabled = env.FALCO_FALLBACK_ENABLED;
   const enabled = rawEnabled === 'true';
   if (rawEnabled !== undefined && rawEnabled !== 'true' && rawEnabled !== 'false') {
-    return { enabled: true, valid: false, reason: 'invalid_configuration', credentialConfigured: false };
+    return { enabled:true, valid:false, reason:'invalid_configuration', entries:[], credentialConfigured:false };
   }
-  if (!enabled) return { enabled: false, valid: true, onRateLimit: false, credentialConfigured: Boolean(env.FALLBACK_API_KEY) };
+  if (!enabled) return { enabled:false, valid:true, entries:[], credentialConfigured:false };
   const provider = env.FALCO_FALLBACK_PROVIDER;
   const model = env.FALCO_FALLBACK_MODEL;
   const rawRateLimit = env.FALCO_FALLBACK_ON_RATE_LIMIT;
-  const valid = Object.hasOwn(PROVIDER_KEYS, provider) && typeof model === 'string' && MODEL_ID.test(model) &&
+  const valid = PROVIDERS.has(provider) && typeof model === 'string' && MODEL_ID.test(model) &&
     (rawRateLimit === undefined || rawRateLimit === 'true' || rawRateLimit === 'false');
-  const key = env.FALLBACK_API_KEY;
-  const credentialConfigured = typeof key === 'string' && key.length > 0 && key.length <= 1024 && !/[\r\n\0]/.test(key);
-  return { enabled: true, valid, ...(valid ? { provider, model, onRateLimit: rawRateLimit === 'true' } : {}), credentialConfigured,
-    ...(valid ? {} : { reason: 'invalid_configuration' }) };
+  const credentialConfigured = validSecret(env.FALLBACK_API_KEY);
+  const entries = valid ? [{ provider, model, secretBinding:'FALLBACK_API_KEY',
+    onRateLimit:rawRateLimit === 'true', credentialConfigured }] : [];
+  return { enabled:true, valid, ...(valid ? { provider, model, onRateLimit:rawRateLimit === 'true' } : {}),
+    credentialConfigured, entries, ...(valid ? {} : { reason:'invalid_configuration' }) };
+}
+
+export function fallbackStatus(env = {}) {
+  const config = normalizeChain(env);
+  if (!config.enabled) return {enabled:false,valid:true,onRateLimit:false,credentialConfigured:false};
+  const first = config.entries?.[0];
+  return {
+    enabled:true,
+    valid:config.valid === true,
+    ...(first ? { provider:first.provider, model:first.model, onRateLimit:first.onRateLimit } : {}),
+    entries:(config.entries || []).map(({provider,model,onRateLimit,credentialConfigured})=>({provider,model,onRateLimit,credentialConfigured})),
+    credentialConfigured:config.credentialConfigured === true,
+    ...(config.reason ? {reason:config.reason} : {}),
+  };
 }
 
 export function isFallbackEligible(error, { onRateLimit = false } = {}) {
   if (!(error instanceof ProviderError) || error.code === 'provider_cancelled') return false;
   if (['provider_timeout', 'provider_unavailable', 'provider_upstream_unavailable'].includes(error.code)) return true;
+  if (error.code === 'provider_invalid_response' && error.reason === 'action_schema') return true;
   return error.code === 'provider_rate_limited' && onRateLimit === true;
 }
 
 /**
- * Executes one primary request and, only for classified transient provider failures,
- * one bounded fallback request. The same logical history and action-result payload
- * are passed to both attempts; this layer never executes client actions.
+ * Executes the primary provider, followed by an ordered chain of up to three
+ * independent fallback credentials. Only model-generation calls are retried;
+ * this layer never invokes or repeats Studio host actions.
+ *
+ * The exact same conversation/action-result context is passed to every tier.
  */
 export async function runWithFallback({ env, context, run, signal, beforeFallback, now = () => Date.now() } = {}) {
   if (typeof run !== 'function') throw new TypeError('A provider execution function is required.');
   const startedAt = now();
   const deadline = startedAt + TOTAL_DEADLINE_MS;
-  const config = fallbackStatus(env);
+  const config = normalizeChain(env);
   const attempts = [];
+  const metadata = {
+    requestId:typeof context?.requestId === 'string' ? context.requestId : null,
+    workflowId:typeof context?.workflowId === 'string' ? context.workflowId : null,
+    actionRequestId:typeof context?.actionResult?.requestId === 'string' ? context.actionResult.requestId : null,
+    step:Number.isInteger(context?.workflowStep) ? context.workflowStep : null,
+    continuation:Boolean(context?.actionResult),
+  };
 
-  async function execute(provider, model, apiKey, fallback) {
+  async function execute(provider, model, apiKey, fallback, tier) {
     if (signal?.aborted) throw new ProviderError('provider_cancelled', 499);
     const remaining = deadline - now();
     const timeoutMs = Math.min(fallback ? FALLBACK_TIMEOUT_MS : PRIMARY_TIMEOUT_MS, remaining);
     if (timeoutMs < 1) throw new ProviderError('provider_timeout', 504);
     const attemptStarted = now();
     const attemptEnv = fallback
-      ? { ...env, PROVIDER: provider, MODEL: model, [PROVIDER_KEYS[provider]]: apiKey }
+      ? { ...env, PROVIDER:provider, MODEL:model, [PROVIDER_KEYS[provider]]:apiKey }
       : env;
     const attemptUsage = { input:0, output:0, known:false };
     const report = metrics => {
@@ -81,18 +154,28 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
       }
       context.report?.(metrics);
     };
+    const attemptId = providerAttemptId();
     try {
-      const value = await bounded(attemptSignal => run({ ...context, env: attemptEnv, timeoutMs, signal:attemptSignal, report }),timeoutMs,signal);
-      attempts.push({ provider, model, fallback, status: 'success', durationMs: Math.max(0, now() - attemptStarted),
-        ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output}}:{}) });
+      const value = await bounded(attemptSignal => run({ ...context, env:attemptEnv, timeoutMs,
+        signal:attemptSignal, report }),timeoutMs,signal);
+      attempts.push({ ...(attemptId?{attemptId}:{}), provider, model, fallback, tier,
+        status:'success', retryable:false, durationMs:Math.max(0,now()-attemptStarted),
+        ...(context?.proposalRepairState?.attempted===true?{repairAttempted:true,
+          ...(context.proposalRepairState.validation?{repairValidation:context.proposalRepairState.validation}:{})}:{}),
+        ...metadata, ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output}}:{}) });
       return value;
     } catch (error) {
-      attempts.push({ provider, model, fallback, attempted:error?.code!=='provider_not_configured', status: 'failure',
+      attempts.push({ ...(attemptId?{attemptId}:{}), provider, model, fallback, tier,
+        attempted:error?.code!=='provider_not_configured', status:'failure',
         errorCode:error instanceof ProviderError?error.code:'provider_error',
+        retryable:error instanceof ProviderError && error.retryable === true,
         ...(error instanceof ProviderError&&error.upstreamStatus?{upstreamStatus:error.upstreamStatus}:{}),
         ...(error instanceof ProviderError&&error.reason?{reason:error.reason}:{}),
+        ...(error instanceof ProviderError&&error.validation?{validation:error.validation}:{}),
+        ...(context?.proposalRepairState?.attempted===true?{repairAttempted:true,
+          ...(context.proposalRepairState.validation?{repairValidation:context.proposalRepairState.validation}:{})}:{}),
         ...(error instanceof ProviderError&&error.retryAfter?{retryAfterSeconds:error.retryAfter}:{}),
-        durationMs:Math.max(0,now()-attemptStarted),
+        durationMs:Math.max(0,now()-attemptStarted), ...metadata,
         ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output}}:{}) });
       throw error;
     }
@@ -101,48 +184,69 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
   const primaryProvider = env.PROVIDER;
   const primaryModel = env.MODEL;
   try {
-    const value = await execute(primaryProvider, primaryModel, null, false);
-    return { value, diagnostics: { primaryProvider, primaryModel, finalProvider: primaryProvider, fallbackEnabled: config.enabled,
-      ...(config.valid&&config.enabled?{fallbackProvider:config.provider,fallbackModel:config.model}:{}),
-      fallbackAttempted: false, fallbackUsed: false, attempts, totalDurationMs: Math.max(0, now() - startedAt) } };
+    const value = await execute(primaryProvider,primaryModel,null,false,0);
+    return { value, diagnostics:{
+      ...metadata, primaryProvider, primaryModel, finalProvider:primaryProvider,
+      fallbackEnabled:config.enabled, fallbackCount:config.entries.length,
+      fallbackAttempted:false, fallbackUsed:false, attempts,
+      totalDurationMs:Math.max(0,now()-startedAt),
+    } };
   } catch (primaryError) {
-    const eligible = isFallbackEligible(primaryError, config);
-    const canFallback = config.enabled && config.valid && config.credentialConfigured && eligible && !signal?.aborted && now() < deadline;
-    const baseDiagnostics = { primaryProvider, primaryModel, finalProvider: null, fallbackEnabled: config.enabled,
-      fallbackAttempted: false, fallbackUsed: false, fallbackReason: eligible ? primaryError.code : null,
-      ...(config.enabled && !config.valid ? { fallbackSkipped: 'invalid_configuration' } : {}),
-      ...(config.enabled && config.valid && !config.credentialConfigured && eligible ? { fallbackSkipped: 'missing_credential' } : {}),
-      ...(config.enabled&&config.valid?{fallbackProvider:config.provider,fallbackModel:config.model}:{}),
-      attempts, totalDurationMs: Math.max(0, now() - startedAt) };
-    if (!canFallback) {
-      if (primaryError && typeof primaryError === 'object') primaryError.fallbackDiagnostics = baseDiagnostics;
-      throw primaryError;
+    let lastError = primaryError;
+    let fallbackAttempted = false;
+    const base = {
+      ...metadata, primaryProvider, primaryModel, finalProvider:null,
+      fallbackEnabled:config.enabled, fallbackCount:config.entries.length,
+      fallbackAttempted:false, fallbackUsed:false, fallbackReason:primaryError?.code ?? 'provider_error',
+    };
+    if (signal?.aborted || !config.enabled || !config.valid || !config.credentialConfigured ||
+        !config.entries.some(entry => isFallbackEligible(primaryError,{onRateLimit:entry.onRateLimit === true}))) {
+      const diagnostics = { ...base,
+        ...(config.enabled&&!config.valid?{fallbackSkipped:'invalid_configuration'}:{}),
+        ...(config.enabled&&config.valid&&!config.credentialConfigured?{fallbackSkipped:'missing_credential'}:{}),
+        attempts,totalDurationMs:Math.max(0,now()-startedAt) };
+      if (lastError && typeof lastError === 'object') lastError.fallbackDiagnostics = diagnostics;
+      throw lastError;
     }
-    if (beforeFallback) {
-      let authorization;
-      try { authorization = await bounded(() => beforeFallback(),Math.max(1,deadline-now()),signal); }
-      catch { authorization = { allowed:false, reason:'budget_unavailable' }; }
-      if (authorization?.allowed !== true) {
-        const reason = authorization?.reason === 'budget_exhausted' ? 'provider_budget_exhausted'
-          : authorization?.reason === 'provider_circuit_open' ? 'provider_circuit_open' : 'provider_budget_unavailable';
-        if (primaryError && typeof primaryError === 'object') primaryError.fallbackDiagnostics = {
-          ...baseDiagnostics, fallbackSkipped:reason, attempts, totalDurationMs:Math.max(0,now()-startedAt)
-        };
-        throw primaryError;
+
+    for (let index = 0; index < config.entries.length; index++) {
+      const entry = config.entries[index];
+      if (!isFallbackEligible(lastError,{onRateLimit:entry.onRateLimit})) continue;
+      if (now() >= deadline || signal?.aborted) break;
+      if (beforeFallback) {
+        let authorization;
+        try { authorization = await bounded(() => beforeFallback({tier:index+1,provider:entry.provider,model:entry.model}),Math.max(1,deadline-now()),signal); }
+        catch { authorization = { allowed:false, reason:'budget_unavailable' }; }
+        if (authorization?.allowed !== true) {
+          const reason = authorization?.reason === 'budget_exhausted' ? 'provider_budget_exhausted'
+            : authorization?.reason === 'provider_circuit_open' ? 'provider_circuit_open' : 'provider_budget_unavailable';
+          const diagnostics = { ...base, fallbackAttempted, fallbackUsed:false, fallbackSkipped:reason,
+            attempts,totalDurationMs:Math.max(0,now()-startedAt) };
+          if (lastError && typeof lastError === 'object') lastError.fallbackDiagnostics = diagnostics;
+          throw lastError;
+        }
+      }
+      fallbackAttempted = true;
+      try {
+        const value = await execute(entry.provider,entry.model,env[entry.secretBinding],true,index+1);
+        return { value, diagnostics:{
+          ...base, finalProvider:entry.provider, fallbackAttempted:true, fallbackUsed:true,
+          fallbackTier:index+1, fallbackProvider:entry.provider, fallbackModel:entry.model,
+          attempts,totalDurationMs:Math.max(0,now()-startedAt),
+        } };
+      } catch (fallbackError) {
+        lastError = fallbackError;
+        if (signal?.aborted || now() >= deadline) break;
       }
     }
-    try {
-      const value = await execute(config.provider, config.model, env.FALLBACK_API_KEY, true);
-      return { value, diagnostics: { ...baseDiagnostics, finalProvider: config.provider, fallbackAttempted: true,
-        fallbackUsed: true, fallbackProvider: config.provider, fallbackModel: config.model,
-        attempts, totalDurationMs: Math.max(0, now() - startedAt) } };
-    } catch (fallbackError) {
-      if (fallbackError && typeof fallbackError === 'object') fallbackError.fallbackDiagnostics = {
-        ...baseDiagnostics, fallbackAttempted: true, fallbackUsed: false, fallbackProvider: config.provider,
-        fallbackModel: config.model, fallbackErrorCode: fallbackError instanceof ProviderError ? fallbackError.code : 'provider_error',
-        attempts, totalDurationMs: Math.max(0, now() - startedAt)
-      };
-      throw fallbackError;
-    }
+
+    const lastFallbackAttempt = [...attempts].reverse().find(attempt=>attempt.fallback);
+    const diagnostics = { ...base, fallbackAttempted, fallbackUsed:false,
+      fallbackProvider:lastFallbackAttempt?.provider ?? null,
+      fallbackModel:lastFallbackAttempt?.model ?? null,
+      fallbackErrorCode:lastError instanceof ProviderError ? lastError.code : 'provider_error',
+      attempts,totalDurationMs:Math.max(0,now()-startedAt) };
+    if (lastError && typeof lastError === 'object') lastError.fallbackDiagnostics = diagnostics;
+    throw lastError;
   }
 }

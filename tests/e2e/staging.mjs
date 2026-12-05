@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { smoke } from '../../lib/smoke.mjs';
-import { validateOrigin } from '../../lib/origins.mjs';
+import { smoke } from '../../lib/shared/smoke.mjs';
+import { validateOrigin } from '../../lib/runtime/origins.mjs';
 
 const url = process.env.FALCO_STAGING_URL;
 const site = process.env.FALCO_STAGING_ORIGIN;

@@ -6,6 +6,7 @@ import { createConnectionsUi } from './connections.js';
 import { createTestLabUi } from './test-lab.js';
 import { mountFalcoWidget } from '/copilot/widget/falco-widget.js';
 import { createStudioCopilotHandlers } from './copilot-actions.js';
+import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/fallback-chain.mjs';
 
 /* Falco Factory Studio — local-only client. Only the sound preference is stored. */
 (() => {
@@ -35,6 +36,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
   let actionTarget = '';
   let operationPoll = false;
   let projectRows = [];
+  let projectInventoryLoaded = false;
   let remoteRows = [];
   let remoteAccount = '';
   let remoteSelected = null;
@@ -62,17 +64,17 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
   const intro = createStudioIntro({ document, reducedMotion });
   const successfulStatuses = ['ready', 'validated', 'generated', 'deployed', 'updated', 'restored', 'checked'];
   const eventStages = {
-    prepare: 'Preflight', preflight: 'Preflight', generate: 'Build', backup: 'Snapshot',
+    prepare: 'Preflight', preflight: 'Preflight', bundle: 'Bundle validation', generate: 'Build', backup: 'Snapshot',
     cloudflare: 'Cloudflare', kv: 'Knowledge KV', verify: 'Verification',
     done: 'Complete', warning: 'Attention', error: 'Error',
   };
 
-  async function api(url, { method = 'GET', data, signal } = {}) {
-    const response = await fetch(url, { method, cache: 'no-store', ...(signal ? { signal } : {}),
-      headers: method === 'POST' ? { 'Content-Type': 'application/json', 'X-Falco-Local-Token': token } : {},
+  async function api(url, { method = 'GET', data, signal, headers:extraHeaders } = {}) {
+    const headers = { ...(method === 'POST' ? { 'Content-Type': 'application/json', 'X-Falco-Local-Token': token } : {}), ...(extraHeaders || {}) };
+    const response = await fetch(url, { method, cache: 'no-store', ...(signal ? { signal } : {}), headers,
       ...(data === undefined ? {} : { body: JSON.stringify(data) }) });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `Request failed (HTTP ${response.status})`);
+    if (!response.ok) { const error = new Error(result.error || `Request failed (HTTP ${response.status})`); error.httpStatus=response.status; error.code=typeof result.code==='string'?result.code:undefined; throw error; }
     return result;
   }
   const testLabUi = createTestLabUi({api,sounds,getToken:() => token,getProject:() => managed,
@@ -253,6 +255,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
   function renderContentBudget(target, mode) {
     const {usage:u,ids,actionError,tokenEstimate,signature,tokenBreakdown,selectedProvider,selectedModel} = editorBudget(target,mode);
     const fmt = n => (n/1000).toFixed(1);
+    const fmtAction = n => (n/1000).toFixed(2);
     const number = n => Number(n).toLocaleString();
     for (const [id,used,capacity] of [[ids.faq,u.faqAllocated,u.faqLimit],[ids.instructions,u.instructionsAllocated,u.instructionsLimit]]) {
       const counter = $(id+'Size');
@@ -264,7 +267,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     if (!panel) return u.used > u.limit || Boolean(actionError);
     const put = (name,value) => { const el=panel.querySelector(`[data-budget="${name}"]`); if(el) el.textContent=value; };
     put('shared',`${fmt(u.used)} / ${fmt(u.limit)} KB · ${Math.max(0,u.remaining).toLocaleString()} bytes remaining`);
-    put('action',actionError ? actionError : `${fmt(u.actionBytes)} / ${fmt(u.actionLimit)} KB · ${u.actionCount} / ${MAX_ACTIONS} actions`);
+    put('action',actionError ? actionError : `${fmtAction(u.actionBytes)} / ${fmtAction(u.actionLimit)} KB · ${u.actionCount} / ${MAX_ACTIONS} actions`);
     const storageMeter=panel.querySelector('progress'); storageMeter.max=u.limit;storageMeter.value=Math.min(u.used,u.limit);
     const actionMeter=panel.querySelector('[data-budget="actionMeter"]');actionMeter.max=u.actionLimit;actionMeter.value=actionError?0:u.actionBytes;
     const storageWarning=u.used>u.limit?'Shared content capacity exceeded. Save/deploy blocked.':u.used>=u.limit?'Shared content is at 100% capacity. Remove content before adding more.':u.contentWarning?'Shared content has reached 80% of its shared capacity.':'';
@@ -410,7 +413,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       select.value=library.examples.some(e=>e.id===selection)?selection:'';
       $(target+'ExamplesRemove').disabled=!select.value;
       assertExampleBudget(mode,content,library);
-      status.textContent=`${usage.count} examples · ${usage.coverage} named use cases · ${library.enabled?'enabled':'disabled'} · library ${library.libraryVersion}`;
+      status.textContent=`${usage.count} examples · ${usage.coverage} use cases · retrieval ${library.enabled?'ON':'OFF'} · max ${library.maxRetrieved} · context budget ${library.contextBudgetTokens.toLocaleString()} tokens · library ${library.libraryVersion} · schema ${library.schemaVersion}`;
       status.classList.remove('budget-warning');
       $(target+'ExamplesExport').disabled=false;
       return false;
@@ -454,7 +457,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     const button = $('rotateProviderKey');
     if (button) button.disabled = !managed || managed.provider === 'mock' || $('managedProviderEdit').value !== managed.provider;
     const fallbackButton=$('rotateFallbackKey');
-    if(fallbackButton)fallbackButton.disabled=!managed||$('manageFallbackEnabled').checked!==true;
+    if(fallbackButton)fallbackButton.disabled=!managed||$('manageFallbackEnabled').checked!==true||(managed.fallbackChain?.length>0);
   }
   function updateActionVerificationOptions() {
     const update = (manifestId, areaId, checkId, helpId, supported) => {
@@ -683,7 +686,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     $('refreshCloudflareWorker').disabled = true;
     for (const id of ['cfWorkerName','cfWorkerAccount','cfWorkerConnection','cfWorkerSource','cfWorkerCreated','cfWorkerModified',
       'cfDeploymentId','cfDeploymentDate','cfDeploymentSource','cfRemoteState','cfCompatibilityDate','cfUsageModel','cfCompatibilityFlags','cfObservability','cfBindingCount',
-      'cfHealthHttp','cfHealthLatency','cfHealthRuntime','cfHealthService']) setWorkerPanelValue(id,'—');
+      'cfHealthHttp','cfHealthBody','cfHealthError','cfHealthLatency','cfHealthRuntime','cfHealthService']) setWorkerPanelValue(id,'—');
     $('cfActiveVersions').replaceChildren(Object.assign(document.createElement('span'),{className:'helper',textContent:'No deployment details loaded.'}));
     $('cfBindingList').replaceChildren(Object.assign(document.createElement('span'),{className:'helper',textContent:'Binding names and types appear after inspection. Values and secrets are never displayed.'}));
     setWorkerPanelBadge('cfHealthBadge','idle','NOT CHECKED');
@@ -751,6 +754,8 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     setWorkerPanelBadge('cfHealthBadge',health.status || 'unavailable',healthLabels[health.status] || 'UNKNOWN');
     setWorkerPanelValue('cfHealthSummary',health.message || 'Health status unavailable.');
     setWorkerPanelValue('cfHealthHttp',health.httpStatus ? `HTTP ${health.httpStatus}` : '—');
+    setWorkerPanelValue('cfHealthBody',health.bodyStatus || '—');
+    setWorkerPanelValue('cfHealthError',health.error || '—');
     setWorkerPanelValue('cfHealthLatency',Number.isFinite(health.latencyMs) ? `${health.latencyMs} ms` : '—');
     setWorkerPanelValue('cfHealthRuntime',health.runtimeVersion || '—');
     setWorkerPanelValue('cfHealthService',health.service || '—');
@@ -820,7 +825,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     }
     if (!['anthropic','openai','gemini'].includes(requestedProvider)) return { ok:false, code:'invalid_provider', message:'Choose Anthropic, OpenAI or Gemini.' };
     const providerInput = form.querySelector(`input[name="provider"][value="${requestedProvider}"]`);
-    if (!providerInput) return { ok:false, code:'provider_unavailable', message:'That provider is not available in the Create form.' };
+    if (!providerInput) return { ok:false, code:'provider_unavailable', message:'Ese proveedor no está disponible en el formulario Crear.' };
     const previousProvider = provider();
     const hadApiKey = Boolean($('apiKey').value.trim());
     const apiKeyCleared = previousProvider !== requestedProvider && hadApiKey;
@@ -861,7 +866,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       apiKeyCleared
     }, message:modelNeedsSelection
       ? 'The Worker name, provider and supplied business label were populated. The requested model is not currently available in the model dropdown; fetch models locally after configuring the provider key.'
-      : 'The Create form was populated. No project files were generated and no Cloudflare deployment was performed.' };
+      : 'El formulario Crear se completó. No se generaron archivos del proyecto ni se realizó ningún despliegue en Cloudflare.' };
   }
 
   function setSidebar(open) {
@@ -985,7 +990,13 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       await loadManagedProject(data.folder, { force:true });
       if (managed?.name !== item.name) throw new Error('Loaded project does not match the selected Worker.');
       await refreshRemoteWorkers();
-      cloudStatus(`${item.name} loaded with its deployed configuration and knowledge. No redeployment happened.`);
+      const recovered = data.source === 'remote-reconstructed';
+      const runtimeNote = data.runtimeUpgradeRequired ? ` Its local source uses runtime ${data.localRuntimeVersion}; the deployed runtime is ${data.runtimeVersion}, so review the runtime difference before updating.` : '';
+      const secretNote = data.providerSecretConfigured === false ? ' The primary provider secret is not configured; enter a key before deploying updates.' : '';
+      const integrityNote = ['legacy-unverified','versioned-legacy'].includes(data.sourceIntegrity) ? ' The deployed runtime source cannot be compared with an exact historical Factory template, so custom runtime edits cannot be verified as identical; review before updating.' : '';
+      cloudStatus(recovered
+        ? `${item.name} was reconstructed from Cloudflare into a new local project. Settings, Knowledge, Actions and Examples were restored. No redeployment happened.${runtimeNote}${secretNote}${integrityNote}`
+        : `${item.name} loaded from its existing local source. No redeployment happened.`);
       $('manageEditorPanel').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
     } catch (err) {
       // If the original source is not on disk, keep the Worker remote-only.
@@ -1011,6 +1022,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       if (!result.deleted || result.name !== item.name) throw new Error('Deletion was not confirmed by Cloudflare. Refresh to check.');
       if (managed?.name === item.name && managed.accountId === item.accountId && (managed.authProfile || '') === (item.authProfile || '')) {
         managed = null;
+        $('validateLocalBundle').disabled = true;
         ++manageChatSerial;
         $('manageLiveLinks').hidden = true;
         $('manageTestChat').hidden = true;
@@ -1041,6 +1053,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     }
     if (managed && currentManageChanges().changed && !window.confirm('Discard your unsaved knowledge edits before selecting a different Worker?')) return;
     managed = null;
+    $('validateLocalBundle').disabled = true;
     ++manageChatSerial;
     $('manageLiveLinks').hidden = true;
     $('manageTestChat').hidden = true;
@@ -1058,7 +1071,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     $('remoteSelectedName').textContent = item.name;
     $('remoteSelectedMessage').textContent = item.source === 'account-mismatch'
       ? 'A local project with this name targets a different account. Studio will refuse an unsafe link.'
-      : 'Found on Cloudflare. To edit FAQs and instructions, link the original local Factory source (no redeployment).';
+      : 'Found on Cloudflare. Load Worker will reconstruct its local editable Factory project from the deployed configuration and content. No redeployment or remote changes are performed.';
     $('linkTargetMessage').textContent = `Linking Cloudflare Worker: ${item.name}`;
     $('linkTargetMessage').hidden = false;
     $('remoteSelection').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest' });
@@ -1284,6 +1297,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       ++manageLoadSerial;
       ++manageChatSerial;
       managed = null;
+      $('validateLocalBundle').disabled = true;
       clearCloudflareWorkerPanel();
       $('testLabEligibility').textContent = '';
       for (const id of ['manageEditorPanel', 'manageProjectInfo', 'manageEditLink', 'manageOpsLink', 'manageLiveLinks', 'manageTestChat']) $(id).hidden = true;
@@ -1302,6 +1316,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     const requestId = ++manageLoadSerial;
     ++manageChatSerial;
     managed = null;
+    $('validateLocalBundle').disabled = true;
     clearCloudflareWorkerPanel('Loading selected Worker details…');
     for (const id of ['manageEditorPanel', 'manageProjectInfo', 'manageEditLink', 'manageOpsLink']) $(id).hidden = true;
     updateManageDiff();
@@ -1347,12 +1362,17 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       void connectionUi.loadProject(project);
       $('managedAccount').textContent = project.accountId ? project.accountId.slice(0,6)+'…'+project.accountId.slice(-4) : 'Not set';
       $('manageIdentityName').textContent = project.name;
-      $('manageIdentitySub').textContent = `${project.business} · ${project.provider}`;
+      const recovery = project.recovery?.source === 'cloudflare' ? project.recovery : null;
+      const recoveryNote = recovery
+        ? ` · Reconstructed from Cloudflare${recovery.runtimeUpgradeRequired ? ` · runtime ${recovery.remoteRuntimeVersion} → ${recovery.localRuntimeVersion}` : ''}${recovery.sourceIntegrity !== 'manifest-matched' ? ' · custom runtime source not fully verifiable' : ''}${project.providerSecretConfigured === false ? ' · primary API key required before update' : ''}`
+        : '';
+      $('manageIdentitySub').textContent = `${project.business} · ${project.provider}${recoveryNote}`;
       if (project.accountId) void refreshCloudflareWorkerDetails(project);
       else clearCloudflareWorkerPanel('This local project has no Cloudflare account assigned.');
       updateManageDiff();
       if (project.accountId) void reviewRemote().catch(error => { if (managed === project) setManageError(error.message); });
       $('upgradeDiagnostics').disabled = true;
+      $('validateLocalBundle').disabled = false;
       $('runtimeUpgradeStatus').textContent = 'Checking runtime files…';
       try {
         const info = await api(`/api/projects/${encodeURIComponent(folder)}/runtime-status`);
@@ -1370,6 +1390,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     } catch (err) {
       if (requestId !== manageLoadSerial) return;
       managed=null;
+      $('validateLocalBundle').disabled = true;
       void testLabUi.status();
       setManageError('Could not load the deployed configuration. ' + err.message, { notify });
     }
@@ -1378,6 +1399,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     try {
       const { projects } = await api('/api/projects');
       projectRows = projects;
+      projectInventoryLoaded = true;
       $('projectCount').textContent = projects.length;
       if (remoteRows.length && remoteAccount) {
         remoteRows = remoteRows.map(item => {
@@ -1508,7 +1530,8 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       const restore = operation === 'restore';
       const editorOperation = operation === 'update' || operation === 'stage';
       if (operation === 'update' && !changes.changed && !compiledSections) return;
-      if (!editorOperation && changes.changed && !window.confirm('Continue with the saved project and discard the unsaved editor changes?')) return;
+      if (operation === 'validate-bundle' && changes.changed && !window.confirm('Validate the saved files on disk, ignoring unsaved editor changes?')) return;
+      if (!editorOperation && operation !== 'validate-bundle' && changes.changed && !window.confirm('Continue with the saved project and discard the unsaved editor changes?')) return;
       const actionCheckAllowed = ['update','check-provider','upgrade-runtime','enable-kv','publish-kv','restore','settings','replace-secret','replace-fallback-secret'].includes(operation);
       const checkAction = actionCheckAllowed && $('manageActionCheck').checked;
       const actionMessage = checkAction ? $('manageActionMessage').value.trim() : '';
@@ -1537,6 +1560,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       activeJobProvider = payload.provider ?? project.provider;
       $('managedKeyEdit').value = '';
       $('managedFallbackKeyEdit').value = '';
+      for(const id of ['manageFallbackChainKey1','manageFallbackChainKey2','manageFallbackChainKey3'])$(id).value='';
       $('cancelManageJob').hidden = false;
       $('manageConsoleBody').replaceChildren();
       consoleStatus('STARTING', 'manageConsoleStatus');
@@ -1563,12 +1587,16 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     $('managedFallbackProviderEdit').value=project.fallbackProvider||'gemini';
     resetModelPicker('managedFallbackModelEdit','Saved fallback model · '+(project.fallbackModel||'not configured'),project.fallbackModel||'');
     $('managedFallbackKeyEdit').value='';
+    $('manageFallbackChainJson').value=Array.isArray(project.fallbackChain)&&project.fallbackChain.length?JSON.stringify(project.fallbackChain,null,2):'';
+    for(const id of ['manageFallbackChainKey1','manageFallbackChainKey2','manageFallbackChainKey3'])$(id).value='';
     $('managedFallbackModelStatus').dataset.state='idle';
     $('managedFallbackModelStatus').textContent='The saved fallback model is retained. Enter the fallback key to fetch its catalog.';
     $('manageFallbackOnRateLimit').checked=project.fallbackOnRateLimit===true;
     $('manageFallbackPrecheck').checked=false;
-    $('manageFallbackSecretStatus').textContent=project.fallbackSecretConfigured?'A fallback secret binding is present in Cloudflare. Leave the key empty to preserve it.':'No fallback secret binding was detected. Enter and independently validate a key before enabling fallback.';
-    $('rotateFallbackKey').disabled=!project.fallbackEnabled;
+    $('manageFallbackSecretStatus').textContent=project.fallbackChain?.length
+      ? (project.fallbackSecretConfigured?'All configured ordered fallback secret bindings are present. Leave tier keys empty to preserve them.':'One or more ordered fallback secret bindings are missing. Enter keys for the missing tiers.')
+      : (project.fallbackSecretConfigured?'A legacy fallback secret binding is present in Cloudflare. Leave the key empty to preserve it.':'No fallback secret binding was detected. Enter and independently validate a key before enabling fallback.');
+    $('rotateFallbackKey').disabled=!project.fallbackEnabled||(project.fallbackChain?.length>0);
     resetModelPicker('managedModelEdit', 'Saved model · ' + project.model, project.model);
     $('managedModelStatus').dataset.state='idle';
     $('managedModelStatus').textContent = 'Saved model retained. Enter the provider API key to fetch its current model catalog.';
@@ -1681,6 +1709,44 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       usage.breakerUntil > Date.now() && 'Quota circuit open until ' + new Date(usage.breakerUntil).toISOString()].filter(Boolean).join('\n\n');
   }
 
+  function diagnosticsText(diagnostics) {
+    const rows = [
+      'FALCO STUDIO — RAW DIAGNOSTICS',
+      `Tool: ${diagnostics.tool || 'Falco Studio'}`,
+      `Stage: ${diagnostics.stage || 'operation'}`,
+      `Captured: ${diagnostics.capturedAt || 'unknown'}`,
+      `Exit code: ${diagnostics.exitCode === null || diagnostics.exitCode === undefined ? 'not available' : diagnostics.exitCode}`,
+      `Duration: ${diagnostics.durationMs === null || diagnostics.durationMs === undefined ? 'not available' : diagnostics.durationMs + ' ms'}`,
+      `Node: ${diagnostics.nodeVersion || 'unknown'}`,
+      `Platform: ${diagnostics.platform || 'unknown'}`,
+      `Working directory: ${diagnostics.cwd || 'not available'}`,
+      `Command: ${diagnostics.command || 'not available'}`,
+      `Output truncated: ${diagnostics.truncated ? 'yes' : 'no'}`,
+      '', '===== STDOUT =====', diagnostics.stdout || '(empty)',
+      '', '===== STDERR =====', diagnostics.stderr || '(empty)',
+      '', '===== ERROR / STACK =====', diagnostics.error || '(none)',
+      '', '[Known credentials and secret patterns are redacted by Falco Studio.]'
+    ];
+    return rows.join('\n');
+  }
+  async function openJobDiagnostics(jobId, workerName = '') {
+    if (!jobId) return;
+    try {
+      const query = workerName ? '?name=' + encodeURIComponent(workerName) : '';
+      const result = await api(`/api/jobs/${jobId}/diagnostics${query}`, { headers: { 'X-Falco-Local-Token': token } });
+      $('diagnosticsContent').textContent = diagnosticsText(result.diagnostics);
+      $('diagnosticsMeta').textContent = `${result.diagnostics.tool} · ${result.diagnostics.stage} · ${result.diagnostics.exitCode === null ? 'no exit code' : 'exit ' + result.diagnostics.exitCode}`;
+      $('diagnosticsActionStatus').textContent = result.diagnostics.truncated ? 'Output was truncated to keep the report bounded.' : '';
+      $('diagnosticsDialog').showModal();
+    } catch (error) {
+      if (jobArea === 'manage') setManageError(error.message); else setError(error.message);
+    }
+  }
+  function bindDiagnosticsButton(id) {
+    const button = $(id);
+    button?.addEventListener('click', () => void openJobDiagnostics(button.dataset.jobId, button.dataset.workerName || ''));
+  }
+
   async function operationsHistory(download = false) {
     const result = await api('/api/operations?name=' + encodeURIComponent(managed.name));
     if (download) {
@@ -1716,6 +1782,14 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
           const detail = document.createElement('p');
           detail.textContent = text;
           row.append(detail);
+        }
+        if (job.hasDiagnostics) {
+          const diagnosticsButton = document.createElement('button');
+          diagnosticsButton.type = 'button';
+          diagnosticsButton.className = 'btn ghost';
+          diagnosticsButton.textContent = 'Raw diagnostics';
+          diagnosticsButton.addEventListener('click', () => void openJobDiagnostics(job.id, managed.name));
+          row.append(diagnosticsButton);
         }
         history.append(row);
       }
@@ -1855,6 +1929,13 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       const result=await api(`/api/jobs/${activeJobId}`), job=result.job;
       const isManage=jobArea==='manage';
       const target=isManage?'manageConsoleBody':'consoleBody';
+      const diagnosticsTools = $(isManage ? 'manageDiagnosticsTools' : 'createDiagnosticsTools');
+      const diagnosticsButton = $(isManage ? 'manageRawDiagnostics' : 'createRawDiagnostics');
+      if (diagnosticsTools && diagnosticsButton) {
+        diagnosticsTools.hidden = !job.hasDiagnostics;
+        diagnosticsButton.dataset.jobId = job.id;
+        diagnosticsButton.dataset.workerName = job.name || '';
+      }
       if (job.events.length !== lastEventCount) {
         $(target).replaceChildren();
         for (const event of job.events) logLine(event.message,event.stage==='done'?'success':event.stage==='warning'?'warning':event.stage==='error'?'error':'info',target,event);
@@ -2247,6 +2328,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     $('saveDeploy').addEventListener('click', () => void startManageJob('update'));
     $('knowledgeMode').addEventListener('change', updateSummary);
     $('upgradeDiagnostics').addEventListener('click', () => void startManageJob('upgrade-runtime'));
+    $('validateLocalBundle').addEventListener('click', () => void startManageJob('validate-bundle'));
     $('enableKvKnowledge').addEventListener('click', () => void startManageJob('enable-kv'));
     $('republishKvKnowledge').addEventListener('click', () => void startManageJob('publish-kv'));
     $('discardChanges').addEventListener('click', () => { if (managed) { compiledSections = undefined; $('manageFaq').value=managed.faq; $('manageInstructions').value=managed.instructions; $('manageOrigins').value=(managed.origins ?? [managed.origin]).join('\n'); $('manageActions').value=JSON.stringify(managed.actions ?? [],null,2); setExampleEditor('manage',managed.examples??emptyExamples()); updateManageDiff(); updateActionVerificationOptions(); } });
@@ -2301,6 +2383,22 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     bind('rollbackKv', () => kvState && $('kvRollbackVersion').value && startManageJob('kv-rollback', $('kvRollbackVersion').value, { expectedActive: kvState.active }));
     bind('showHistory', () => operationsHistory());
     bind('exportHistory', () => operationsHistory(true));
+    bindDiagnosticsButton('createRawDiagnostics');
+    bindDiagnosticsButton('manageRawDiagnostics');
+    $('closeDiagnostics').addEventListener('click', () => $('diagnosticsDialog').close());
+    $('copyDiagnostics').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText($('diagnosticsContent').textContent);
+        $('diagnosticsActionStatus').textContent = 'Diagnostics copied to clipboard.';
+      } catch { $('diagnosticsActionStatus').textContent = 'Clipboard access unavailable. Select the text and copy it manually.'; }
+    });
+    $('downloadDiagnostics').addEventListener('click', () => {
+      const blob = new Blob([$('diagnosticsContent').textContent], { type:'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.href = url; link.download = `falco-diagnostics-${Date.now()}.txt`; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      $('diagnosticsActionStatus').textContent = 'Diagnostics download started.';
+    });
     bind('readUsage', readUsage);
     bind('cloneProject', async () => {
       const business = window.prompt('Cloned project organization name');
@@ -2331,18 +2429,39 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     $('managedFallbackKeyEdit').addEventListener('input',()=>{invalidateModelPicker('managedFallbackModelEdit','managedFallbackModelStatus','Fallback key changed. Fetch models again.');updateManageDiff();});
     $('managedFallbackModelEdit').addEventListener('change',updateManageDiff);
     $('manageFallbackOnRateLimit').addEventListener('change',updateManageDiff);
+    $('manageFallbackChainJson').addEventListener('input',()=>{updateRotateKeyAvailability();updateManageDiff();});
+    for(const id of ['manageFallbackChainKey1','manageFallbackChainKey2','manageFallbackChainKey3'])
+      $(id).addEventListener('input',()=>updateManageDiff());
     $('loadManagedFallbackModels').addEventListener('click',()=>void fetchProviderModels({provider:$('managedFallbackProviderEdit').value,
       apiKey:$('managedFallbackKeyEdit').value.trim(),selectId:'managedFallbackModelEdit',statusId:'managedFallbackModelStatus',buttonId:'loadManagedFallbackModels',
       preferred:managed?.fallbackProvider===$('managedFallbackProviderEdit').value?managed.fallbackModel:''}).catch(()=>{}));
     $('measureManageTokens').addEventListener('click', () => void measureTokens('manage'));
+    function parseManagedFallbackChain() {
+      const raw=$('manageFallbackChainJson').value.trim();
+      if(!raw)return [];
+      let parsed;
+      try{parsed=JSON.parse(raw);}catch{throw new Error('Ordered fallback configuration must be valid JSON.');}
+      return normalizeFallbackChain(parsed,{allowEmpty:false});
+    }
+    function readManagedFallbackChainKeys() {
+      const values={
+        FALCO_FALLBACK_1_API_KEY:$('manageFallbackChainKey1').value.trim(),
+        FALCO_FALLBACK_2_API_KEY:$('manageFallbackChainKey2').value.trim(),
+        FALCO_FALLBACK_3_API_KEY:$('manageFallbackChainKey3').value.trim()
+      };
+      return normalizeFallbackChainKeys(Object.fromEntries(Object.entries(values).filter(([,value])=>value)));
+    }
     bind('updateProviderSettings', () => {
       const selected = $('managedProviderEdit').value;
       const apiKey = $('managedKeyEdit').value.trim();
       const fallbackEnabled=$('manageFallbackEnabled').checked;
-      const fallbackProvider=fallbackEnabled?$('managedFallbackProviderEdit').value:managed.fallbackProvider;
-      const fallbackModel=fallbackEnabled?$('managedFallbackModelEdit').value.trim():managed.fallbackModel;
-      const fallbackApiKey=$('managedFallbackKeyEdit').value.trim();
-      const fallbackOnRateLimit=fallbackEnabled&&$('manageFallbackOnRateLimit').checked;
+      const fallbackChain=parseManagedFallbackChain();
+      const fallbackChainKeys=readManagedFallbackChainKeys();
+      const legacyFallback=fallbackChain.length===0;
+      const fallbackProvider=fallbackChain[0]?.provider || (fallbackEnabled?$('managedFallbackProviderEdit').value:managed.fallbackProvider);
+      const fallbackModel=fallbackChain[0]?.model || (fallbackEnabled?$('managedFallbackModelEdit').value.trim():managed.fallbackModel);
+      const fallbackApiKey=legacyFallback?$('managedFallbackKeyEdit').value.trim():'';
+      const fallbackOnRateLimit=legacyFallback&&fallbackEnabled&&$('manageFallbackOnRateLimit').checked;
       const providerChanged = selected !== managed.provider;
       const modelChanged = $('managedModelEdit').value !== managed.model;
       const fallbackTargetChanged=fallbackProvider!==managed.fallbackProvider||fallbackModel!==managed.fallbackModel;
@@ -2351,19 +2470,34 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
         throw new Error('Enable a provider chat check or Client Action check before changing the model.');
       }
       if(fallbackEnabled&&!fallbackModel)throw new Error('Choose a fallback model from the live provider catalog.');
-      if(fallbackEnabled&&(!managed.fallbackSecretConfigured||fallbackTargetChanged)&&!fallbackApiKey)throw new Error('Enter a fallback API key. The existing Worker has no reusable fallback secret for this provider/model configuration.');
+      if(legacyFallback&&fallbackEnabled&&(!managed.fallbackSecretConfigured||fallbackTargetChanged)&&!fallbackApiKey)
+        throw new Error('Enter a fallback API key. The existing Worker has no reusable fallback secret for this provider/model configuration.');
       if(fallbackApiKey&&!$('manageFallbackPrecheck').checked)throw new Error('Authorize the independent fallback provider check before saving its key.');
-      if($('manageFallbackPrecheck').checked&&!fallbackApiKey)throw new Error('Enter the fallback API key to authorize its independent provider check.');
+      if($('manageFallbackPrecheck').checked&&!fallbackApiKey&&!Object.keys(fallbackChainKeys).length)
+        throw new Error('Enter a fallback key to authorize its independent provider check.');
+      if(fallbackChain.length){
+        const prior=Array.isArray(managed.fallbackChain)?managed.fallbackChain:[];
+        const changedEntries=fallbackChain.filter(entry=>!prior.some(old=>old.secretBinding===entry.secretBinding&&old.provider===entry.provider&&old.model===entry.model));
+        const missing=changedEntries.filter(entry=>!fallbackChainKeys[entry.secretBinding]);
+        if(fallbackEnabled&&(!managed.fallbackSecretConfigured||missing.length)){
+          if(missing.length)throw new Error(`Enter a separate API key for each new or changed tier: ${missing.map(item=>item.secretBinding).join(', ')}.`);
+          if(!managed.fallbackSecretConfigured&&fallbackChain.some(entry=>!fallbackChainKeys[entry.secretBinding]))
+            throw new Error('The saved Worker does not have every ordered fallback secret. Enter a key for each configured tier.');
+        }
+        if(Object.keys(fallbackChainKeys).length&&!$('manageFallbackPrecheck').checked)
+          throw new Error('Authorize independent provider checks before saving ordered fallback credentials.');
+      }
       const precheck = Boolean(apiKey) && selected !== 'mock';
       if (precheck && !window.confirm('Authorize one direct compatibility check for this credential and model?')) return;
-      if(fallbackApiKey&&!window.confirm('Authorize one independent live request to validate the fallback provider and model? This may incur provider charges.'))return;
-      return startManageJob('settings', '', { provider: selected, model: $('managedModelEdit').value.trim(), apiKey, precheck,
-        fallbackEnabled,fallbackProvider,fallbackModel,fallbackOnRateLimit,fallbackApiKey,fallbackPrecheck:$('manageFallbackPrecheck').checked,
-        checkProvider: providerChanged || selected === 'mock' || $('manageProviderCheck').checked,
-        observability: $('manageObservability').checked, budget: $('manageBudget').checked ? {
-          day: Number($('budgetDay').value), month: Number($('budgetMonth').value), breakerSeconds: Number($('budgetBreaker').value),
-          maintenance: $('budgetMaintenance').checked, turnstile: $('budgetTurnstile').checked, turnstileHostname: $('turnstileHost').value.trim()
-        } : null });
+      if((fallbackApiKey||Object.keys(fallbackChainKeys).length)&&!window.confirm('Authorize independent live provider requests for the supplied fallback key(s)? This may incur provider charges.'))return;
+      return startManageJob('settings', '', { provider:selected,model:$('managedModelEdit').value.trim(),apiKey,precheck,
+        fallbackEnabled,fallbackProvider,fallbackModel,fallbackOnRateLimit,fallbackApiKey,
+        fallbackChain,fallbackChainKeys,fallbackPrecheck:$('manageFallbackPrecheck').checked,
+        checkProvider:providerChanged||selected==='mock'||$('manageProviderCheck').checked,
+        observability:$('manageObservability').checked,budget:$('manageBudget').checked?{
+          day:Number($('budgetDay').value),month:Number($('budgetMonth').value),breakerSeconds:Number($('budgetBreaker').value),
+          maintenance:$('budgetMaintenance').checked,turnstile:$('budgetTurnstile').checked,turnstileHostname:$('turnstileHost').value.trim()
+        }:null });
     });
     bind('rotateProviderKey', () => {
       const apiKey = $('managedKeyEdit').value.trim();
@@ -2411,67 +2545,74 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     if (activeView === 'create') {
       try {
         const draft = config();
-        return { accountId:draft.accountId || '', authProfile:draft.authProfile || '', source:'Create deployment target' };
-      } catch { return { accountId:'', authProfile:'', source:'Create deployment target' }; }
+        return { accountId:draft.accountId || '', authProfile:draft.authProfile || '', source:'destino de despliegue de Crear' };
+      } catch { return { accountId:'', authProfile:'', source:'destino de despliegue de Crear' }; }
     }
     if (activeView === 'manage') {
       const selectedWorker = selectedCloudflareWorker();
-      if (selectedWorker?.accountId) return { accountId:selectedWorker.accountId, authProfile:selectedWorker.authProfile || '', workerName:selectedWorker.name || '', source:'selected remote Worker' };
-      if (managed?.accountId) return { accountId:managed.accountId, authProfile:managed.authProfile || '', workerName:managed.name || '', source:'selected Manage project' };
+      if (selectedWorker?.accountId) return { accountId:selectedWorker.accountId, authProfile:selectedWorker.authProfile || '', workerName:selectedWorker.name || '', source:'Worker remoto seleccionado' };
+      if (managed?.accountId) return { accountId:managed.accountId, authProfile:managed.authProfile || '', workerName:managed.name || '', source:'proyecto seleccionado en Gestionar' };
       const manual = $('remoteAccountManual')?.value.trim() || '';
       const selected = $('remoteAccountSelect')?.value || '';
-      return { accountId:manual || selected || remoteAccount || '', authProfile:$('remoteAuthProfile')?.value || '', source:'Manage Workers account selection' };
+      return { accountId:manual || selected || remoteAccount || '', authProfile:$('remoteAuthProfile')?.value || '', source:'cuenta seleccionada en Workers de Gestionar' };
     }
-    return { accountId:$('authAccountSelect')?.value || '', authProfile:$('authConnectionSelect')?.value || '', source:'Cloudflare Connections selection' };
+    return { accountId:$('authAccountSelect')?.value || '', authProfile:$('authConnectionSelect')?.value || '', source:'selección en Conexiones de Cloudflare' };
   }
 
   function currentStudioCopilotContext() {
     const parts = [];
-    const activeView = !$('createView').hidden ? 'create' : !$('manageView').hidden ? 'manage' : 'connections';
-    parts.push(`Active Studio view: ${activeView}`);
+    const activeView = !$('createView').hidden ? 'Crear' : !$('manageView').hidden ? 'Gestionar' : 'Conexiones';
+    parts.push(`Vista activa de Studio: ${activeView}`);
     try {
       const draft = config();
-      if (draft.name) parts.push(`Create form: Worker ${draft.name}, business ${draft.business || 'not set'}, provider ${draft.provider}, model ${draft.model || 'not selected'}, Cloudflare account ${draft.accountId || 'not selected'}, connection ${draft.authProfile || 'Legacy default'}`);
-    } catch { parts.push('Create form: configuration is incomplete or currently invalid.'); }
-    if (managed?.name) parts.push(`Selected Manage project: Worker ${managed.name}, local folder ${managed.folder}, provider ${managed.provider}, model ${managed.model}, Cloudflare account ${managed.accountId || 'not assigned'}, connection ${managed.authProfile || 'Legacy default'}`);
+      if (draft.name) parts.push(`Formulario Crear: Worker ${draft.name}, proyecto ${draft.business || 'sin definir'}, proveedor ${draft.provider}, modelo ${draft.model || 'sin seleccionar'}, cuenta de Cloudflare ${draft.accountId || 'sin seleccionar'}, conexión ${draft.authProfile || 'predeterminada'}`);
+    } catch { parts.push('Formulario Crear: la configuración está incompleta o no es válida en este momento.'); }
+    if (managed?.name) parts.push(`Proyecto seleccionado en Gestionar: Worker ${managed.name}, carpeta local ${managed.folder}, proveedor ${managed.provider}, modelo ${managed.model}, cuenta de Cloudflare ${managed.accountId || 'sin asignar'}, conexión ${managed.authProfile || 'predeterminada'}`);
     const target = selectedCopilotCloudflareContext();
     if (target.accountId || target.authProfile || target.workerName) {
-      parts.push(`Selected Cloudflare target: ${target.workerName ? `Worker ${target.workerName}, ` : ''}account ${target.accountId || 'not selected'}, connection ${target.authProfile || 'Legacy default'} (${target.source}).`);
+      parts.push(`Destino de Cloudflare seleccionado: ${target.workerName ? `Worker ${target.workerName}, ` : ''}cuenta ${target.accountId || 'sin seleccionar'}, conexión ${target.authProfile || 'predeterminada'} (${target.source}).`);
     }
     const selectedProfile = $('authConnectionSelect')?.value || '';
-    if (selectedProfile) parts.push(`Connections panel selected profile: ${selectedProfile}`);
+    if (selectedProfile) parts.push(`Perfil seleccionado en Conexiones: ${selectedProfile}`);
     return parts.join(' | ').slice(0,900);
   }
 
   function copilotConfirmationContext(action) {
     const params = action?.params ?? {};
     if (action?.id === 'studio.create.configure') {
-      const details = [params.business ? `business/project: ${params.business}` : '', params.model ? `requested model: ${params.model}` : ''].filter(Boolean).join('; ');
-      return `Populate the local Create form for ${params.workerName || 'the requested Worker'} using ${params.provider || 'the selected provider'}${details ? ` (${details})` : ''}. This does not generate project files or deploy to Cloudflare. Provider keys remain local; if the requested model is not already in the loaded provider catalog, it will remain unselected and the user must fetch/select an available model.`;
+      const details = [params.business ? `proyecto/organización: ${params.business}` : '', params.model ? `modelo solicitado: ${params.model}` : ''].filter(Boolean).join('; ');
+      return `Completar el formulario local Crear para ${params.workerName || 'el Worker solicitado'} usando ${params.provider || 'el proveedor seleccionado'}${details ? ` (${details})` : ''}. Esto no genera archivos del proyecto ni despliega en Cloudflare. Las claves del proveedor permanecen en Studio; si el modelo solicitado no aparece en el catálogo cargado, quedará sin seleccionar y tendrás que consultar y elegir un modelo disponible.`;
     }
     if (action?.id === 'studio.project.run_current') {
       if (params.mode === 'deploy') {
+        if(!projectInventoryLoaded)return 'Cargando el inventario local de proyectos. No se puede confirmar el destino hasta que termine.';
+        const matches=projectRows.filter(project=>project.name===params.workerName);
+        if(matches.length===1){
+          const project=matches[0],account=project.accountId||'';
+          const masked=account.length===32?`${account.slice(0,6)}…${account.slice(-4)}`:'sin asignar';
+          return `Proyecto local existente: ${project.name}\nCarpeta: ${project.folder}\nCuenta de Cloudflare guardada: ${masked}\nConexión: ${project.authProfile||'Predeterminada'}\nProveedor/modelo: ${project.provider} · ${project.model}\nEsto desplegará la copia local existente. No utilizará el selector independiente de Crear.`;
+        }
         try {
           const target = config();
           const selected = $('createDeploymentTarget').selectedOptions[0];
-          return `Worker: ${target.name}\nCloudflare account: ${selected?.textContent?.trim() || 'No account selected'}\nConnection: ${target.authProfile || 'Legacy default'}\nThis will deploy the current Create configuration.`;
-        } catch { return 'This deploy uses the current Create configuration. Verify its account and settings before confirming.'; }
+          return `Nuevo proyecto desde Crear: ${target.name}\nCuenta de Cloudflare: ${selected?.textContent?.trim() || 'Ninguna cuenta seleccionada'}\nConexión: ${target.authProfile || 'Predeterminada'}\nEsto generará y desplegará la configuración actual de Crear.`;
+        } catch { return 'Este despliegue requiere una configuración válida y una cuenta explícita. Verifica el destino antes de confirmar.'; }
       }
       if (params.mode === 'update') {
-        return `Worker: ${managed?.name || params.workerName}\nAccount: ${managed?.accountId || 'not assigned'}\nConnection: ${managed?.authProfile || 'Legacy default'}\nThis publishes the current unsaved Manage editor changes.`;
+        return `Worker: ${managed?.name || params.workerName}\nCuenta: ${managed?.accountId || 'sin asignar'}\nConexión: ${managed?.authProfile || 'Predeterminada'}\nEsto publicará los cambios sin guardar del editor Gestionar actual.`;
       }
-      return `Worker: ${params.workerName}\nThis generates local project files only; it does not deploy to Cloudflare.`;
+      return `Worker: ${params.workerName}\nEsto genera únicamente archivos locales del proyecto; no despliega en Cloudflare.`;
     }
     if (action?.id === 'studio.worker.load') {
       const target = selectedCopilotCloudflareContext();
-      const account = params.accountId || target.accountId || 'no selected account';
-      return `Worker: ${params.workerName}\nAccount: ${account}\nConnection: ${params.authProfile ?? (target.authProfile || $('authConnectionSelect')?.value || 'Legacy default')}\nThis creates or links local Factory source. It does not modify the Cloudflare Worker.`;
+      const account = params.accountId || target.accountId || 'ninguna cuenta seleccionada';
+      return `Worker: ${params.workerName}\nCuenta: ${account}\nConexión: ${params.authProfile ?? (target.authProfile || $('authConnectionSelect')?.value || 'Predeterminada')}\nEsto crea o vincula el código fuente local en Factory. No modifica el Worker de Cloudflare.`;
     }
     if (action?.id === 'studio.project.delete_local') {
-      return `Worker: ${params.workerName}\nLOCAL ONLY: this removes the editable local project copy and eligible local history. The deployed Cloudflare Worker remains online and unchanged.`;
+      return `Worker: ${params.workerName}\nSOLO LOCAL: esto elimina la copia editable del proyecto y el historial local que corresponda. El Worker desplegado en Cloudflare seguirá en línea y sin cambios.`;
     }
     if (action?.id === 'studio.test_lab.start') {
-      return `Local project folder: ${params.folder}\nThis creates a temporary Cloudflare Preview and makes real provider requests. It may incur provider usage. Production is not deployed.`;
+      return `Carpeta local del proyecto: ${params.folder}\nEsto crea una vista previa temporal de Cloudflare y realiza solicitudes reales al proveedor. Puede consumir cuota. No se despliega en producción.`;
     }
     return '';
   }
@@ -2480,12 +2621,25 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     const params = action.params;
     if (action.id === 'studio.project.run_current') {
       if (params.mode === 'update') {
-        if (managed?.name !== params.workerName) throw new Error('Open the exact Manage project first.');
-        return {folder:managed.folder,revision:managed.revision,accountId:managed.accountId,authProfile:managed.authProfile,edits:manageEdits()};
+        if (managed?.name !== params.workerName) throw new Error('Abre primero el proyecto exacto en Gestionar.');
+        return {target:'managed-project',folder:managed.folder,revision:managed.revision,accountId:managed.accountId,authProfile:managed.authProfile,edits:manageEdits()};
+      }
+      if(params.mode==='deploy'){
+        if(!projectInventoryLoaded)throw new Error('El inventario local todavía no está cargado. Espera a que Studio termine y solicita la acción de nuevo.');
+        const matches=projectRows.filter(project=>project.name===params.workerName);
+        if(matches.length>1)throw new Error('Hay varias copias locales con ese nombre. Selecciona la carpeta exacta en Gestionar.');
+        if(matches.length===1){
+          const project=matches[0];
+          if(!/^[a-f0-9]{32}$/i.test(project.accountId||''))throw new Error('El proyecto local no tiene una cuenta Cloudflare asignada. Vincúlalo en Manage antes de solicitar el despliegue.');
+          return {target:'existing-local-project',folder:project.folder,revision:project.revision,accountId:project.accountId||'',
+            authProfile:project.authProfile||'',provider:project.provider,model:project.model,keyRevision:copilotCreateKeyRevision,
+            fallbackKeyRevision:copilotCreateFallbackKeyRevision,fallbackProvider:$('createFallbackProvider').value,
+            fallbackModel:$('createFallbackModel').value};
+        }
       }
       const draft = assertLocalConfig({requireAccount:params.mode === 'deploy'});
-      if (draft.name !== params.workerName) throw new Error('The Create target changed.');
-      return {draft, keyRevision:copilotCreateKeyRevision};
+      if (draft.name !== params.workerName) throw new Error('El destino de Crear ha cambiado.');
+      return {target:'create-form',draft,keyRevision:copilotCreateKeyRevision,fallbackKeyRevision:copilotCreateFallbackKeyRevision};
     }
     if (action.id === 'studio.worker.load') {
       const target = selectedCopilotCloudflareContext();
@@ -2494,7 +2648,9 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     return copilotConfirmationContext(action);
   }
   let copilotCreateKeyRevision = 0;
+  let copilotCreateFallbackKeyRevision = 0;
   $('apiKey').addEventListener('input', () => { copilotCreateKeyRevision++; });
+  $('createFallbackKey').addEventListener('input', () => { copilotCreateFallbackKeyRevision++; });
 
   async function mountStudioCopilot() {
     if (copilotWidget || !token) return;
@@ -2507,7 +2663,14 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       getCreateConfig: options => assertLocalConfig(options),
       configureCreate: params => configureStudioCreate(params),
       getCreateApiKey: () => $('apiKey').value.trim(),
-      clearCreateApiKey: () => { $('apiKey').value = ''; },
+      clearCreateApiKey: () => { $('apiKey').value = ''; copilotCreateKeyRevision++; },
+      getCreateProvider: () => provider(),
+      getCreateFallbackApiKey: () => $('createFallbackKey').value.trim(),
+      clearCreateFallbackApiKey: () => { $('createFallbackKey').value=''; copilotCreateFallbackKeyRevision++; },
+      getCreateFallbackProvider: () => $('createFallbackProvider').value,
+      getCreateFallbackModel: () => $('createFallbackModel').value,
+      getCreateFallbackPrecheck: () => $('createFallbackPrecheck').checked,
+      getLocalProjects: () => projectInventoryLoaded ? projectRows : null,
       getManageChanges: () => currentManageChanges(),
       getManageEdits: () => manageEdits(),
       loadManagedProject: folder => loadManagedProject(folder, { force:true, refresh:false, notify:false }),
@@ -2518,7 +2681,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
     const localFetch = (url, options = {}) => {
       const target = new URL(url, location.href);
       if (target.origin !== location.origin || target.pathname !== '/api/copilot/chat') {
-        throw new Error('Falco Copilot requests must use the authenticated local Studio proxy.');
+        throw new Error('Falco Copilot debe utilizar el proxy local autenticado de Studio.');
       }
       const headers = new Headers(options.headers || {});
       headers.set('X-Falco-Local-Token', token);
@@ -2528,7 +2691,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
           const payload = JSON.parse(body);
           if (typeof payload.message === 'string') {
             const context = currentStudioCopilotContext();
-            const addition = context ? `\n\n[Current Studio UI context, informational only; use registered actions for fresh verification: ${context}]` : '';
+            const addition = context ? `\n\n[Contexto actual de la interfaz de Studio; es solo informativo. Utiliza las acciones registradas para verificar el estado antes de operar: ${context}]` : '';
             if (addition && payload.message.length + addition.length <= 2000) {
               payload.message += addition;
               body = JSON.stringify(payload);
@@ -2542,22 +2705,59 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       endpoint:localEndpoint,
       assistantName:'Falco Studio Copilot',
       launcherLabel:'Falco Copilot',
-      welcomeMessage:"I'm Falco Studio Copilot. I can inspect your local Falco projects, Cloudflare connections and deployed falco-* Workers, explain diagnostics, and help with operations that require your confirmation.",
-      placeholder:'Ask about your projects, Workers or Studio…',
-      timeoutMs:28000,
+      panelLabel:'Asistente de chat',
+      hintText:'Pregunta lo que necesites',
+      closeLabel:'Cerrar chat',
+      conversationLabel:'Conversación',
+      inputLabel:'Tu mensaje',
+      sendLabel:'Enviar',
+      confirmationAriaLabel:'Confirmación de operación',
+      welcomeMessage:'Soy Falco Studio Copilot. Puedo revisar tus proyectos locales de Falco, las conexiones de Cloudflare y los Workers falco-* desplegados; explicar diagnósticos y ayudarte con operaciones que requieren tu confirmación.',
+      placeholder:'Pregunta por tus proyectos, Workers o Studio…',
+      timeoutMs:60000,
       actionTimeoutMs:120000,
+      confirmationTimeoutMs:120000,
       maxHistory:8,
+      actionProtocol:3,
+      maxWorkflowSteps:5,
       fetchImpl:localFetch,
       actionHandlers:handlers,
       confirmationContext:copilotConfirmationContext,
       confirmationSnapshot:copilotConfirmationSnapshot,
-      confirmationTitle:'Confirm Studio operation',
-      confirmLabel:'Confirm operation',
-      cancelLabel:'Cancel',
-      confirmingMessage:'Running in Falco Studio…',
-      cancelledMessage:'Action cancelled; nothing was changed.',
-      actionAttemptMessage:'I am preparing the requested Studio operation.',
-      actionCompletedMessage:'The Studio operation completed.'
+      onActionLifecycle:event=>{
+        const safeFields=['stage','at','actionId','requestId','workflowId','step','steps','workerName','mode','approved','reason','status','method','endpoint','httpStatus','jobId','jobStatus','outcome','folder','revision','accountIdMasked','authProfile','provider','model',
+          'attemptCount','attemptNumber','attemptId','workerRequestId','tier','fallback','fallbackUsed','retryable','repairAttempted','durationMs','timeoutMs','upstreamStatus','errorCode','continuationStatus','proposedActionId','repairedActionId','validation','initialValidation','repairSucceeded'];
+        const safe=Object.fromEntries(safeFields.filter(key=>event?.[key]!==undefined).map(key=>[key,event[key]]));
+        if(safe.workerName&&!safe.accountIdMasked){const local=projectRows.find(project=>project.name===safe.workerName);if(local?.accountId)safe.accountIdMasked=`${local.accountId.slice(0,6)}…${local.accountId.slice(-4)}`;}
+        console.info('[Falco Copilot lifecycle]',safe);
+        if(safe.requestId)void api('/api/copilot/telemetry',{method:'POST',data:safe}).catch(()=>console.warn('[Falco Copilot telemetry] No se pudo guardar un evento de diagnóstico.'));
+      },
+      confirmationTitle:'Confirmar operación en Studio',
+      confirmLabel:'Confirmar operación',
+      cancelLabel:'Cancelar',
+      confirmingMessage:'Ejecutando en Falco Studio…',
+      cancelledMessage:'Acción cancelada; no se realizó ningún cambio.',
+      respondingMessage:'Preparando respuesta…',
+      preparingResultMessage:'Preparando el resultado…',
+      continuingWorkflowMessage:'Continuando el flujo · paso {step} de {maxSteps}…',
+      workflowLimitMessage:'El flujo alcanzó el límite de seguridad de {maxSteps} acciones. No se ejecutaron más acciones.',
+      repeatedActionMessage:'Falco propuso dos veces la misma acción dentro de un flujo. La acción duplicada no se ejecutó. Revisa el estado actual antes de continuar.',
+      unvalidatedNextActionMessage:'No se ejecutó ninguna acción adicional porque la propuesta no incluía metadatos de ejecución validados.',
+      completionSuccessMessage:'Studio confirmó la operación.',
+      completionCancelledMessage:'La operación fue cancelada.',
+      completionUnknownMessage:'No se pudo confirmar el resultado. Revisa el estado antes de volver a intentarlo.',
+      completionFailureMessage:'Studio informó que la operación no se completó.',
+      completionErrorStatusMessage:'Falco no pudo continuar el flujo; arriba se muestra el resultado real de la acción.',
+      missingActionResultMessage:'Studio no devolvió un resultado de acción.',
+      workflowErrorMessage:'No se pudo completar el flujo.',
+      unconfiguredActionMessage:'Esta acción de Studio no está configurada en la aplicación local.',
+      confirmationDeclinedMessage:'Operación no ejecutada: se rechazó la confirmación o cambió el contexto de la operación local.',
+      actionAttemptMessage:'Estoy preparando la operación solicitada en Studio.',
+      actionCompletedMessage:'La operación se completó en Studio.',
+      actionHandlerMissingMessage:'Esta versión de Studio no tiene un controlador registrado para esa acción.',
+      actionExecutionFailedMessage:'La acción no se pudo completar en esta sesión de Studio.',
+      diagnosticPrefix:'Diagnóstico',
+      privacy:{url:'',notice:'Los mensajes se envían mediante el proxy local autenticado de Studio al Worker Copilot y al proveedor de IA configurado. Las acciones de Studio se ejecutan en esta sesión local solo después de tu confirmación. Las credenciales de Wrangler y las claves API del proveedor no se adjuntan a los mensajes.'}
     });
     $('sidebarCopilot').disabled = false;
     $('sidebarCopilot').addEventListener('click', () => {
@@ -2581,7 +2781,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
       void connectStudioSession();
       void mountStudioCopilot().catch(() => {
         $('sidebarCopilot').disabled = true;
-        $('sidebarCopilot').title = 'Falco Copilot could not be loaded. Restart Studio and try again.';
+        $('sidebarCopilot').title = 'No se pudo cargar Falco Copilot. Reinicia Studio e inténtalo de nuevo.';
       });
       await testLabUi.status();
       await loadProjects();

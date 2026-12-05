@@ -38,59 +38,6 @@
         }
       ]
     },
-    "UC-STUDIO-CREATE-CONFIGURE": {
-      "description": "Reviewed synthetic fixture for UC-STUDIO-CREATE-CONFIGURE; validates v2 action order and explicit result assertions without model/provider calls.",
-      "proposals": [
-        {
-          "id": "studio.create.configure",
-          "params": {
-            "workerName": "falco-test-final-2",
-            "provider": "gemini",
-            "business": "GTL AI QA",
-            "model": "gemini-2.5-flash"
-          }
-        }
-      ],
-      "confirmations": {
-        "step-1": true
-      },
-      "results": [
-        {
-          "requestId": "00000000-0000-4000-8000-000000000001",
-          "status": "success",
-          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
-          "data": {
-            "workerName": "falco-test-final-2",
-            "provider": "gemini",
-            "businessRequired": false,
-            "modelRequired": false,
-            "providerKeyRequired": false,
-            "configuredFields": "workerName,provider,business,model",
-            "business": "GTL AI QA",
-            "model": "gemini-2.5-flash"
-          }
-        }
-      ],
-      "expectedActionSequence": [
-        "studio.create.configure"
-      ],
-      "expectedFinalStatus": "success",
-      "expectedResults": [
-        {
-          "status": "success",
-          "data": {
-            "workerName": "falco-test-final-2",
-            "provider": "gemini",
-            "businessRequired": false,
-            "modelRequired": false,
-            "providerKeyRequired": false,
-            "configuredFields": "workerName,provider,business,model",
-            "business": "GTL AI QA",
-            "model": "gemini-2.5-flash"
-          }
-        }
-      ]
-    },
     "UC-STUDIO-CONNECTIONS-LIST": {
       "description": "Reviewed synthetic fixture for UC-STUDIO-CONNECTIONS-LIST; validates v2 action order and explicit result assertions without model/provider calls.",
       "proposals": [
@@ -109,8 +56,8 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
-            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         }
       ],
@@ -123,8 +70,8 @@
           "status": "success",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
-            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         }
       ]
@@ -189,7 +136,7 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "projectCount": 1,
-            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+            "projects": "falco-example · folder falco-example · QA project · gemini/qa-model · account aaaaaa…aaaa"
           }
         }
       ],
@@ -202,7 +149,7 @@
           "status": "success",
           "data": {
             "projectCount": 1,
-            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+            "projects": "falco-example · folder falco-example · QA project · gemini/qa-model · account aaaaaa…aaaa"
           }
         }
       ]
@@ -312,7 +259,7 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy \u00b7 HTTP 200",
+            "healthStatus": "healthy · HTTP 200",
             "runtimeVersion": "2026-12-01",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
@@ -329,7 +276,7 @@
           "status": "success",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy \u00b7 HTTP 200",
+            "healthStatus": "healthy · HTTP 200",
             "runtimeVersion": "2026-12-01",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
@@ -443,7 +390,7 @@
           "data": {
             "workerName": "falco-example",
             "operationCount": 1,
-            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestOperation": "load · 2026-12-01T12:00:00.000Z",
             "latestStatus": "success"
           }
         }
@@ -458,8 +405,61 @@
           "data": {
             "workerName": "falco-example",
             "operationCount": 1,
-            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestOperation": "load · 2026-12-01T12:00:00.000Z",
             "latestStatus": "success"
+          }
+        }
+      ]
+    },
+    "UC-STUDIO-CREATE-CONFIGURE": {
+      "description": "Reviewed synthetic fixture for UC-STUDIO-CREATE-CONFIGURE; validates v2 action order and explicit result assertions without model/provider calls.",
+      "proposals": [
+        {
+          "id": "studio.create.configure",
+          "params": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "business": "GTL AI QA",
+            "model": "gemini-2.5-flash"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": true
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": false,
+            "modelRequired": false,
+            "providerKeyRequired": false,
+            "configuredFields": "workerName,provider,business,model",
+            "business": "GTL AI QA",
+            "model": "gemini-2.5-flash"
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.create.configure"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "workerName": "falco-test-final-2",
+            "provider": "gemini",
+            "businessRequired": false,
+            "modelRequired": false,
+            "providerKeyRequired": false,
+            "configuredFields": "workerName,provider,business,model",
+            "business": "GTL AI QA",
+            "model": "gemini-2.5-flash"
           }
         }
       ]
@@ -638,8 +638,8 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
-            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         },
         {
@@ -670,7 +670,7 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy \u00b7 HTTP 200",
+            "healthStatus": "healthy · HTTP 200",
             "runtimeVersion": "2026-12-01",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
@@ -702,8 +702,8 @@
           "status": "success",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] \u00b7 available \u00b7 last verified 2026-12-01 \u00b7 default account aaaaaa\u2026aaaa",
-            "wranglerStatus": "ready \u00b7 expected 4.166.0 \u00b7 installed 4.166.0"
+            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         },
         {
@@ -728,7 +728,7 @@
           "status": "success",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy \u00b7 HTTP 200",
+            "healthStatus": "healthy · HTTP 200",
             "runtimeVersion": "2026-12-01",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
@@ -785,7 +785,7 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "projectCount": 1,
-            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+            "projects": "falco-example · folder falco-example · QA project · gemini/qa-model · account aaaaaa…aaaa"
           }
         },
         {
@@ -818,7 +818,7 @@
           "data": {
             "workerName": "falco-example",
             "operationCount": 1,
-            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestOperation": "load · 2026-12-01T12:00:00.000Z",
             "latestStatus": "success"
           }
         }
@@ -835,7 +835,7 @@
           "status": "success",
           "data": {
             "projectCount": 1,
-            "projects": "falco-example \u00b7 folder falco-example \u00b7 QA project \u00b7 gemini/qa-model \u00b7 account aaaaaa\u2026aaaa"
+            "projects": "falco-example · folder falco-example · QA project · gemini/qa-model · account aaaaaa…aaaa"
           }
         },
         {
@@ -862,7 +862,7 @@
           "data": {
             "workerName": "falco-example",
             "operationCount": 1,
-            "latestOperation": "load \u00b7 2026-12-01T12:00:00.000Z",
+            "latestOperation": "load · 2026-12-01T12:00:00.000Z",
             "latestStatus": "success"
           }
         }

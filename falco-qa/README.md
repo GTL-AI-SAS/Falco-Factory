@@ -9,7 +9,7 @@ Run `node falco-qa/cli.mjs list` from the host project root. Use `node falco-qa/
 - Actual Cloudflare Worker: `falco-studio-copilot` (the new Worker was created in Studio under the same name after the previous deployment was deleted).
 - Active QA package: `falco-studio-copilot-v2/` (the suffix denotes the local package/integration revision only).
 - The active package uses the 14-action contract from the supplied frontend-kit export, 18 canonical use cases, 18 deterministic fixtures, a 56-record carried-forward discovery baseline, and separate contract, handler, simulation, browser and live test layers.
-- The pre-recreation QA package is stored under `falco-qa/archive/`; it is historical only and is not registered or executable through the active registry.
+- Both inactive snapshots and earlier run reports are stored under [archive/](archive/README.md). Only the registered active package is used for current Copilot tests. New reports are written to its own `reports/` directory.
 
 The live reasoning suite uses the recreated Worker and real model but supplies synthetic action results; it never executes host handlers or Cloudflare side effects. Production live evaluation is explicitly gated, requires health/protocol preflight, and is capped at 60 chat requests. Newly generated Falcos remain staging/isolated-only by default.
 

@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { once } from 'node:events';
-import { createUiServer } from '../../lib/ui-server.mjs';
-import { normalizeConfig } from '../../lib/args.mjs';
-import { generate } from '../../lib/generate.mjs';
+import { createUiServer } from '../../lib/studio/ui-server.mjs';
+import { normalizeConfig } from '../../lib/shared/args.mjs';
+import { generate } from '../../lib/projects/generate.mjs';
 
 const toolRoot = new URL('../../', import.meta.url);
 const projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-browser-'));

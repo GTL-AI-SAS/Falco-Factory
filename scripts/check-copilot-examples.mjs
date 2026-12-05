@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {normalizeActions} from '../templates/worker/src/action-contract.mjs';
 import {normalizeExamples,assertExampleBudget} from '../templates/worker/src/examples.mjs';
-import {exampleHash} from '../lib/examples.mjs';
+import {exampleHash} from '../lib/runtime/examples.mjs';
 import {falcoActions} from '../copilot/actions.manifest.js';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const QA='falco-qa/falco-studio-copilot-v2';
@@ -13,10 +13,10 @@ const normalizeText=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+
 const draftActions=new Set(['studio.project.run_current','studio.project.delete_local','studio.test_lab.start']);
 const workerPattern=/^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/;
 const syntheticAccounts=new Set(['0123456789abcdef0123456789abcdef','fedcba9876543210fedcba9876543210','']);
-export async function inspectCopilotExamples(root=ROOT){
+export async function inspectCopilotExamples(root=ROOT,examplePath='copilot/examples.json'){
   const read=async p=>fs.readFile(path.join(root,p),'utf8');
   const [raw,caseJson,qaManifestJson,legacyJson,instructions,faq]=await Promise.all([
-    read('copilot/examples.json'),read(`${QA}/use-cases.json`),read(`${QA}/actions-manifest.json`),read('copilot/ACTIONS.json'),read('copilot/WORKER_INSTRUCTIONS.md'),read('copilot/WORKER_KNOWLEDGE.md')]);
+    read(examplePath),read(`${QA}/use-cases.json`),read(`${QA}/actions-manifest.json`),read('copilot/ACTIONS.json'),read('copilot/WORKER_INSTRUCTIONS.md'),read('copilot/WORKER_KNOWLEDGE.md')]);
   const actions=normalizeActions(falcoActions);
   assert.deepEqual(normalizeActions(JSON.parse(qaManifestJson).actions),actions,'QA manifest drift');
   assert.deepEqual(normalizeActions(JSON.parse(legacyJson)),actions,'Import manifest drift');
@@ -60,6 +60,6 @@ export async function inspectCopilotExamples(root=ROOT){
   return {library,cases,actions,usage,hash:exampleHash(library)};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  try{const r=await inspectCopilotExamples();console.log(JSON.stringify({examples:r.library.examples.length,useCases:r.cases.length,approved:r.cases.filter(c=>c.status==='approved').length,draft:r.cases.filter(c=>c.status==='draft').length,libraryVersion:r.library.libraryVersion,sha256:r.hash,storage:r.usage},null,2));}
+  try{const fileIndex=process.argv.indexOf('--file');const examplePath=fileIndex>=0?process.argv[fileIndex+1]:'copilot/examples.json';if(!examplePath)throw new Error('Pass a file path after --file.');const r=await inspectCopilotExamples(ROOT,examplePath);console.log(JSON.stringify({file:examplePath,examples:r.library.examples.length,useCases:r.cases.length,approved:r.cases.filter(c=>c.status==='approved').length,draft:r.cases.filter(c=>c.status==='draft').length,libraryVersion:r.library.libraryVersion,sha256:r.hash,storage:r.usage},null,2));}
   catch(e){console.error('Copilot example validation:',e.message);process.exitCode=1;}
 }

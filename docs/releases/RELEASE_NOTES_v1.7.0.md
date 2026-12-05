@@ -12,4 +12,4 @@ Account changes verify the selected identity, refuse an occupied destination nam
 
 Windows process cancellation now falls back to terminating its own child if `taskkill` starts but is denied. The native launcher accepts validated `--no-open`, `--exit-on-close`, and `--port` options for controlled launches and packaged application verification.
 
-Validation results and live-test boundaries are recorded in [VALIDATION_v1.7.0.md](VALIDATION_v1.7.0.md). See the [connection guide](../CLOUDFLARE_CONNECTIONS.md) and [upgrade instructions](../upgrades/UPGRADE_v1.7.0.md).
+Validation results and live-test boundaries are recorded in [VALIDATION_v1.7.0.md](VALIDATION_v1.7.0.md). See the [connection guide](../guides/CLOUDFLARE_CONNECTIONS.md) and [upgrade instructions](../upgrades/UPGRADE_v1.7.0.md).

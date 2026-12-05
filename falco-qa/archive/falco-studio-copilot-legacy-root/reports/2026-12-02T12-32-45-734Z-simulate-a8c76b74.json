@@ -1,0 +1,40 @@
+{
+  "worker": "falco-studio-copilot",
+  "specVersion": "1.0.0",
+  "actionManifestFingerprint": "033b40b41168d82ece6f857ea8d6677f721656c0cf2a1b783c581472d09740c8",
+  "suite": "simulate",
+  "startedAt": "2026-12-02T12:32:45.634Z",
+  "durationMs": 100,
+  "status": "passed",
+  "tests": {
+    "available": true,
+    "reporter": "tap",
+    "total": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "useCaseIds": [
+    "UC-STUDIO-NAVIGATE",
+    "UC-STUDIO-CREATE-CONFIGURE",
+    "UC-STUDIO-CONNECTIONS-LIST",
+    "UC-STUDIO-CONNECTIONS-VERIFY",
+    "UC-STUDIO-PROJECTS-LIST",
+    "UC-STUDIO-PROJECT-INSPECT",
+    "UC-STUDIO-WORKERS-DISCOVER",
+    "UC-STUDIO-WORKER-INSPECT",
+    "UC-STUDIO-WORKER-LOAD",
+    "UC-STUDIO-PROJECT-REMOTE-STATE",
+    "UC-STUDIO-PROJECT-OPERATIONS",
+    "UC-STUDIO-PROJECT-RUN-CURRENT",
+    "UC-STUDIO-PROJECT-DELETE-LOCAL",
+    "UC-STUDIO-TEST-LAB-START",
+    "UC-REMOTE-WORKER-LOAD-FLOW",
+    "UC-LOCAL-PROJECT-REVIEW-FLOW",
+    "UC-CREATE-FROM-OTHER-TAB",
+    "UC-CREATE-FROM-CREATE"
+  ],
+  "chatRequestsUsed": null,
+  "noAutomaticRetries": true
+}

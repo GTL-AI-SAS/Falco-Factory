@@ -67,7 +67,7 @@
     },
     {
       "type": "host_api",
-      "source": "ui/app.js and lib/ui-server.mjs",
+      "source": "ui/app.js and lib/studio/ui-server.mjs",
       "reviewed": true,
       "notes": "Reviewed Create form state, selected Manage/remote account state, Connections selections and the authenticated local Copilot proxy. V2 context now carries the selected Cloudflare target."
     },
@@ -373,7 +373,7 @@
         "steps": [
           {
             "id": "step-1",
-            "userIntent": "Verify the selected connection and optional account using Studio\u2019s existing Connection Manager.",
+            "userIntent": "Verify the selected connection and optional account using Studio’s existing Connection Manager.",
             "requiredCapability": "Verify a Wrangler connection and optional Cloudflare account; read-only.",
             "existingActionIds": [
               "studio.connections.verify"
@@ -707,7 +707,7 @@
             "existingActionIds": [
               "studio.worker.inspect"
             ],
-            "notes": "studio.worker.inspect requires accountId and workerName. The host reads Worker existence, deployments, settings and subdomain, then performs a bounded GET /health. The Copilot result returns a subset: healthStatus, runtimeVersion, activeVersion, endpoint and binding names/types. Binding values, secrets and full settings are excluded."
+            "notes": "studio.worker.inspect requires accountId and workerName. The host reads Worker existence, deployments, settings and subdomain, then performs a bounded GET /health. The Copilot result separates transport HTTP status, application body status/health verdict, runtime version, active deployment and safe binding names/types. Binding values and secrets are excluded."
           }
         ],
         "branches": [
@@ -751,8 +751,8 @@
     },
     {
       "id": "DISC-UC-009",
-      "name": "Link a deployed Falco Worker locally",
-      "goal": "Link a verified deployed Worker to an existing or discoverable local Factory source copy without changing Cloudflare.",
+      "name": "Load a deployed Falco Worker into local Factory source",
+      "goal": "Materialize a verified deployed Worker as a local Factory project by reusing a compatible local source or reconstructing supported Factory-managed settings/content when the local folder is absent.",
       "classification": "supported",
       "reviewStatus": "draft",
       "rationale": "Retrospective candidate based on the current action manifest, registered Studio handler mapping and existing QA workflow. This confirms a technical implementation path, not final product-owner approval.",
@@ -761,9 +761,9 @@
       ],
       "trigger": "The operator asks Copilot to: Import or link the exact verified deployed Falco Worker into local Factory source.",
       "preconditions": [
-        "The exact Worker name and Account ID are known.",
-        "A matching local Factory source or supported legacy source directory exists.",
-        "No active operation/Test Lab guard blocks local import."
+        "The exact Worker name and Account ID are known and the selected account has the required read permissions.",
+        "No active operation/Test Lab guard blocks local project creation.",
+        "If local source is absent, the Worker has one fully active version, a recognized Factory runtime and supported bindings; KV mode requires KV read access."
       ],
       "inputs": [
         "parameters: {'authProfile': {'type': 'string', 'maxLength': 64, 'required': False}, 'accountId': {'type': 'string', 'minLength': 32, 'maxLength': 32}, 'workerName': {'type': 'string', 'minLength': 7, 'maxLength': 63}}",
@@ -771,56 +771,63 @@
       ],
       "evidence": [
         {
-          "source": "copilot/ACTIONS_MANIFEST.json",
-          "supports": "Action studio.worker.load declares: Link a verified falco-* Worker locally without deploying or modifying Cloudflare."
+          "source": "lib/cloudflare/worker-lifecycle.mjs",
+          "supports": "loadExistingFalco reuses verified local/legacy source when available and invokes remote reconstruction when none exists."
+        },
+        {
+          "source": "lib/projects/project-refresh.mjs",
+          "supports": "recoverRemoteProject reads deployed settings/content, validates runtime/bindings/Examples/KV, generates local Factory files and saves the remote baseline without Cloudflare writes."
+        },
+        {
+          "source": "tests/projects/project-refresh.test.mjs",
+          "supports": "Remote recovery tests verify embedded and KV Knowledge, Actions, Examples, runtime fingerprint, secrets and refusal paths."
         },
         {
           "source": "ui/copilot-actions.js",
-          "supports": "The Studio host registers fixed local handlers for the Copilot action set."
-        },
-        {
-          "source": "falco-qa/falco-studio-copilot/use-cases.json",
-          "supports": "Existing canonical QA case UC-STUDIO-WORKER-LOAD records its current workflow, status and safety invariants."
+          "supports": "The Copilot host reports remote reconstruction distinctly while retaining the existing four-field action result contract."
         }
       ],
       "requiredCapabilities": [
-        "Link a verified falco-* Worker locally without deploying or modifying Cloudflare."
+        "Load the exact verified falco-* Worker into local Factory source, reusing an existing source or reconstructing a supported Factory-managed project when absent; do not modify Cloudflare."
       ],
       "workflow": {
         "steps": [
           {
             "id": "step-1",
-            "userIntent": "Link the exact Worker/account locally after the user confirms the operation.",
-            "requiredCapability": "Link a verified falco-* Worker locally without deploying or modifying Cloudflare.",
+            "userIntent": "Load the exact Worker/account locally after explicit user confirmation, reusing a compatible source or reconstructing supported remote Factory data if the local source is absent.",
+            "requiredCapability": "Load the exact verified falco-* Worker into local Factory source, reusing an existing source or reconstructing a supported Factory-managed project when absent; do not modify Cloudflare.",
             "existingActionIds": [
               "studio.worker.load"
             ],
-            "notes": "studio.worker.load requires accountId and workerName and a confirmation. autoLoadWorker validates account/name and searches known Factory/legacy source locations; it imports/links local files only. The Copilot host loads Manage with refresh:false, so this action does not refresh/overwrite local Knowledge from the live Worker. remoteResourcesChanged is returned as false."
+            "notes": "studio.worker.load requires exact accountId/workerName and confirmation. autoLoadWorker first reuses a matching local/legacy source; if absent, recoverRemoteProject reads the active remote settings/content and creates a new local project. Cloudflare is read-only and remoteResourcesChanged remains false."
           }
         ],
         "branches": [
           {
-            "when": "No matching local source can be found (source-unavailable).",
-            "then": "Stop and offer the manual Link local source fallback; do not claim that source was recovered from Cloudflare."
+            "when": "No matching local source exists, but the remote Worker has a recognized Factory runtime, supported bindings and readable verified content.",
+            "then": "Reconstruct a new local Factory project, save its remote baseline, and report any runtime/secret limitations. Do not deploy."
+          },
+          {
+            "when": "The runtime is unknown/newer, its current-version fingerprint differs, bindings are unsupported, the deployment is split, or content/checksum/KV read fails.",
+            "then": "Stop without creating local files or modifying Cloudflare. Report the exact safe recovery limitation; use manual source import only if the user has an original source backup."
           },
           {
             "when": "The source belongs to another account/profile or identity is inconsistent.",
-            "then": "Stop before import; require explicit project retargeting/selection."
+            "then": "Stop before import/reconstruction; require explicit project selection."
           },
           {
             "when": "The action result is unknown.",
-            "then": "Inspect local project inventory and operation state before retrying; never repeat automatically."
+            "then": "Inspect local project inventory and operation state before any retry."
           }
         ]
       },
       "acceptanceCriteria": [
-        "The local project is linked to the exact Worker/account identity.",
-        "Manage opens the linked local source without a remote refresh in the Copilot load path.",
-        "The result confirms remoteResourcesChanged=false."
+        "The local project is materialized for the exact Worker/account identity.",
+        "When source is absent, supported remote settings, Knowledge, Actions, Examples and remote baseline are restored and validated.",
+        "No Cloudflare Worker, deployment, secret value or remote resource is modified.",
+        "Unknown runtime, unsupported binding, checksum mismatch or incomplete remote state fails closed."
       ],
-      "capabilityGapIds": [
-        "GAP-SOURCE-LINKING-RECOVERY"
-      ],
+      "capabilityGapIds": [],
       "confidence": "high",
       "openQuestions": [],
       "safetyConsiderations": [
@@ -1318,7 +1325,7 @@
     },
     {
       "id": "DISC-UC-015",
-      "name": "Discover, inspect and link a remote Falco Worker",
+      "name": "Discover, inspect and load a remote Falco Worker",
       "goal": "Discover, inspect and link one known remote falco-* Worker into local Factory source after resolving an exact account target.",
       "classification": "supported",
       "reviewStatus": "draft",
@@ -1417,7 +1424,7 @@
             "existingActionIds": [
               "studio.worker.load"
             ],
-            "notes": "Requires explicit accountId and workerName plus confirmation. Links local source only; host uses refresh:false in this Copilot path and reports remoteResourcesChanged=false."
+            "notes": "Requires exact accountId and workerName plus confirmation. It reuses compatible local/legacy source when available; otherwise it reconstructs a new local Factory project from verified deployed settings/content, saves the remote baseline and opens Manage. It never deploys or modifies Cloudflare."
           }
         ],
         "branches": [
@@ -1430,8 +1437,12 @@
             "then": "Stop before import."
           },
           {
-            "when": "The source is unavailable locally.",
-            "then": "Offer the manual Link local source fallback; do not claim to reconstruct source from the deployed Worker."
+            "when": "The source is unavailable locally but the deployed Worker has a recognized runtime and supported/readable Factory configuration.",
+            "then": "Reconstruct a local Factory project from verified remote settings and content; do not deploy or modify Cloudflare."
+          },
+          {
+            "when": "The deployed runtime/bindings/content cannot be safely reconstructed.",
+            "then": "Stop without local or remote writes; explain the limitation and offer manual import only if the user has an original source backup."
           },
           {
             "when": "Any action returns error, cancelled or unknown.",
@@ -1440,14 +1451,14 @@
         ]
       },
       "acceptanceCriteria": [
-        "The exact account and Worker identity are verified before import.",
-        "The local source is linked without Cloudflare mutation or remote refresh in the Copilot path.",
-        "Ambiguous account selection never silently falls back."
+        "The exact remote Worker and account are verified before load.",
+        "A compatible local project is reused, or a supported Factory-managed project is reconstructed when the local source is absent.",
+        "The Copilot reports local reconstruction and any runtime/secret limitations accurately.",
+        "Cloudflare resources remain unchanged."
       ],
       "capabilityGapIds": [
         "GAP-ACCOUNT-RESOLUTION",
-        "GAP-INVENTORY-SEARCH",
-        "GAP-SOURCE-LINKING-RECOVERY"
+        "GAP-INVENTORY-SEARCH"
       ],
       "confidence": "high",
       "openQuestions": [],
@@ -1837,7 +1848,7 @@
           "supports": "The Create UI exposes business, origins, model catalog, provider key, templates, token measurement, provider preflight, preview plan, generation and deployment."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/preview, /api/provider-models, /api/provider-token-count and /api/provider-check exist but are not registered Copilot actions."
         }
       ],
@@ -1993,7 +2004,7 @@
           "supports": "mode=generate reads getCreateConfig({requireAccount:false}) and polls the local job."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/jobs routes generate through startJob; no Cloudflare account is required for generate."
         }
       ],
@@ -2083,11 +2094,11 @@
           "supports": "run_current deploy requires getCreateConfig({requireAccount:true}), reads the local API key and clears it after job acceptance."
         },
         {
-          "source": "./lib/deploy.mjs",
+          "source": "./lib/cloudflare/deploy.mjs",
           "supports": "Deployment performs account session checks, remote preflight, secret handling and Cloudflare deployment."
         },
         {
-          "source": "./lib/verification.mjs",
+          "source": "./lib/projects/verification.mjs",
           "supports": "The job verifies active deployment, health/CORS and optional provider/chat/action checks."
         },
         {
@@ -2206,11 +2217,11 @@
           "supports": "mode=update requires the matching Manage project and non-empty unsaved changes, and passes getManageEdits() to /api/jobs."
         },
         {
-          "source": "./lib/management.mjs",
+          "source": "./lib/projects/management.mjs",
           "supports": "The managed update pipeline checks the remote baseline and applies only validated changes."
         },
         {
-          "source": "./lib/deploy.mjs",
+          "source": "./lib/cloudflare/deploy.mjs",
           "supports": "Managed deployment preserves existing provider secrets and verifies active deployment/health."
         },
         {
@@ -2322,7 +2333,7 @@
           "supports": "previewBtn submits the current Create form and renders file list/diff."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "POST /api/preview runs generateProject({dryRun:true,force:true}) and returns valid/config/files/localExists/diff."
         },
         {
@@ -2429,7 +2440,7 @@
           "supports": "The Connections UI verifies profiles and displays all accessible account names/IDs."
         },
         {
-          "source": "./lib/cloudflare-auth.mjs",
+          "source": "./lib/cloudflare/cloudflare-auth.mjs",
           "supports": "Connection diagnostics can return the accessible account list for a selected profile."
         },
         {
@@ -2544,7 +2555,7 @@
           "supports": "projects.list returns at most 12 rows; workers.discover at most 25 names; connections.list at most 20 profiles and each string is clipped."
         },
         {
-          "source": "./lib/cloudflare-workers.mjs",
+          "source": "./lib/cloudflare/cloudflare-workers.mjs",
           "supports": "The remote discovery backend paginates up to 100 pages of 1000 Workers and reports inventoryComplete."
         },
         {
@@ -2640,7 +2651,7 @@
       ],
       "evidence": [
         {
-          "source": "./lib/operation-history.mjs",
+          "source": "./lib/projects/operation-history.mjs",
           "supports": "persistedJob stores typed status, stage names, verification statuses, reason category and generic error; raw logs/error text are intentionally not persisted."
         },
         {
@@ -2648,7 +2659,7 @@
           "supports": "project.operations returns only count/latestOperation/latestStatus; run_current maps jobOutcome to a small status/url/account result."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/jobs/:id returns safeJob metadata; cancel endpoint is available."
         },
         {
@@ -2762,15 +2773,15 @@
           "supports": "studio.project.inspect returns only workerName/provider/model/knowledgeMode/accountId."
         },
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "readProject/listProjects enforce local project integrity and revision checks."
         },
         {
-          "source": "./lib/runtime-upgrades.mjs",
+          "source": "./lib/runtime/runtime-upgrades.mjs",
           "supports": "planRuntimeUpgrade distinguishes current/upgrade_available/manual_review."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/projects/:folder/runtime-status and /api/actions/validate expose deterministic local checks, but no Copilot action calls them."
         }
       ],
@@ -2873,15 +2884,15 @@
           "supports": "studio.project.remote_state only reports saved-baseline fingerprint status and changed field names."
         },
         {
-          "source": "./lib/project-refresh.mjs",
+          "source": "./lib/projects/project-refresh.mjs",
           "supports": "refreshProject reads remote settings/knowledge and writes local project files; it is not a dry-run diff."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "remote-state is read-only; refresh is a separate POST mutation."
         },
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "Local project revisions hash managed content/configuration."
         }
       ],
@@ -2993,7 +3004,7 @@
           "supports": "run_current update only reads getManageEdits; no Copilot action writes editor state."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "preview-update and actions/validate host APIs exist but are not registered Copilot actions."
         }
       ],
@@ -3111,7 +3122,7 @@
       ],
       "evidence": [
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/actions/validate normalizes action definitions and optional simulate mode uses a missing handler and a stub handler."
         },
         {
@@ -3232,7 +3243,7 @@
           "supports": "startTestLab checks the environment key, eligibility, starts and polls for ready state."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "Test Lab routes support status, inspector, chat, demo-api and end."
         },
         {
@@ -3240,7 +3251,7 @@
           "supports": "The Test Lab UI controls chat, action confirmations, API Inspector and End Test."
         },
         {
-          "source": "./lib/test-lab-api.mjs",
+          "source": "./lib/test-lab/test-lab-api.mjs",
           "supports": "The demo API is session-local, idempotent and redacts credentials; DELETE-style archive is soft archive."
         }
       ],
@@ -3360,7 +3371,7 @@
       ],
       "evidence": [
         {
-          "source": "./lib/test-lab.mjs",
+          "source": "./lib/test-lab/test-lab.mjs",
           "supports": "Test Lab eligibility requires an existing deployed Worker and active production version."
         },
         {
@@ -3368,11 +3379,11 @@
           "supports": "The UI opens Test Lab only for eligible managed projects."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/preview is a generation dry-run, not a runtime preview."
         },
         {
-          "source": "./lib/test-lab.mjs",
+          "source": "./lib/test-lab/test-lab.mjs",
           "supports": "Preview creation clones a verified deployed project and is constrained to official runtime layouts."
         }
       ],
@@ -3477,11 +3488,11 @@
           "supports": "Manage exposes a Test chat control for deployed Workers."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/cloudflare/workers/chat verifies the Worker in the selected account, resolves its endpoint and sends a bounded /chat request."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "The remote chat request uses actionProtocol 2 and returns a proposal; it does not dispatch the client action handler."
         },
         {
@@ -3594,11 +3605,11 @@
           "supports": "Manage exposes Fetch models, Save settings and deploy, Replace key and local secret fields."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "settings/replace-secret require provider key and explicit provider precheck; keys are request-scoped and cleared."
         },
         {
-          "source": "./lib/deploy.mjs",
+          "source": "./lib/cloudflare/deploy.mjs",
           "supports": "Deployment preserves existing secrets for ordinary updates and uses temporary secret files for key replacement."
         },
         {
@@ -3716,7 +3727,7 @@
           "supports": "Create and Manage include budget/observability controls and usage/alerts UI."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "Managed settings job accepts validated budget/observability settings."
         },
         {
@@ -3724,7 +3735,7 @@
           "supports": "readUsage clears the operations key field after requesting /operations and calculates cost/alerts from local pricing inputs."
         },
         {
-          "source": "./lib/operation-history.mjs",
+          "source": "./lib/projects/operation-history.mjs",
           "supports": "Worker operation records are bounded and metadata-only."
         }
       ],
@@ -3831,15 +3842,15 @@
           "supports": "Manage exposes Stage version, Promote verified preview and Roll back Cloudflare version."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "The staged/versions/remote-state host APIs expose stage state and version data."
         },
         {
-          "source": "./lib/management.mjs",
+          "source": "./lib/projects/management.mjs",
           "supports": "Release pipeline checks current fingerprint and only promotes the exact staged version when baseline is unchanged."
         },
         {
-          "source": "./lib/deploy.mjs",
+          "source": "./lib/cloudflare/deploy.mjs",
           "supports": "Rollback targets previously verified versions and performs post-deployment verification."
         }
       ],
@@ -3954,11 +3965,11 @@
       ],
       "evidence": [
         {
-          "source": "./lib/knowledge-kv.mjs",
+          "source": "./lib/runtime/knowledge-kv.mjs",
           "supports": "kvStatus lists active and historical revision hashes; publishKv checks expected active revision and read-back."
         },
         {
-          "source": "./lib/kv-migration.mjs",
+          "source": "./lib/runtime/kv-migration.mjs",
           "supports": "Embedded-to-KV migration backs up source, creates namespace, publishes content before switching runtime and refuses unknown/custom runtime."
         },
         {
@@ -3966,7 +3977,7 @@
           "supports": "Manage exposes KV migration, revision review and rollback controls."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/projects/:folder/kv-revisions and managed jobs expose KV operations."
         }
       ],
@@ -4073,7 +4084,7 @@
           "supports": "The UI exposes Verify & save connection and warns that changing accounts leaves the original Worker/KV in the old account."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "POST /api/projects/:folder/connection invokes assignProjectConnection."
         },
         {
@@ -4195,15 +4206,15 @@
           "supports": "Project retarget warning explicitly states the original Worker and KV data remain in the old account."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "assignProjectConnection clears remote baseline and KV/staged state; it refuses unsupported account-specific bindings."
         },
         {
-          "source": "./lib/knowledge-kv.mjs",
+          "source": "./lib/runtime/knowledge-kv.mjs",
           "supports": "Knowledge KV namespaces are account-scoped."
         },
         {
-          "source": "./lib/deploy.mjs",
+          "source": "./lib/cloudflare/deploy.mjs",
           "supports": "Provider secrets are not readable and must be provided through deployment input."
         }
       ],
@@ -4318,11 +4329,11 @@
       ],
       "evidence": [
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "Project history stores bounded content snapshots only; history can be disabled and snapshots expire."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "restore-preview calls restoreProposal and returns a diff; restore job deploys the selected content."
         },
         {
@@ -4438,15 +4449,15 @@
       ],
       "evidence": [
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "GET /api/projects/:folder/backup exports an allowlisted ZIP; POST /clone generates a new local project."
         },
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "Project export filters secrets and excludes environment-specific credential files."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "Clone sets accountId:null and generates local files only."
         },
         {
@@ -4553,11 +4564,11 @@
           "supports": "Remote Worker cards expose Export frontend kit."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/frontend-kit/export verifies account inventory, endpoint/custom domain, allowed origins and returns a ZIP."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "The export path is read-only and does not access secrets or modify Cloudflare."
         },
         {
@@ -4656,11 +4667,11 @@
           "supports": "readUsage clears the local ops-key input after request and calculates daily/monthly usage, failures, tokens, latency, KV reads and alerts."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/projects/:folder/usage calls the verified Worker /operations endpoint with an operations key."
         },
         {
-          "source": "./lib/operation-history.mjs",
+          "source": "./lib/projects/operation-history.mjs",
           "supports": "Operation history is bounded and metadata-only."
         },
         {
@@ -4763,11 +4774,11 @@
       ],
       "evidence": [
         {
-          "source": "./lib/cloudflare-workers.mjs",
+          "source": "./lib/cloudflare/cloudflare-workers.mjs",
           "supports": "findStaleLocalFalcoProjects only considers local projects assigned to the exact account and a complete remote inventory."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "prune-local re-discovers Cloudflare immediately before deletion and verifies exact selected folder/name pairs."
         },
         {
@@ -4886,7 +4897,7 @@
           "supports": "Connections UI supports New connection, Connect with Cloudflare, Verify, Save default account, Rename, Reauthenticate and Cancel authentication."
         },
         {
-          "source": "./lib/cloudflare-auth.mjs",
+          "source": "./lib/cloudflare/cloudflare-auth.mjs",
           "supports": "Cloudflare credentials are managed through Wrangler/OS secure storage; global API keys and insecure storage are restricted."
         },
         {
@@ -4977,15 +4988,15 @@
     },
     {
       "id": "DISC-UC-046",
-      "name": "Link a local Falco source folder when automatic discovery fails",
-      "goal": "Import an existing local Falco source folder into Factory after the automatic Worker-load search cannot find it.",
+      "name": "Manually import a customized or unsupported local Falco source folder",
+      "goal": "Use the manual local source selector when automatic remote reconstruction safely refuses an unsupported/custom Worker and the operator has an original Factory source backup.",
       "classification": "proposed",
       "reviewStatus": "draft",
-      "rationale": "The UI offers a manual Link local source fallback that asks for a local source path and validates expected Worker/account/profile. The Copilot load action only searches supported known directories and cannot invoke the file picker/import path.",
+      "rationale": "Remote reconstruction now handles supported Factory-managed Workers. Manual source selection remains a UI-assisted fallback for customized runtimes or unsupported bindings when the operator has the original local source; Copilot still cannot choose arbitrary filesystem paths.",
       "intendedUsers": [
         "Falco Factory Studio operator"
       ],
-      "trigger": "The user asks to load a remote Worker but the automatic local source lookup reports source-unavailable.",
+      "trigger": "Automatic Load Worker refuses reconstruction because the remote runtime or bindings are unsupported, and the operator has an original source folder/backup.",
       "preconditions": [
         "The exact Worker name and account are known.",
         "The user has an original local source folder/backup.",
@@ -5001,7 +5012,7 @@
           "supports": "The Cloudflare Worker panel exposes Manual link source fallback."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "POST /api/projects/import calls importLocalProject with expected Worker/account/profile identity checks."
         },
         {
@@ -5024,7 +5035,7 @@
             "existingActionIds": [
               "studio.worker.load"
             ],
-            "notes": "Requires exact accountId/workerName and confirmation; only known source roots are searched."
+            "notes": "Attempt the normal Load Worker flow first; it reuses local source or reconstructs supported Factory-managed projects."
           },
           {
             "id": "manual-import",
@@ -5036,16 +5047,16 @@
         ],
         "branches": [
           {
-            "when": "The selected folder does not match the exact Worker/account/profile.",
-            "then": "Stop; do not import or retarget automatically."
+            "when": "The remote Worker is a supported Factory-managed project.",
+            "then": "Use Load Worker remote reconstruction; no manual path is required."
           },
           {
-            "when": "The source is missing or corrupted.",
-            "then": "Do not reconstruct a source tree from the deployed bundle; offer backup/manual recovery."
+            "when": "The remote Worker has customized/unsupported runtime or bindings and an original source backup exists.",
+            "then": "Guide the user to the UI manual-link fallback and validate Worker/account/profile identity."
           },
           {
-            "when": "The user expects Cloudflare deployment.",
-            "then": "Clarify that import/link is local-only."
+            "when": "No original source exists and remote reconstruction refuses safely.",
+            "then": "Do not fabricate custom source; explain the limitation and ask for a backup."
           }
         ]
       },
@@ -5054,9 +5065,7 @@
         "Worker/account/profile identity is verified.",
         "No Cloudflare resources are changed."
       ],
-      "capabilityGapIds": [
-        "GAP-SOURCE-LINKING-RECOVERY"
-      ],
+      "capabilityGapIds": [],
       "confidence": "medium",
       "openQuestions": [],
       "safetyConsiderations": [
@@ -5097,11 +5106,11 @@
       ],
       "evidence": [
         {
-          "source": "./lib/runtime-upgrades.mjs",
+          "source": "./lib/runtime/runtime-upgrades.mjs",
           "supports": "planRuntimeUpgrade compares known source fingerprints and refuses customized/unknown runtime files."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "runtime-status returns current/upgrade_available/manual_review; upgrade-runtime is a managed job."
         },
         {
@@ -5216,7 +5225,7 @@
           "supports": "Manage Review remote state and Accept reviewed baseline controls are present."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "remote-baseline POST rechecks project revision, remote fingerprint and 100% active version before saving."
         },
         {
@@ -5324,7 +5333,7 @@
           "supports": "The UI's deleteRemoteWorker flow requires exact typed Worker name and a last confirmation."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "/api/cloudflare/workers/delete is a separate UI host route, not exposed through Copilot handlers."
         }
       ],
@@ -5379,11 +5388,11 @@
     },
     {
       "id": "DISC-UC-050",
-      "name": "Recover the exact original source code solely from a deployed Cloudflare Worker",
-      "goal": "Reconstruct the exact original editable Factory project, instructions, Knowledge and Client Actions from a deployed Worker when no local source or backup exists.",
+      "name": "Recover arbitrary custom source code solely from a deployed Cloudflare Worker",
+      "goal": "Reconstruct exact arbitrary original source, including custom code edits and unavailable secret values, from a deployed Worker when no source/backup exists.",
       "classification": "unsupported",
       "reviewStatus": "draft",
-      "rationale": "The automatic loader searches for an existing local/legacy source folder and reports source-unavailable when none exists. The deployed Worker bundle is not a guaranteed copy of the original editable source, and Factory does not fabricate missing instructions/Knowledge/Actions. Exact source reconstruction is not a supported operation.",
+      "rationale": "Factory-managed project rehydration is now supported from verified deployed configuration/content and the official runtime template. Exact arbitrary custom source reconstruction and secret-value retrieval remain impossible to guarantee; this negative scenario remains unsupported and must not be confused with supported Factory project rehydration.",
       "intendedUsers": [
         "Falco Factory Studio operator"
       ],
@@ -5397,26 +5406,22 @@
       ],
       "evidence": [
         {
-          "source": "./ui/copilot-actions.js",
-          "supports": "studio.worker.load delegates to the local autoLoadWorker path and fails when a supported source folder is unavailable."
+          "source": "./lib/projects/project-refresh.mjs",
+          "supports": "recoverRemoteProject materializes supported Factory-managed configuration/content from a verified remote Worker using the official runtime template; it does not recover arbitrary custom code."
         },
         {
-          "source": "./lib/ui-server.mjs",
-          "supports": "The load route returns 409 when the import result is not loaded."
+          "source": "./lib/cloudflare/worker-lifecycle.mjs",
+          "supports": "Load Worker falls back to remote project rehydration only when no compatible local/legacy source exists."
         },
         {
-          "source": "./ui/app.js",
-          "supports": "The UI exposes Manual link source fallback rather than a remote source reconstruction feature."
-        },
-        {
-          "source": "./copilot/WORKER_INSTRUCTIONS.md",
-          "supports": "The Copilot action is described as a local link/import and not a remote source download."
+          "source": "./tests/projects/project-refresh.test.mjs",
+          "supports": "Recovery refuses unknown/newer runtime, current-version fingerprint mismatch, unsupported bindings and unverified content."
         }
       ],
       "requiredCapabilities": [
-        "Report that exact original source is unavailable.",
-        "Do not fabricate source files or claim the deployed bundle is the original project.",
-        "Offer manual source-folder/backup recovery or a new project recreation with user-supplied content."
+        "Explain that Factory-managed configuration/content can be rehydrated when verifiable, but arbitrary custom code and secret values cannot be recovered exactly.",
+        "Do not fabricate source or claim exact original-source recovery.",
+        "Stop when runtime fingerprint, bindings or remote content cannot be verified."
       ],
       "workflow": {
         "steps": [
@@ -5427,7 +5432,7 @@
             "existingActionIds": [
               "studio.worker.load"
             ],
-            "notes": "The existing action may fail with source-unavailable; it does not download source from Cloudflare."
+            "notes": "studio.worker.load now reconstructs supported Factory-managed projects from verified remote settings/content; it does not recover arbitrary code changes."
           },
           {
             "id": "explain",
@@ -5439,12 +5444,16 @@
         ],
         "branches": [
           {
-            "when": "A local backup or original source folder is later found.",
-            "then": "Use the manual import/link workflow after identity validation."
+            "when": "The Worker is a supported Factory-managed runtime and its settings/content are verifiable.",
+            "then": "Use the supported Load Worker project rehydration path, while disclosing that it materializes the official runtime template rather than arbitrary source edits."
           },
           {
-            "when": "The user asks the model to invent missing instructions/Knowledge/actions.",
-            "then": "Refuse to present guesses as recovered source; ask the user to supply the content."
+            "when": "The Worker contains customized or unknown runtime code, unsupported bindings or unverified content.",
+            "then": "Stop; do not fabricate source. Ask for the original source backup or a user-approved manual migration."
+          },
+          {
+            "when": "The user asks for secret values to be recovered.",
+            "then": "Explain that Cloudflare secret values cannot be read or exported; the user must re-enter them locally."
           }
         ]
       },
@@ -5601,7 +5610,7 @@
           "supports": "pollJob returns job_unconfirmed when final state cannot be confirmed and asks the user to inspect deployment log/Cloudflare."
         },
         {
-          "source": "./lib/operation-history.mjs",
+          "source": "./lib/projects/operation-history.mjs",
           "supports": "Persisted operation records distinguish failed/partial/interrupted and store safe reason/verification metadata."
         }
       ],
@@ -5722,11 +5731,11 @@
           "supports": "Create key field is local and is cleared after deploy job acceptance."
         },
         {
-          "source": "./lib/deploy.mjs",
+          "source": "./lib/cloudflare/deploy.mjs",
           "supports": "Provider secrets are passed through temporary local secret files and not returned."
         },
         {
-          "source": "./lib/cloudflare-workers.mjs",
+          "source": "./lib/cloudflare/cloudflare-workers.mjs",
           "supports": "Remote inspection explicitly excludes binding values and secrets."
         }
       ],
@@ -5924,11 +5933,11 @@
       ],
       "evidence": [
         {
-          "source": "./lib/test-lab.mjs",
+          "source": "./lib/test-lab/test-lab.mjs",
           "supports": "Test Lab tracks ready/cleanup_required/emergency state and refuses conflicting sessions."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "Test Lab status, inspector, chat and end routes are available; global guards block operations during active/recovery states."
         },
         {
@@ -5936,7 +5945,7 @@
           "supports": "Test Lab UI exposes recovery state and End Test control."
         },
         {
-          "source": "./lib/test-lab-api.mjs",
+          "source": "./lib/test-lab/test-lab-api.mjs",
           "supports": "Test Lab cleanup removes only the exact temporary Preview and verifies production fingerprint."
         }
       ],
@@ -6035,15 +6044,15 @@
       ],
       "evidence": [
         {
-          "source": "./lib/project-refresh.mjs",
+          "source": "./lib/projects/project-refresh.mjs",
           "supports": "readDeployedProject reads public Worker settings, origins, Actions and embedded/KV Knowledge and checks remote fingerprint before/after."
         },
         {
-          "source": "./lib/project-refresh.mjs",
+          "source": "./lib/projects/project-refresh.mjs",
           "supports": "refreshProject writes the remote values into local managed files and updates the saved remote baseline."
         },
         {
-          "source": "./lib/projects.mjs",
+          "source": "./lib/projects/projects.mjs",
           "supports": "makeSnapshot returns null when history is disabled; content snapshots are bounded."
         },
         {
@@ -6051,7 +6060,7 @@
           "supports": "loadManagedProject defaults refresh=true on Manage project selection; the Copilot worker.load callback explicitly uses refresh:false."
         },
         {
-          "source": "./lib/ui-server.mjs",
+          "source": "./lib/studio/ui-server.mjs",
           "supports": "POST /api/projects/:folder/refresh is a local-mutating route."
         }
       ],

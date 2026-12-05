@@ -1,26 +1,52 @@
-// Public endpoint and presentation settings for Falco Studio Copilot integration v2.
-// Browser requests use the authenticated local Studio proxy; the endpoint here is
-// retained as provenance and as the public Worker identity.
+// Public endpoint and Spanish-first presentation settings for Falco Studio Copilot.
+// Browser requests must use the authenticated same-origin Studio proxy.
 export const COPILOT_CHAT_ENDPOINT = "https://falco-studio-copilot.gtl-ai.workers.dev/chat";
 
 export const falcoConfig = Object.freeze({
   endpoint: COPILOT_CHAT_ENDPOINT,
   assistantName: "Falco Studio Copilot",
   launcherLabel: "Falco Copilot",
-  welcomeMessage: "I'm Falco Studio Copilot. I can inspect your local Falco projects, Cloudflare connections and deployed falco-* Workers, explain diagnostics, and help with operations that require your confirmation.",
-  placeholder: "Ask about your projects, Workers or Studio…",
-  timeoutMs: 28000,
+  panelLabel: "Asistente de chat",
+  hintText: "Pregunta lo que necesites",
+  closeLabel: "Cerrar chat",
+  conversationLabel: "Conversación",
+  inputLabel: "Tu mensaje",
+  sendLabel: "Enviar",
+  confirmationAriaLabel: "Confirmación de operación",
+  welcomeMessage: "Soy Falco Studio Copilot. Puedo revisar tus proyectos locales de Falco, las conexiones de Cloudflare y los Workers falco-* desplegados; explicar diagnósticos y ayudarte con operaciones que requieren tu confirmación.",
+  placeholder: "Pregunta por tus proyectos, Workers o Studio…",
+  timeoutMs: 60000,
   actionTimeoutMs: 120000,
   maxHistory: 8,
   actionProtocol: 3,
   maxWorkflowSteps: 5,
-  confirmationTitle: "Confirm Studio operation",
-  confirmLabel: "Confirm operation",
-  cancelLabel: "Cancel",
-  actionAttemptMessage: "I'm preparing the requested Studio operation.",
-  actionCompletedMessage: "The Studio operation completed.",
+  confirmationTitle: "Confirmar operación en Studio",
+  confirmLabel: "Confirmar operación",
+  cancelLabel: "Cancelar",
+  confirmingMessage: "Ejecutando en Falco Studio…",
+  cancelledMessage: "Acción cancelada; no se realizó ningún cambio.",
+  respondingMessage: "Preparando respuesta…",
+  preparingResultMessage: "Preparando el resultado…",
+  continuingWorkflowMessage: "Continuando el flujo · paso {step} de {maxSteps}…",
+  workflowLimitMessage: "El flujo alcanzó el límite de seguridad de {maxSteps} acciones. No se ejecutaron más acciones.",
+  repeatedActionMessage: "Falco propuso dos veces la misma acción dentro de un flujo. La acción duplicada no se ejecutó. Revisa el estado actual antes de continuar.",
+  unvalidatedNextActionMessage: "No se ejecutó ninguna acción adicional porque la propuesta no incluía metadatos de ejecución validados.",
+  completionSuccessMessage: "Studio confirmó la operación.",
+  completionCancelledMessage: "La operación fue cancelada.",
+  completionUnknownMessage: "No se pudo confirmar el resultado. Revisa el estado antes de volver a intentarlo.",
+  completionFailureMessage: "Studio informó que la operación no se completó.",
+  completionErrorStatusMessage: "Falco no pudo continuar el flujo; arriba se muestra el resultado real de la acción.",
+  missingActionResultMessage: "Studio no devolvió un resultado de acción.",
+  workflowErrorMessage: "No se pudo completar el flujo.",
+  unconfiguredActionMessage: "Esta acción de Studio no está configurada en la aplicación local.",
+  confirmationDeclinedMessage: "Operación no ejecutada: se rechazó la confirmación o cambió el contexto de la operación local.",
+  actionAttemptMessage: "Estoy preparando la operación solicitada en Studio.",
+  actionCompletedMessage: "La operación se completó en Studio.",
+  actionHandlerMissingMessage: "Esta versión de Studio no tiene un controlador registrado para esa acción.",
+  actionExecutionFailedMessage: "La acción no se pudo completar en esta sesión de Studio.",
+  diagnosticPrefix: "Diagnóstico",
   privacy: {
     url: "",
-    notice: "Messages are sent to the deployed Copilot Worker and its configured AI provider. Studio actions run through this local session only after confirmation; Studio does not attach stored Wrangler credentials or provider API keys to chat messages."
+    notice: "Los mensajes se envían mediante el proxy local autenticado de Studio al Worker Copilot y al proveedor de IA configurado. Las acciones de Studio se ejecutan en esta sesión local solo después de tu confirmación. Las credenciales de Wrangler y las claves API del proveedor no se adjuntan a los mensajes."
   }
 });

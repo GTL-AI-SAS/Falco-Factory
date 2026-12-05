@@ -14,7 +14,7 @@
 
 ## Operation semantics
 
-- `studio.worker.load` imports/links the selected remote `falco-*` Worker into local Factory source. It does not deploy, update, or modify the remote Worker. Keep its confirmation step.
+- `studio.worker.load` materializes the selected remote `falco-*` Worker as local Factory source. It reuses an existing/legacy local copy when available; otherwise it reconstructs a new local project from verified deployed settings and content. This is a read-only Cloudflare operation plus local file creation; it never deploys, updates, deletes or modifies the remote Worker. Keep its confirmation step. Secrets are never read; custom/unknown bindings or unverifiable runtime/source stop recovery safely.
 - `studio.project.run_current` with `mode: deploy` uses the exact deployment target already selected in Create. Do not ask for a second Account ID or Wrangler profile.
 - `studio.navigate` only navigates between Studio panels and never needs Cloudflare connection details.
 - Never claim an operation succeeded until the local Studio action result confirms it. An `unknown` result must not be retried automatically.

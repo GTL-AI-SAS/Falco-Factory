@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { parseArgs, normalizeConfig, VERSION, WRANGLER_VERSION } from '../lib/args.mjs';
-import { generate } from '../lib/generate.mjs';
-import { deploy, runWrangler, getCloudflareSession, getCloudflareAuthDiagnostics } from '../lib/deploy.mjs';
-import { smoke } from '../lib/smoke.mjs';
-import { recoverRegeneration } from '../lib/project-files.mjs';
-import { readProjectAt } from '../lib/projects.mjs';
-import { assertRemote, saveRemote } from '../lib/remote-state.mjs';
+import { parseArgs, normalizeConfig, VERSION, WRANGLER_VERSION } from '../lib/shared/args.mjs';
+import { generate } from '../lib/projects/generate.mjs';
+import { deploy, runWrangler, getCloudflareSession, getCloudflareAuthDiagnostics } from '../lib/cloudflare/deploy.mjs';
+import { smoke } from '../lib/shared/smoke.mjs';
+import { recoverRegeneration } from '../lib/projects/project-files.mjs';
+import { readProjectAt } from '../lib/projects/projects.mjs';
+import { assertRemote, saveRemote } from '../lib/cloudflare/remote-state.mjs';
 import { runQaCli } from '../falco-qa/lib/cli.mjs';
 
 const aborter = new AbortController();

@@ -4,9 +4,9 @@
   "worker": "falco-studio-copilot",
   "endpoint": "https://falco-studio-copilot.gtl-ai.workers.dev/chat",
   "actionProtocolVersion": 3,
-  "generatedAt": "2026-12-02T16:21:02.911Z",
+  "generatedAt": "2026-12-05T12:58:08.401Z",
   "generationSource": "Falco Studio Copilot integration package v2: action contract from the supplied frontend-kit export and the 18 canonical use cases plus carried-forward discovery baseline. The deployed Worker name is falco-studio-copilot; v2 identifies this QA/integration package revision, not a separate Worker.",
-  "actionManifestFingerprint": "65aee3b65841978b4fc9e3dbfbba442635d3585081c7663401f4582e6c3a413b",
+  "actionManifestFingerprint": "b501d7d8e86e91bd88eb86cb4598e0f3e9ecf51fc65b66e778fd5cb89ca375a9",
   "actionCount": 14,
   "liveTargets": [
     {

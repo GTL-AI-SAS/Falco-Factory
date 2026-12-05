@@ -4,8 +4,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { labFixture } from '../helpers/test-lab.mjs';
-import { createUiServer } from '../../lib/ui-server.mjs';
-import { TEST_MARKERS } from '../../lib/test-lab-templates.mjs';
+import { createUiServer } from '../../lib/studio/ui-server.mjs';
+import { TEST_MARKERS } from '../../lib/test-lab/test-lab-templates.mjs';
 
 const feedback = [], proposals = [];
 let lastCreateProposal;

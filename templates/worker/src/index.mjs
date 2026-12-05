@@ -14,7 +14,8 @@ const MAX_MESSAGE = 2000;
 const MAX_HISTORY = 8;
 const MAX_HISTORY_ITEM = 1000;
 const MAX_REPLY = 4000;
-const RUNTIME_VERSION = '1.12.0';
+const WORKFLOW_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const RUNTIME_VERSION = '1.13.0';
 let examplesCache;
 async function readExamples(env,actions){
   const key=JSON.stringify(actions),expected=env.FALCO_EXAMPLES_SHA;
@@ -71,7 +72,11 @@ function validate(data) {
   if (history.some(item => !item || typeof item !== 'object' || Array.isArray(item) ||
     !['user','assistant'].includes(item.role) || typeof item.content !== 'string' ||
     !item.content.trim() || item.content.length > MAX_HISTORY_ITEM)) return null;
-  return { message: data.message.trim(), history: history.map(({ role, content }) => ({ role, content: content.trim() })) };
+  if (data.workflowId !== undefined && (typeof data.workflowId !== 'string' || !WORKFLOW_ID.test(data.workflowId))) return null;
+  if (data.workflowStep !== undefined && (!Number.isInteger(data.workflowStep) || data.workflowStep < 1 || data.workflowStep > 5)) return null;
+  return { message: data.message.trim(), history: history.map(({ role, content }) => ({ role, content: content.trim() })),
+    ...(data.workflowId ? {workflowId:data.workflowId} : {}),
+    ...(data.workflowStep ? {workflowStep:data.workflowStep} : {}) };
 }
 export default {
   async fetch(request, env, context) {
@@ -118,7 +123,7 @@ export default {
         const fallback = fallbackStatus(env);
         if (fallback.enabled && (!fallback.valid || !fallback.credentialConfigured)) {
           return responseJson({ status:'degraded', service:'falco', error:fallback.valid?'fallback_secret_missing':'invalid_fallback_configuration',
-            fallback:{enabled:true,valid:fallback.valid,provider:fallback.provider??null,model:fallback.model??null,onRateLimit:fallback.onRateLimit===true,credentialConfigured:fallback.credentialConfigured},
+            fallback:{enabled:true,valid:fallback.valid,chain:fallback.entries||[],credentialConfigured:fallback.credentialConfigured},
             runtimeVersion:RUNTIME_VERSION },503,cors);
         }
         if (budgetConfig(env.FALCO_BUDGET) && !budgetStub(env)) throw new Error('missing_budget');
@@ -129,7 +134,8 @@ export default {
       }
       const fallback = fallbackStatus(env);
       return responseJson({ status:'ok', service:'falco', business:env.BUSINESS_NAME, runtimeVersion:RUNTIME_VERSION, actionProtocolVersion:3,
-        fallback:{enabled:fallback.enabled, ...(fallback.enabled&&fallback.valid?{provider:fallback.provider,model:fallback.model,onRateLimit:fallback.onRateLimit}:{}),credentialConfigured:fallback.credentialConfigured} },200,cors);
+        fallback:{enabled:fallback.enabled, ...(fallback.enabled&&fallback.valid?{provider:fallback.provider,model:fallback.model,onRateLimit:fallback.onRateLimit,chain:fallback.entries||[]}:{}),
+          credentialConfigured:fallback.credentialConfigured} },200,cors);
     }
     if (path !== '/chat') return error('not_found', 404, cors);
     if (request.method !== 'POST') return error('method_not_allowed', 405, { ...cors, Allow: 'POST, OPTIONS' });
@@ -186,16 +192,27 @@ export default {
         usage.input += metrics.input;
         usage.output += metrics.output;
       };
-      const run = providerContext => actions.length
-        ? askActionProvider({ ...providerContext, actions, actionProtocol })
-        : askProvider(providerContext);
+      const proposalRepairState = { attempted:false, validation:null };
+      const run = async providerContext => {
+        if (!actions.length) return askProvider(providerContext);
+        proposalRepairState.attempted = false;
+        proposalRepairState.validation = null;
+        try {
+          return await askActionProvider({ ...providerContext, actions, actionProtocol });
+        } catch (failure) {
+          if (!(failure instanceof ProviderError) || failure.reason !== 'action_schema' || providerContext.signal?.aborted) throw failure;
+          proposalRepairState.attempted = true;
+          proposalRepairState.validation = failure.validation ?? {issues:['action_schema']};
+          return askActionProvider({ ...providerContext, actions, actionProtocol, proposalRepair:proposalRepairState.validation });
+        }
+      };
       const beforeFallback = limits && meter ? async () => {
         try { return await meter.reserve(limits); }
         catch { return {allowed:false,reason:'budget_unavailable'}; }
       } : undefined;
       const outcome = env.PROVIDER === 'mock'
         ? { value:await run({env,instructions,...payload,report}), diagnostics:null }
-        : await runWithFallback({ env, context:{ env, instructions, ...payload, report }, run, signal:request.signal, beforeFallback });
+        : await runWithFallback({ env, context:{ env, instructions, ...payload, requestId, report, proposalRepairState }, run, signal:request.signal, beforeFallback });
       providerDiagnostics = outcome.diagnostics;
       providerAttempts = providerDiagnostics?.attempts.filter(attempt=>attempt.attempted!==false).length ?? 0;
       fallbackAttempts = providerDiagnostics?.attempts.filter(attempt=>attempt.fallback&&attempt.attempted!==false).length ?? 0;
@@ -239,9 +256,10 @@ export default {
           code:err.code, upstreamStatus:err.upstreamStatus, reason:err.reason,
           fallbackAttempted:providerDiagnostics?.fallbackAttempted===true, fallbackUsed:providerDiagnostics?.fallbackUsed===true,
           fallbackReason:providerDiagnostics?.fallbackReason??null, attempts:providerDiagnostics?.attempts??[] }));
-        return responseJson({ ...providerFailurePayload(err,requestId), ...(providerDiagnostics?{fallback:{attempted:providerDiagnostics.fallbackAttempted,
-          used:providerDiagnostics.fallbackUsed,reason:providerDiagnostics.fallbackReason??null,skipped:providerDiagnostics.fallbackSkipped??null,
-          finalProvider:providerDiagnostics.finalProvider,attempts:providerDiagnostics.attempts,totalDurationMs:providerDiagnostics.totalDurationMs}}:{}) },err.status,{
+        return responseJson({ ...providerFailurePayload(err,requestId),
+          ...(providerDiagnostics?{providerDiagnostics, fallback:{attempted:providerDiagnostics.fallbackAttempted,
+            used:providerDiagnostics.fallbackUsed,reason:providerDiagnostics.fallbackReason??null,skipped:providerDiagnostics.fallbackSkipped??null,
+            finalProvider:providerDiagnostics.finalProvider,attempts:providerDiagnostics.attempts,totalDurationMs:providerDiagnostics.totalDurationMs}}:{}) },err.status,{
           ...diagnosticHeaders, ...(err.retryAfter?{'Retry-After':String(err.retryAfter)}:{})
         });
       }

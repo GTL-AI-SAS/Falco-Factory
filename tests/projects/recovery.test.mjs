@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { pruneRecovery, RECOVERY_DIRECTORY, RECOVERY_MAX_AGE_MS } from '../../lib/projects/recovery.mjs';
+
+test('temporary source recovery retains one recent bundle plus any unfinished transaction', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-recovery-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const directory = path.join(root, RECOVERY_DIRECTORY);
+  await fs.mkdir(directory, { recursive: true });
+  const expiredId = randomUUID();
+  const recentId = randomUUID();
+  const pendingId = randomUUID();
+  const expired = path.join(directory, expiredId + '.src-index.mjs');
+  const recent = path.join(directory, recentId + '.src-index.mjs');
+  const pending = path.join(directory, pendingId + '.before-regenerate');
+  await fs.writeFile(expired, 'old source');
+  await fs.writeFile(recent, 'recent source');
+  await fs.mkdir(pending);
+  await fs.writeFile(path.join(pending, 'transaction.json'), JSON.stringify({ status: 'pending', files: [], created: [] }));
+  const oldTime = new Date(Date.now() - RECOVERY_MAX_AGE_MS - 1000);
+  await fs.utimes(expired, oldTime, oldTime);
+  await fs.utimes(pending, oldTime, oldTime);
+  await pruneRecovery(root);
+  assert.equal(await fs.stat(expired).then(() => true, () => false), false);
+  assert.equal(await fs.readFile(recent, 'utf8'), 'recent source');
+  assert.equal(JSON.parse(await fs.readFile(path.join(pending, 'transaction.json'), 'utf8')).status, 'pending');
+});

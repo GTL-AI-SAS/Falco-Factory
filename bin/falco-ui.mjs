@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import path from 'node:path';
-import { VERSION } from '../lib/args.mjs';
-import { createUiServer } from '../lib/ui-server.mjs';
-import { startOrReopenStudio } from '../lib/studio-launch.mjs';
-import { openStudioBrowser } from '../lib/studio-browser.mjs';
+import { VERSION } from '../lib/shared/args.mjs';
+import { createUiServer } from '../lib/studio/ui-server.mjs';
+import { startOrReopenStudio } from '../lib/studio/studio-launch.mjs';
+import { openStudioBrowser } from '../lib/studio/studio-browser.mjs';
 
 function options(args) {
   const result = { port: 4317, open: true, exitOnClose: false };

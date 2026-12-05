@@ -27,7 +27,7 @@ async function loadStaticServer() {
   throw new Error('Could not locate the local static test server.');
 }
 
-async function runScenario({ cancelConfiguration = false } = {}) {
+async function runScenario({ cancelConfiguration = false, doubleConfirm = false, expireConfirmation = false } = {}) {
   const kitRoot = await findKitRoot();
   const { createStaticServer } = await loadStaticServer();
   const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-widget-qa-'));
@@ -48,7 +48,7 @@ async function runScenario({ cancelConfiguration = false } = {}) {
     await fs.writeFile(path.join(tempRoot, 'index.html'), `<!doctype html><html><head><meta charset="utf-8"><title>Falco QA</title></head><body><div id="mount"></div><script type="module">
       import { mountFalcoWidget } from './widget/falco-widget.js';
       const actions = ${JSON.stringify(actions)};
-      const calls = []; window.__falcoCalls = calls; window.__falcoBodies = [];
+      const calls = []; window.__falcoCalls = calls; window.__falcoBodies = []; window.__falcoLifecycle = [];
       const first = { id: 'demo.navigate', params: { view: 'create' } };
       const second = { id: 'demo.configure', params: { workerName: 'falco-test-final-2', provider: 'gemini' } };
       const requestIds = ['11111111-1111-4111-a111-111111111111', '22222222-2222-4222-a222-222222222222'];
@@ -63,7 +63,7 @@ async function runScenario({ cancelConfiguration = false } = {}) {
         'demo.navigate': async params => { calls.push({ id: 'demo.navigate', params }); return { ok: true, data: { view: params.view }, message: 'Create opened.' }; },
         'demo.configure': async params => { calls.push({ id: 'demo.configure', params }); return { ok: true, data: { workerName: params.workerName, provider: params.provider }, message: 'Project configured.' }; }
       };
-      await mountFalcoWidget('#mount', { fetchImpl, actionHandlers });
+      await mountFalcoWidget('#mount', { fetchImpl, actionHandlers, confirmationTimeoutMs:${expireConfirmation ? 50 : 120000}, onActionLifecycle:event=>window.__falcoLifecycle.push(event) });
     </script></body></html>`);
 
     server = await createStaticServer({ root: tempRoot, port: 0, host: 'localhost' });
@@ -79,13 +79,16 @@ async function runScenario({ cancelConfiguration = false } = {}) {
     await page.getByRole('group', { name: 'Confirm action' }).waitFor({ state: 'visible', timeout: 5000 });
     const beforeConfirmation = await page.evaluate(() => window.__falcoCalls.map(item => item.id));
     assert.deepEqual(beforeConfirmation, ['demo.navigate'], 'The first action must finish before the second action asks for confirmation.');
-    if (cancelConfiguration) await page.getByRole('button', { name: 'Cancel' }).click();
+    if (expireConfirmation) await page.waitForTimeout(120);
+    else if (cancelConfiguration) await page.getByRole('button', { name: 'Cancel' }).click();
+    else if (doubleConfirm) await page.getByRole('button', { name: 'Confirm' }).dblclick();
     else await page.getByRole('button', { name: 'Confirm' }).click();
-    const expectedReply = cancelConfiguration ? 'Configuration cancelled; no changes were made.' : 'Worker configured successfully.';
+    const expectedCancelled=cancelConfiguration||expireConfirmation;
+    const expectedReply = expectedCancelled ? 'Configuration cancelled; no changes were made.' : 'Worker configured successfully.';
     await page.getByText(expectedReply, { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
     const calls = await page.evaluate(() => window.__falcoCalls);
     const bodies = await page.evaluate(() => window.__falcoBodies);
-    assert.deepEqual(calls.map(item => item.id), cancelConfiguration ? ['demo.navigate'] : ['demo.navigate', 'demo.configure']);
+    assert.deepEqual(calls.map(item => item.id), expectedCancelled ? ['demo.navigate'] : ['demo.navigate', 'demo.configure']);
     // Each workflow has three model turns: initial proposal, navigation result,
     // then the configured action's success/cancellation result. Cancelling must
     // still report the cancellation to the model, without dispatching configure.
@@ -93,8 +96,16 @@ async function runScenario({ cancelConfiguration = false } = {}) {
     assert.ok(bodies.every(body => body.actionProtocol === 3));
     assert.equal(bodies[1].actionResult.status, 'success');
     assert.equal(bodies[1].actionResult.action.id, 'demo.navigate');
-    assert.equal(bodies[2].actionResult.status, cancelConfiguration ? 'cancelled' : 'success');
+    assert.equal(bodies[2].actionResult.status, expectedCancelled ? 'cancelled' : 'success');
     assert.equal(bodies[2].actionResult.action.id, 'demo.configure');
+    const lifecycle=await page.evaluate(()=>window.__falcoLifecycle);
+    const second=lifecycle.filter(event=>event.requestId===requestIds[1]);
+    assert.ok(second.some(event=>event.stage==='action_proposed'));
+    assert.ok(second.some(event=>event.stage==='confirmation_displayed'));
+    assert.ok(second.some(event=>event.stage==='context_validated'));
+    assert.ok(second.some(event=>event.stage==='user_cancelled'&&event.reason===(expireConfirmation?'confirmation_expired':'user_declined'))===expectedCancelled);
+    assert.equal(second.filter(event=>event.stage==='handler_invoked').length,expectedCancelled?0:1);
+    assert.equal(second.filter(event=>event.stage==='final_state').length,1);
     assert.deepEqual(pageErrors, []);
     await page.close();
     return { skipped: null };
@@ -115,4 +126,16 @@ test('browser E2E: cancelling the second action stops the workflow without execu
   if (!chromium) return t.skip('Playwright is not installed in this host project.');
   const result = await runScenario({ cancelConfiguration: true });
   if (result.skipped) return t.skip(result.skipped);
+});
+
+test('browser E2E: double-clicking Confirm dispatches the action only once',async t=>{
+  if(!chromium)return t.skip('Playwright is not installed in this host project.');
+  const result=await runScenario({doubleConfirm:true});
+  if(result.skipped)return t.skip(result.skipped);
+});
+
+test('browser E2E: an expired confirmation stops without dispatching the action',async t=>{
+  if(!chromium)return t.skip('Playwright is not installed in this host project.');
+  const result=await runScenario({expireConfirmation:true});
+  if(result.skipped)return t.skip(result.skipped);
 });

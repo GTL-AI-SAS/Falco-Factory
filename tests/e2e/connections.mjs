@@ -3,9 +3,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { createUiServer } from '../../lib/ui-server.mjs';
-import { createConnectionManager, getCloudflareSession, getCloudflareAuthDiagnostics } from '../../lib/cloudflare-auth.mjs';
-import { readProject } from '../../lib/projects.mjs';
+import { createUiServer } from '../../lib/studio/ui-server.mjs';
+import { createConnectionManager, getCloudflareSession, getCloudflareAuthDiagnostics } from '../../lib/cloudflare/cloudflare-auth.mjs';
+import { readProject } from '../../lib/projects/projects.mjs';
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(),'falco-connections-browser-'));
 const authHome = path.join(root,'auth'), A = 'a'.repeat(32), B = 'b'.repeat(32), C = 'c'.repeat(32);

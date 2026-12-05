@@ -19,7 +19,7 @@ export const PROVIDER_MESSAGES = Object.freeze({
 });
 const RETRYABLE = new Set(['provider_rate_limited','provider_upstream_unavailable','provider_unavailable','provider_timeout']);
 export class ProviderError extends Error {
-  constructor(code, status = 502, { upstreamStatus = null, retryAfter = null, reason = null } = {}) {
+  constructor(code, status = 502, { upstreamStatus = null, retryAfter = null, reason = null, validation = null } = {}) {
     super(code);
     this.name = 'ProviderError';
     this.code = Object.hasOwn(PROVIDER_MESSAGES, code) ? code : 'provider_error';
@@ -27,7 +27,14 @@ export class ProviderError extends Error {
     this.upstreamStatus = Number.isInteger(upstreamStatus) && upstreamStatus >= 100 && upstreamStatus <= 599 ? upstreamStatus : null;
     this.retryAfter = Number.isInteger(retryAfter) && retryAfter >= 1 && retryAfter <= 120 ? retryAfter : null;
     // Only a closed, known reason code is ever retained; never copy upstream text here.
-    this.reason = ['max_tokens','safety','malformed_json','missing_reply','missing_candidate'].includes(reason) ? reason : null;
+    this.reason = ['max_tokens','safety','malformed_json','missing_reply','missing_candidate','action_schema'].includes(reason) ? reason : null;
+    const safeNames = value => Array.isArray(value) ? value.filter(item => typeof item === 'string' && /^[a-z][a-zA-Z0-9_]{0,30}$/.test(item)).slice(0,8) : [];
+    this.validation = validation && typeof validation === 'object' ? {
+      issues:safeNames(validation.issues),
+      missingParameters:safeNames(validation.missingParameters),
+      unexpectedParameters:safeNames(validation.unexpectedParameters),
+      invalidParameters:safeNames(validation.invalidParameters),
+    } : null;
     this.retryable = RETRYABLE.has(this.code);
   }
 }

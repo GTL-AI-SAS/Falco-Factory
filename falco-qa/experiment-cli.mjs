@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {createInterface} from 'node:readline/promises';
-import {atomicJson} from '../lib/project-files.mjs';
+import {atomicJson} from '../lib/projects/project-files.mjs';
 import {experimentPlan,loadExperiment,runExperiment} from './lib/experiment.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export function parseExperimentArgs(args){
@@ -18,6 +18,7 @@ export function parseExperimentArgs(args){
   }
   const number=(key,defaultValue)=>{if(values[key]===undefined)return defaultValue;if(!/^\d+$/.test(values[key]))throw Error(`Invalid --${key}.`);return Number(values[key]);};
   if(values.arms&&!/^[0135](?:,[0135]){1,3}$/.test(values.arms))throw Error('Use comma-separated example counts 0,1,3,5.');
+  if(values.library&&!['bundled','project','spanish-candidate'].includes(values.library))throw Error('Choose bundled, project or spanish-candidate for --library.');
   return {help:values.help===true,planOnly:values.plan===true,confirmLive:values['confirm-live']===true,
     source:{folder:values.project,reference:values.reference===true,provider:values.provider,model:values.model,librarySource:values.library??'bundled',suite:values.suite??'canonical'},
     options:{arms:values.arms?.split(',').map(Number)??[0,1,3,5],repeats:number('repeats',1),contextBudget:number('context-budget',2000),maxRequests:number('max-requests'),intervalMs:number('interval-ms',8500)}};
@@ -27,6 +28,7 @@ const help=`Local Copilot intelligence experiments (no production Worker calls).
   Replace --plan with --confirm-live and type LOCAL PROVIDER CALLS to run.
   Alternatively: --reference --provider gemini --model <exact model> (instead of --project).
   --library bundled (default) or project; --suite canonical (default) or held-out. Set FALCO_TEST_LAB_API_KEY in this terminal only.
+  --library spanish-candidate uses copilot/examples.es.json (Spanish-first, local candidate).
   Reports: falco-qa/falco-studio-copilot-v2/reports/*-experiment-*.json. Ctrl+C stops after cancelling the current request.`;
 export async function experimentCli(args,{input=process.stdin,output=process.stdout,env=process.env,workspaceRoot=root,log=console.log}={}){
   const parsed=parseExperimentArgs(args);if(parsed.help){log(help);return;}

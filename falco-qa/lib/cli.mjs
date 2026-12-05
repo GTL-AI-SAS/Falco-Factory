@@ -83,7 +83,7 @@ export async function loadRegistry(qaRoot) {
   for (const entry of registry.workers) {
     if (safeWorker(entry.worker)) entries.set(entry.worker, entry);
   }
-  const reserved = new Set(['lib', 'schemas', 'templates', 'node_modules', 'reports']);
+  const reserved = new Set(['lib', 'schemas', 'templates', 'node_modules', 'reports', 'archive']);
   for (const item of await fs.readdir(qaRoot, { withFileTypes: true })) {
     if (!item.isDirectory() || reserved.has(item.name) || item.name.startsWith('.')) continue;
     const specFile = path.join(qaRoot, item.name, 'falco-spec.json');

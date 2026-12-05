@@ -1,45 +1,52 @@
-# Falco Studio Copilot — Examples library 1.0.0
+# Falco Studio Copilot — Examples library
 
-The file `examples.json` is the canonical, human-editable Release C demonstration library for the existing `falco-studio-copilot` Worker. It uses Release B schema 1.0. There are 90 distinct prompts, exactly five per each of the 18 use cases in `../falco-qa/falco-studio-copilot-v2/use-cases.json`. The sample identities, model identifiers, account IDs, profile labels, version IDs and `.example.invalid` endpoints are synthetic. They are **not** production configuration or credentials. Result fields match the sanitized public host contract (including flattened inventory text). The examples are behavioral demonstrations, not fine-tuning, real action history, a permission grant, or a replacement for the existing instructions.
+Examples are an independent fourth Copilot component. Keep them separate from Actions, Knowledge and Instructions.
 
-## Design and safety
+## Libraries
 
-- 15 approved workflows have successful canonical action sequences and distinct alternatives for ambiguity, missing data, partial results or failures. Sensitive approved local prefill and remote-source linking demonstrate explicit approval and cancellation.
-- 3 draft workflows (run current, delete local, Test Lab start) receive five demonstrations apiece of preparation, clarification, cancellation and safe refusal/recovery. The library contains **no** proposals for the three draft mutation actions. It leaves the original manifest and existing runtime permissions unchanged. It is not a new hard approval gate; host rules still govern all real actions. The original deployed instructions may still describe those draft operations. Do not rely on examples alone to prohibit them.
-- The full remote-load workflow lists connections, verifies the exact account, discovers Workers, inspects the exact target and links locally only after a separate confirmation; it never changes the remote Worker. Already verified/inspected targets illustrate a shorter local-link request. Full local review uses inventory, configuration, remote comparison and history. The Create examples distinguish already-open Create from another tab, incomplete fields, declined confirmation and blocked navigation.
-- Each demonstration has a unique ID, canonical use-case ID, tags, stage, a flat synthetic context, request, ordered action/results, final reply, lesson and outcome. Eleven entries require no action; eleven involve multiple steps. The library contains 106 illustrative steps (88 success, 12 error, 5 cancelled and 1 unknown), including 13 illustrative approved confirmations and five cancelled confirmations. Success of an API read is not automatically success of the requested operation: empty, incomplete and unavailable results are explained accurately.
-- Prompts were authored separately from the benchmark, with different Worker names, synthetic accounts, examples of changed conditions and wording. Offline validation rejects exact normalized duplicates of the 18 live prompts, but overlapping concepts and canonical action order are expected. This is not a guarantee of statistical independence or generalization. The original benchmark and assertions have not been edited.
+- `examples.json` — original canonical library, schema 1.0, 90 synthetic demonstrations.
+- `examples.es.json` — Spanish-first import candidate, library version 1.1.0, 90 demonstrations.
 
-## Validate offline
+The Spanish-first candidate preserves every example ID, use-case association, action reference, parameter, result structure, status enum and safety constraint. Natural-language user prompts, replies, lessons and result messages are Spanish-first. Technical identifiers, UI names, provider names, model IDs, Worker names and protocol enums remain unchanged. Tags are Spanish-first with English retrieval aliases.
 
-From the Factory root on Windows:
+## Coverage and approval boundary
 
-```powershell
-npm.cmd run falco:check-actions
-npm.cmd run falco:check-examples
-node --test tests/release-c.test.mjs
-npm.cmd run falco:qa:core:v2
-```
+- 18 canonical use cases
+- 15 approved use cases
+- 3 draft use cases
+- 5 demonstrations per use case
+- 90 demonstrations total
 
-Validation checks the current canonical manifest, exact coverage, unique prompts, stage diversity, approved workflow sequence, confirmation/result compatibility, synthetic account identity, draft mutation exclusion and storage limits. The new tests also check deterministic retrieval, budget enforcement, full-library generation/read, checksum recovery and actual adapter request formatting with mocked provider HTTP responses. The retrieval probes are hand-written diagnostics, not a held-out model evaluation.
+The draft use cases are `studio.project.run_current`, `studio.project.delete_local` and `studio.test_lab.start`. Their examples contain no proposed action execution. They must not be treated as permission to execute those actions.
 
-## Activate on the existing Copilot (explicit deployment only)
+## Import into the dedicated component
 
-1. Ensure Factory is at Release B or C, and the actual `falco-studio-copilot` Worker is on runtime `1.11.2`, action protocol 3. If an upgrade is required, review the guarded runtime upgrade in Manage, verify the Cloudflare connection and account, and authorize only the intended Worker. Do not recreate the Worker or change its model, provider, credentials, origins or action manifest merely for this library.
-2. Before enabling the library, consider collecting a fresh no-examples baseline with the existing live benchmark. This is an explicitly authorized production AI quota-consuming operation; see below. Keep provider/model, instructions, knowledge, actions, and evaluation inputs unchanged across comparison runs.
-3. Open Manage, select the exact existing local Copilot project, verify the linked Worker/account and back up the source and settings. Expand **Examples**. Export any existing library before replacing it. Import `copilot/examples.json` (or the identical standalone download). Confirm 90 examples, 18 use cases, version 1.0.0, enabled, maximum 3 and budget 2,000 estimated tokens. If actual project content is larger than the provided reference files, check the storage meter before proceeding. If validation fails, do not overwrite the manifest or silently discard examples; reconcile the contract first.
-4. Review the change preview. Only when ready to deploy, use the existing Manage Update operation for that exact account/Worker. This updates the library and its checksum, not a provider credential. A source patch or local file import alone is not activation on Cloudflare. Do not select another project or recreate the Worker. If a custom runtime or stale remote baseline blocks the operation, resolve that conflict rather than forcing an overwrite.
-5. After a successful authorized update, verify `/health` is ok (runtime 1.11.2, protocol 3). Reload or inspect the deployed settings via Studio and confirm library count/version and hash. With existing telemetry enabled, `falco_chat` logs include selected IDs, score, estimated tokens, budget and retrieval duration. No example bodies are added to telemetry. If the result is unknown, reconcile local/remote state rather than retrying the update blindly.
-6. To compare against no examples, disable retrieval in the same library and perform an authorized update. This retains the library without injecting it. Re-enable the same library for the treatment run. Release E now provides isolated local controlled experiments and aggregate reporting; it deliberately does not provide public or production request overrides. See [RELEASE_E.md](../RELEASE_E.md).
+The candidate is ready for import, but importing it requires the actual local `falco-studio-copilot` project to be present and opened in Studio. That project directory was not included in the supplied Factory archive, so no project Examples data was overwritten or claimed to be imported during this recovery.
 
-If you only want a local smoke test, create an independent project with no `--deploy` flag and an arbitrary non-production model label. Example from the Factory root:
+When the project is available:
 
-```powershell
-npm.cmd run falco:new -- --name falco-library-local --business "Library QA" --provider gemini --model test-model --actions ./copilot/ACTIONS.json --instructions ./copilot/WORKER_INSTRUCTIONS.md --faq ./copilot/WORKER_KNOWLEDGE.md --examples ./copilot/examples.json
-```
+1. Open **Manage** and select the exact local `falco-studio-copilot` project.
+2. Export or back up its current Examples component.
+3. Open **Manage → Examples** and import `copilot/examples.es.json`.
+4. Keep the component independent; do not paste it into Actions, Knowledge or Instructions.
+5. Verify the saved settings: `enabled: true`, `maxRetrieved: 3`, `contextBudgetTokens: 2000`.
+6. Save, close and reopen the project; verify that the 90 examples and settings persist.
+7. Test Spanish retrieval with representative prompts from all 18 use cases.
+8. Do not deploy or publish this change without separate explicit authorization.
 
-This generates local source only, not a Cloudflare Worker. Do not reuse the production Worker name for this test or add `--deploy`.
+The candidate validates against the canonical 14-action manifest and the 18-scenario QA registry. Its serialized library remains within the Factory Examples storage budget. The target project's combined storage must still be checked in Studio before saving.
 
-## Real-model validation (not run in Release C)
+## Retrieval behavior
 
-When authorized, run `npm.cmd run falco:qa:live:v2`. The existing benchmark requires interactive exact Worker and PRODUCTION confirmations, a provider canary, minimum request spacing and a 60-request cap. Synthetic action results are returned without executing actual Studio handlers. Real provider usage and Worker counters are affected. Compare the fresh Release A/B no-examples baseline to enabled Examples using the same model and configuration; repeat in controlled conditions to account for stochastic variance. The historical 6/18 baseline predates lifecycle fixes and is not sufficient to isolate the library's impact. The deterministic retrieval probe passed 18/18, but does not measure live-model intelligence or prove operational success. No production deployment or real provider request was made for this release.
+Retrieval is deterministic and local. It selects up to three relevant demonstrations within the 2,000-token budget; it does not make an additional AI call, fine-tune the model, or grant action permissions. Stage-aware selection and action validation remain authoritative.
+
+## Controlled A/B experiment
+
+Compare two arms with all other variables held constant:
+
+- **A — zero examples:** Examples disabled.
+- **B — retrieved examples:** Examples enabled, up to three retrieved demonstrations.
+
+Use the same provider, model, instructions, knowledge, Actions manifest, canonical inputs and simulated action results. Measure task completion, correct action selection, parameter accuracy, workflow completeness, confirmation adherence, safety compliance, repeated-action errors, hallucinated outcomes, token use and latency.
+
+The quota-free plan prepared on 2026-12-03 uses the Spanish-first candidate, Gemini `gemini-3.1-flash-lite`, the 18 canonical scenarios, one repeat and arms 0/3. It estimates 45 requests per arm and 90 total worst-case logical requests. `--plan` makes no provider or Cloudflare calls. A live-provider run still requires a dedicated test key and explicit authorization.

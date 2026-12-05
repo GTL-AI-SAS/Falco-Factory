@@ -43,7 +43,7 @@ Capability classification: 24 supported, 30 proposed, 2 unsupported. All new dis
 | `capability-gaps.json` | 30 missing capabilities/product decisions |
 | `discovery-notes.md` | Product surface inventory, source evidence, workflow/safety analysis and open decisions |
 | `../product-spec.json` | Machine-readable scope recommendations, top journeys and implementation roadmap |
-| `../../../../docs/FALCO_STUDIO_COPILOT_PRODUCT_SPEC_v1.0.md` | Human-readable product scope and roadmap draft |
+| `../../../docs/copilot/FALCO_STUDIO_COPILOT_PRODUCT_SPEC_v1.0.md` | Human-readable product scope and roadmap draft |
 
 ## Action contract source of truth
 

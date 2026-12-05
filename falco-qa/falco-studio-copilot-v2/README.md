@@ -38,7 +38,7 @@ The full non-live command including browser E2E is `npm run falco:qa:full`. Brow
 
 ## Controlled local experiments (Release E)
 
-Use `npm run falco:qa:experiment -- --project falco-studio-copilot --arms 0,3 --repeats 1 --max-requests 90 --plan` for a no-quota plan. This is separate from the live production benchmark. It uses the official Factory runtime with a snapshot of saved inference configuration, the same strict evaluator, and synthetic results. It has no production endpoint and does not execute Studio handlers. Use `--suite held-out` for independent wording variations with the same workflow assertions; use `--confirm-live` and the interactive `LOCAL PROVIDER CALLS` confirmation only when ready to consume dedicated test-provider quota. See [Release E](../../RELEASE_E.md) for full instructions, limitations and the JSON report fields.
+Use `npm run falco:qa:experiment -- --project falco-studio-copilot --arms 0,3 --repeats 1 --max-requests 90 --plan` for a no-quota plan. This is separate from the live production benchmark. It uses the official Factory runtime with a snapshot of saved inference configuration, the same strict evaluator, and synthetic results. It has no production endpoint and does not execute Studio handlers. Use `--suite held-out` for independent wording variations with the same workflow assertions; use `--confirm-live` and the interactive `LOCAL PROVIDER CALLS` confirmation only when ready to consume dedicated test-provider quota. See [Release E](../../docs/releases/RELEASE_E.md) for full instructions, limitations and the JSON report fields.
 
 ## Live Gemini reasoning benchmark
 

@@ -7,7 +7,8 @@ import { normalizeActions, validateAction, validateActionResult, requestIdValid,
  */
 /** Friendly diagnostics only. Upstream raw content and credentials never reach the browser. */
 export class FalcoError extends Error {
-  constructor(code, message, status = 0, { requestId = null, providerStatus = null, retryable = false, retryAfterSeconds = null } = {}) {
+  constructor(code, message, status = 0, { requestId = null, providerStatus = null, retryable = false, retryAfterSeconds = null,
+    providerDiagnostics = null, diagnostics = null } = {}) {
     super(message);
     this.name = 'FalcoError';
     this.code = code;
@@ -16,6 +17,8 @@ export class FalcoError extends Error {
     this.providerStatus = Number.isInteger(providerStatus) && providerStatus >= 100 && providerStatus <= 599 ? providerStatus : null;
     this.retryable = retryable === true;
     this.retryAfterSeconds = Number.isInteger(retryAfterSeconds) && retryAfterSeconds > 0 && retryAfterSeconds <= 120 ? retryAfterSeconds : null;
+    this.providerDiagnostics = providerDiagnostics && typeof providerDiagnostics === 'object' ? providerDiagnostics : null;
+    this.diagnostics = diagnostics && typeof diagnostics === 'object' ? diagnostics : null;
   }
 }
 
@@ -37,6 +40,9 @@ const FRIENDLY = {
   provider_upstream_unavailable: 'El proveedor de IA no está disponible por el momento.',
   provider_unavailable: 'No se pudo conectar con el proveedor de IA.',
   provider_timeout: 'La IA tardó demasiado en responder.',
+  invalid_action_proposal: 'Falco propuso una acción que no coincide con el contrato registrado; se rechazó antes de ejecutarla.',
+  copilot_timeout: 'La continuación de Falco superó el tiempo disponible. El resultado anterior de Studio se conservó; puedes reintentar solo la continuación.',
+  copilot_unavailable: 'Studio no pudo conectar con el Worker de Copilot. El resultado anterior de Studio se conservó; puedes reintentar solo la continuación.',
   provider_invalid_response: 'La IA devolvió una respuesta incompatible.',
   provider_empty_response: 'La IA devolvió una respuesta vacía.',
   provider_output_truncated: 'La IA no alcanzó a completar su respuesta.',
@@ -89,6 +95,27 @@ export function buildWorkflowHistory({ baseHistory = [], original, results = [],
   return [...(remaining ? baseHistory.slice(-remaining) : []), ...current].slice(-maxHistory);
 }
 
+function safeCopilotDiagnostics(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) return null;
+  const safe = {};
+  const id = item => typeof item === 'string' && /^[a-z][a-z0-9_.-]{2,48}$/.test(item) ? item : undefined;
+  const uuid = item => typeof item === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item) ? item : undefined;
+  for (const key of ['workflowId','actionRequestId']) { const result=uuid(value[key]); if(result)safe[key]=result; }
+  for (const key of ['proposedActionId','repairedActionId']) { const result=id(value[key]); if(result)safe[key]=result; }
+  if (Number.isInteger(value.step) && value.step >= 1 && value.step <= 5) safe.step=value.step;
+  if (Number.isInteger(value.attempt) && value.attempt >= 1 && value.attempt <= 2) safe.attempt=value.attempt;
+  for (const key of ['continuation','repairAttempted','repairSucceeded','retryable']) if(typeof value[key]==='boolean')safe[key]=value[key];
+  for (const key of ['timeoutMs','elapsedMs']) if(Number.isInteger(value[key])&&value[key]>=0&&value[key]<=60000)safe[key]=value[key];
+  if (['worker_request','worker_response'].includes(value.stage)) safe.stage=value.stage;
+  if (value.outcome==='unknown') safe.outcome='unknown';
+  if (typeof value.errorCode==='string'&&/^[a-z][a-z0-9_]{1,47}$/.test(value.errorCode))safe.errorCode=value.errorCode;
+  for (const key of ['validation','initialValidation']) {
+    if(Array.isArray(value[key]))safe[key]=value[key].filter(item=>typeof item==='string'&&/^[a-z][a-z0-9_]{1,47}$/.test(item)).slice(0,8);
+  }
+  return Object.keys(safe).length?safe:null;
+}
+
 export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8, actions = [], fetchImpl = globalThis.fetch, actionProtocol = 2, maxWorkflowSteps = 5 } = {}) {
   let url;
   try { url = new URL(endpoint); } catch { throw new FalcoError('configuration_error', 'Set a valid Worker /chat URL.'); }
@@ -110,6 +137,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8,
   let workflowSteps = 0;
   let workflowOriginalMessage = null;
   let workflowBaseHistory = [];
+  let workflowId = null;
   const workflowResults = [];
   const completedActionSignatures = new Set();
 
@@ -117,7 +145,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8,
     return buildWorkflowHistory({baseHistory:workflowBaseHistory, original:workflowOriginalMessage,
       results:workflowResults, proposal:includeProposal && actionPending ? actionPending.action : undefined, reply, maxHistory});
   }
-  function clearWorkflowContext() { workflowOriginalMessage = null; workflowBaseHistory = []; workflowResults.length = 0; }
+  function clearWorkflowContext() { workflowOriginalMessage = null; workflowBaseHistory = []; workflowResults.length = 0; workflowId = null; }
 
   async function request(rawMessage, { signal, turnstileToken, actionResult } = {}) {
     if (actionPending && !actionResult) throw new FalcoError('action_pending', 'Confirm or cancel the pending action first.');
@@ -133,6 +161,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8,
       clearWorkflowContext();
       workflowOriginalMessage = message;
       workflowBaseHistory = maxHistory ? history.slice(-maxHistory) : [];
+      workflowId = globalThis.crypto?.randomUUID?.() ?? null;
     }
     const aborter = new AbortController();
     const onAbort = () => aborter.abort();
@@ -143,7 +172,9 @@ export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8,
       const response = await fetchImpl(url.href, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, history: actionResult ? buildWorkflowHistory({baseHistory:workflowBaseHistory, original:workflowOriginalMessage, results:workflowResults.slice(0,-1), proposal:actionResult.action, maxHistory}) : (maxHistory ? history.slice(-maxHistory) : []), actionProtocol, ...(turnstileToken ? { turnstileToken } : {}), ...(actionResult ? { actionResult } : {}) }),
+        body: JSON.stringify({ message, history: actionResult ? buildWorkflowHistory({baseHistory:workflowBaseHistory, original:workflowOriginalMessage, results:workflowResults.slice(0,-1), proposal:actionResult.action, maxHistory}) : (maxHistory ? history.slice(-maxHistory) : []), actionProtocol,
+          ...(workflowId ? { workflowId, workflowStep:Math.min(maxWorkflowSteps, Math.max(1, workflowResults.length)) } : {}),
+          ...(turnstileToken ? { turnstileToken } : {}), ...(actionResult ? { actionResult } : {}) }),
         signal: aborter.signal,
         credentials: 'omit',
         redirect: 'error',
@@ -155,6 +186,7 @@ export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8,
         throw new FalcoError(code, FRIENDLY[code] || `Falco devolvió HTTP ${response.status}.`, response.status, {
           requestId: data?.requestId, providerStatus: data?.providerStatus,
           retryable: data?.retryable, retryAfterSeconds: data?.retryAfterSeconds,
+          providerDiagnostics:data?.providerDiagnostics ?? data?.fallback ?? null, diagnostics:data?.diagnostics ?? null,
         });
       }
       if (!data || typeof data.reply !== 'string' || !data.reply.trim()) {
@@ -206,7 +238,11 @@ export function createFalcoClient({ endpoint, timeoutMs = 28000, maxHistory = 8,
         clearWorkflowContext();
       }
       // The transport validates proposals but never executes them. Authorization remains with the local controller.
-      return { reply, ...(actionPending ? { actionRequestId: actionPending.requestId, action: structuredClone(actionPending.action) } : {}), ...(!actionPending && action ? { action } : {}) };
+      const diagnostics = safeCopilotDiagnostics(data.diagnostics);
+      return { reply, ...(actionPending ? { actionRequestId: actionPending.requestId, action: structuredClone(actionPending.action) } : {}),
+        ...(!actionPending && action ? { action } : {}),
+        ...(data.providerDiagnostics ? { providerDiagnostics:data.providerDiagnostics } : {}),
+        ...(diagnostics ? { diagnostics } : {}) };
     } catch (err) {
       if (err instanceof FalcoError) throw err;
       if (aborter.signal.aborted) throw new FalcoError(signal?.aborted ? 'cancelled' : 'timeout', signal?.aborted ? 'Request cancelled.' : FRIENDLY.timeout);

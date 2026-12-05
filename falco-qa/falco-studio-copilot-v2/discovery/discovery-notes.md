@@ -165,8 +165,8 @@ This inventory describes the actual Factory UI/host implementation. A UI capabil
 - Remote inventory is account-scoped.
 - The underlying host can paginate the account inventory, but Copilot's `studio.workers.discover` returns only up to 25 names in a clipped text field.
 - `studio.worker.inspect` returns safe metadata and binding names/types, not binding values/secrets.
-- Automatic load searches known local Factory/legacy source locations. It does not reconstruct exact source from a deployed bundle.
-- The Copilot load path imports/links local source and does not modify Cloudflare; it uses `refresh:false`.
+- Automatic load first searches known local Factory/legacy source locations. If none exists, it rehydrates a supported Factory-managed project from verified deployed settings/content using the current official runtime template. It does not claim arbitrary custom-source recovery.
+- The Copilot load path creates/links local source and does not modify Cloudflare; after rehydration, `loadManagedProject(..., refresh:false)` avoids a second refresh/overwrite.
 - Remote deletion is a separate UI-only operation and is not registered for Copilot.
 
 ### 2.6 Deployment, job and remote-state operations
@@ -276,8 +276,8 @@ The runtime JS manifest (`copilot/actions.manifest.js`) matches `copilot/ACTIONS
 | `studio.projects.list` | No parameters. | Reads local project inventory. `listProjects` also expires/prunes operation records, migrates/prunes content history, deletes operation history for projects with history disabled, and may set Test Lab emergency state if production markers are found. It scans a bounded local directory set (first 150 entries; returns at most 100 projects). | No. | Returns total count for the returned host inventory and at most 12 project summaries clipped to 700 characters. Broken/foreign folders may be skipped. Not a pure side-effect-free read. |
 | `studio.project.inspect` | `folder` (local project folder); project must pass integrity checks. | Reads local project metadata and calls `testLab.scan`; if Test Lab markers are found in production fields, this can set emergency state and block future operations. It does not write project content in the normal case. | No. | Returns `workerName`, `provider`, `model`, `knowledgeMode`, `accountId`; no revision, full content, Actions, origins, budget or secrets. May fail on invalid project or surface emergency detection. |
 | `studio.workers.discover` | `accountId` required (32 hex chars); optional `authProfile`; exact account must be accessible. | Reads/paginates one Cloudflare account's Worker inventory; no remote write. | No. | Returns `accountId`, `workerCount`, up to 25 `workerNames` in clipped text, and `inventoryComplete`. Backend inventory completeness does not mean every Worker name is present in the Copilot response. Fails on missing/ambiguous/inaccessible account. |
-| `studio.worker.inspect` | `accountId` required, `workerName` required, optional `authProfile`; exact Worker must belong to that account. | Reads Cloudflare deployment/settings/subdomain/binding metadata and makes a bounded GET `/health`; no remote write. | No. | Returns `workerName`, `healthStatus`, `runtimeVersion`, `activeVersion`, `endpoint`, `bindingsSummary` (names/types only). Does not return binding values/secrets or all Worker settings. |
-| `studio.worker.load` | `accountId` required, `workerName` required, optional `authProfile`; Worker identity must be verified and supported local source must exist. | Reads remote inventory, then creates/links local Factory source and opens Manage. The Copilot callback uses `loadManagedProject(..., refresh:false)`. No Cloudflare mutation and no remote-to-local refresh. | Yes. | Returns `workerName`, `folder`, `status`, `remoteResourcesChanged:false`. Fails if Worker/account mismatch or local source is unavailable; the action does not reconstruct source from Cloudflare. |
+| `studio.worker.inspect` | `accountId` required, `workerName` required, optional `authProfile`; exact Worker must belong to that account. | Reads Cloudflare deployment/settings/subdomain/binding metadata and makes a bounded GET `/health`; no remote write. | No. | Returns `workerName`, health verdict, transport HTTP status, application-body status, runtime version, active deployment/version, endpoint and safe binding names/types. Transport success is not equated with application health. Does not return binding values/secrets or all Worker settings. |
+| `studio.worker.load` | `accountId` required, `workerName` required, optional `authProfile`; exact Worker/account must be verified. If local source is absent, remote runtime/bindings/content must be supported and readable. | Reuses matching local/legacy source or reconstructs a new local Factory project from verified remote settings/content. Saves remote baseline and opens Manage with `refresh:false`. Cloudflare is read-only. | Yes. | Returns `workerName`, `folder`, `status`, `remoteResourcesChanged:false`. Fails closed for identity mismatch, unknown/newer runtime, same-version fingerprint mismatch, unsupported bindings, split deployment, unreadable Knowledge or invalid Examples checksum. Secrets are never exported. |
 | `studio.project.remote_state` | `folder` (local project folder), assigned/verified account and remote baseline. | Reads local baseline and live Cloudflare fingerprint; no write. | No. | Returns `workerName`, `status`, `activeVersion`, `changeSummary`. Returned status is clean/changed/missing/untracked; a remote/API failure is an action error. It is not a source-code diff. |
 | `studio.project.operations` | `workerName`. | Reads bounded local operation history; `operations()` prunes expired/corrupt records while reading. No Cloudflare write. | No. | Returns `workerName`, `operationCount`, `latestOperation`, `latestStatus`; not full event details, reason or verification report. History is optional and bounded (10 records/Worker, up to 3 days). |
 | `studio.project.run_current` | `workerName`, `mode` in `generate`, `deploy`, `update`; current Create/Manage state must match. | `generate`: writes local project files only. `deploy`: writes local generated/config state and creates/updates the remote Worker in the exact Create account. `update`: publishes actual unsaved Manage edits to the existing Worker, remote-preflights and preserves provider secret; specific changes can trigger guarded runtime compatibility repair. | Yes. | Returns `workerName`, `status`, `url`, `accountId`. Poll timeout/cancel/partial result can be unknown/partial; action result omits detailed safe job events, verification statuses and stable operation ID. A deployed active version can still have incomplete readiness checks. Never retry automatically. |
@@ -307,13 +307,13 @@ All 18 existing discovery candidates were reviewed against the registered manife
 | `DISC-UC-006` | Retained, narrowed | Returns Worker/provider/model/knowledge mode/account metadata; revision metadata described in the manifest is not in the public handler result. |
 | `DISC-UC-007` | Retained, bounded | Underlying inventory can be complete, but Copilot returns only 25 Worker names and a clipped string; exact Account ID is required. |
 | `DISC-UC-008` | Retained | One exact Worker/account can be inspected; health is a bounded GET; only binding names/types are exposed. |
-| `DISC-UC-009` | Retained, narrowed | Links/imports local source from supported locations; it does not download/reconstruct source from Cloudflare. Copilot load explicitly uses `refresh:false`. |
+| `DISC-UC-009` | Retained, expanded | Load reuses a compatible local/legacy source or reconstructs a new local Factory project from verified deployed settings/content when the local folder is absent. It remains local-only and never deploys. |
 | `DISC-UC-010` | Retained, narrowed | Compares saved deployment fingerprint metadata, not file-level local-vs-remote source/Knowledge diff. |
 | `DISC-UC-011` | Retained, narrowed | Returns retained operation count and latest operation/status only, not full events, reasons or verification detail. |
 | `DISC-UC-012` | Retained as umbrella | It combines three materially different modes. New cases `DISC-UC-020`, `021` and `022` specify local generation, first deployment and managed update separately. |
 | `DISC-UC-013` | Retained | Deletes one exact local project copy only; revision/name checks apply; remote Worker remains online and unchanged. |
 | `DISC-UC-014` | Retained, narrowed | Starts an eligible isolated Test Lab Preview; requires process-level test key and existing deployed Worker; does not cover session chat/Inspector/end/recovery. |
-| `DISC-UC-015` | Retained, corrected | Multi-step discover/inspect/load works only with exact Account ID or one unambiguous account. Multiple-account choice cannot be resolved from current Copilot context/list result. |
+| `DISC-UC-015` | Retained, corrected | Discover/inspect/load works with an exact verified account. Load now rehydrates supported Factory-managed Workers remotely when local source is absent; unsupported/custom runtimes fail closed. |
 | `DISC-UC-016` | Retained, narrowed | Reviews metadata, fingerprint state and latest operation summary; it is not a full health check, source diff or root-cause diagnostic. |
 | `DISC-UC-017` | Retained as primary entry variant | Configure-form journey; navigation is conditional and the result is only local form prefill. |
 | `DISC-UC-018` | Deferred/merged into `DISC-UC-017` | Same goal and final state; only entry view differs. Stable ID and canonical QA mapping retained for traceability. |
@@ -358,11 +358,11 @@ All candidates below were discovered from the actual UI, host API and implementa
 | DISC-UC-043 | Review Falco usage, performance and operational alerts | proposed | P2 | GAP-OPERATIONS-INSIGHTS |
 | DISC-UC-044 | Clean up stale local project copies safely | proposed | P1 | GAP-STALE-LOCAL-CLEANUP, GAP-INVENTORY-SEARCH, GAP-ACCOUNT-RESOLUTION |
 | DISC-UC-045 | Manage Cloudflare connection profiles through Copilot | proposed | P2 | GAP-CONNECTION-MANAGEMENT, GAP-ACCOUNT-RESOLUTION |
-| DISC-UC-046 | Link a local Falco source folder when automatic discovery fails | proposed | P1 | GAP-SOURCE-LINKING-RECOVERY |
+| DISC-UC-046 | Manually import a customized or unsupported local Falco source folder | proposed | P1 | — |
 | DISC-UC-047 | Upgrade a Falco runtime safely | proposed | P1 | GAP-RUNTIME-UPGRADE, GAP-CONFIRMATION-DETAIL, GAP-JOB-DIAGNOSTICS |
 | DISC-UC-048 | Accept reviewed remote changes as the new Factory baseline | proposed | P1 | GAP-REMOTE-BASELINE-ACCEPTANCE, GAP-CONFIRMATION-DETAIL |
 | DISC-UC-049 | Delete a remote Cloudflare Worker through Copilot | unsupported | N/A | — |
-| DISC-UC-050 | Recover the exact original source code solely from a deployed Cloudflare Worker | unsupported | N/A | — |
+| DISC-UC-050 | Recover arbitrary custom source code solely from a deployed Cloudflare Worker | unsupported | N/A | — |
 | DISC-UC-051 | Clarify ambiguous local-versus-remote deletion requests | proposed | P0 | GAP-DELETE-INTENT-CLARIFICATION |
 | DISC-UC-052 | Stop and recover safely from unknown, partial or interrupted operation results | supported | P0 | — |
 | DISC-UC-053 | Protect credentials, secrets and binding values during Copilot operations | supported | P0 | — |
@@ -383,7 +383,7 @@ All candidates below were discovered from the actual UI, host API and implementa
 1. **Create and prepare a complete new Falco — `DISC-UC-019` (proposed).** This is the core onboarding outcome. It joins business intent, configuration, Knowledge, Actions, validation, generation and optional deployment. The current action can only prefill a small part of the form.
 2. **Generate local project files without deploying — `DISC-UC-020` (supported).** It is a safe local-first step that lets users inspect and iterate before Cloudflare changes.
 3. **Deploy a new Falco to an explicit account — `DISC-UC-021` (supported).** Deployment is a consequential operation that depends on exact account resolution, provider credentials and post-deploy verification.
-4. **Discover, inspect and link an existing remote Worker — `DISC-UC-015` (supported with an exact account).** This is the natural entry point for maintaining an existing installation and connecting it to local source.
+4. **Discover, inspect and load an existing remote Worker — `DISC-UC-015` (supported with an exact account).** Load reuses an existing local source or reconstructs a supported Factory-managed project from verified remote configuration/content when the local folder is absent. This is the natural entry point for maintaining an existing installation.
 5. **Review local project metadata, remote baseline and recent operation state — `DISC-UC-016` (supported, bounded).** Operators need to understand what exists before changing it; the current summary must not be mistaken for a full diagnostic.
 6. **Publish prepared Manage edits safely — `DISC-UC-022` (supported).** This is the central ongoing-maintenance workflow. It depends on real unsaved edits, remote preflight and secret preservation.
 7. **Diagnose a failed/partial/unknown deployment — `DISC-UC-026` (proposed).** A useful copilot must explain actual failure reasons and verification gaps before suggesting retry, rollback or recovery.
@@ -408,7 +408,7 @@ Other high-value journeys include first-deploy testing (`DISC-UC-032`), local-vs
 
 Current Copilot supports only the prefill and run_current steps. Preview and preflight routes exist but are not actions.
 
-### 6.2 Discover → verify account → discover Worker → inspect → link local source
+### 6.2 Discover → verify account → discover Worker → inspect → load local project
 
 1. List safe connection profile metadata.
 2. Verify the exact profile/account.
@@ -633,7 +633,7 @@ The catalog references 30 gaps, grouped as follows:
 | `GAP-HISTORY-BACKUP-CLONE` | Restore, backup download and clone actions | Medium |
 | `GAP-FRONTEND-KIT-EXPORT` | Verified frontend ZIP export/download handoff | Low |
 | `GAP-STALE-LOCAL-CLEANUP` | Guarded bulk stale-local cleanup | Medium |
-| `GAP-SOURCE-LINKING-RECOVERY` | Local file-picker source import action | Medium |
+| `GAP-SOURCE-LINKING-RECOVERY` | Remote-to-local rehydration for supported Factory-managed Workers | Resolved in Factory 1.12.2; arbitrary custom source remains unsupported |
 | `GAP-RUNTIME-UPGRADE` | Runtime plan/upgrade actions | Medium |
 | `GAP-REMOTE-BASELINE-ACCEPTANCE` | Explicit remote-baseline acceptance action | High |
 | `GAP-DELETE-INTENT-CLARIFICATION` | Mandatory clarification before ambiguous deletion | Blocker |
@@ -642,7 +642,7 @@ The catalog references 30 gaps, grouped as follows:
 
 ## 9. Important architectural observations
 
-1. **There are multiple action-description sources with contract drift.** `copilot/actions.manifest.js`, `copilot/ACTIONS_MANIFEST.json` and the QA `actions-manifest.json` agree on the same 14 action IDs and current action schemas. `copilot/ACTIONS.json` has the same 14 IDs but is stale: it allows unregistered `business`/`model` parameters for Create, marks `accountId` optional for discover/inspect/load (current schema requires it), and exposes old Create result fields. `docs/FALCO_STUDIO_COPILOT.md` also has inconsistent prose: it says 14 actions in one section and 13 pinned actions/handler registrations elsewhere. The runtime JS manifest and current JSON/QA action definitions were treated as authoritative. This was the discovery-time state; v1.11.3 resolves the stale legacy JSON by regenerating it from the canonical JavaScript source and adds release/test drift gates.
+1. **There are multiple action-description sources with contract drift.** `copilot/actions.manifest.js`, `copilot/ACTIONS_MANIFEST.json` and the QA `actions-manifest.json` agree on the same 14 action IDs and current action schemas. `copilot/ACTIONS.json` has the same 14 IDs but is stale: it allows unregistered `business`/`model` parameters for Create, marks `accountId` optional for discover/inspect/load (current schema requires it), and exposes old Create result fields. `docs/copilot/FALCO_STUDIO_COPILOT.md` also has inconsistent prose: it says 14 actions in one section and 13 pinned actions/handler registrations elsewhere. The runtime JS manifest and current JSON/QA action definitions were treated as authoritative. This was the discovery-time state; v1.11.3 resolves the stale legacy JSON by regenerating it from the canonical JavaScript source and adds release/test drift gates.
 2. **Instructions/Knowledge overstate account context.** They refer to selected remote Worker/account and verified account inventory being available to the Copilot, but `currentStudioCopilotContext()` does not inject the remote Workers panel account/Worker. `connections.list` returns profile summaries, not the accessible account catalogue.
 3. **Action parameter schemas are stricter than some prose.** `workers.discover`, `worker.inspect` and `worker.load` require `accountId` in the registered manifest/handler, despite instruction prose describing it as optional. `create.configure` only accepts name/provider.
 4. **Action results are intentionally small but too small for operations.** Result fields are mostly scalar strings/booleans/numbers. The handlers truncate inventory strings and discard safe job details. This is safe-by-default but limits diagnosis, full inventory and diff workflows.
@@ -771,7 +771,7 @@ Relationship metadata preserves the original IDs while clarifying: `DISC-UC-018`
 
 ## 15. Product specification v1.0 (draft)
 
-`../product-spec.json` and `../../../../docs/FALCO_STUDIO_COPILOT_PRODUCT_SPEC_v1.0.md` consolidate the proposed product boundaries, top 10 user journeys, scope dispositions, P0–P3 recommendations, engineering foundations and implementation initiatives. Every discovery record is mapped exactly once. All scope decisions remain `recommended`; the product spec approval state is `pending`. Priority is an engineering judgment, not measured user demand.
+`../product-spec.json` and `../../../docs/copilot/FALCO_STUDIO_COPILOT_PRODUCT_SPEC_v1.0.md` consolidate the proposed product boundaries, top 10 user journeys, scope dispositions, P0–P3 recommendations, engineering foundations and implementation initiatives. Every discovery record is mapped exactly once. All scope decisions remain `recommended`; the product spec approval state is `pending`. Priority is an engineering judgment, not measured user demand.
 
 Recommended scope dispositions are:
 - `copilot_core`: Copilot should own the outcome, subject to exact context, authorization and testable handlers.
@@ -787,3 +787,8 @@ The discovery audit found that `copilot/actions.manifest.js` and `copilot/ACTION
 ## V2 integration delta
 
 This package is the active v2 QA/integration revision for the recreated `falco-studio-copilot` Worker. It retains the prior 56 discovery IDs and 18 canonical QA use cases, but the executable action contract comes from the supplied frontend-kit export. The host bridge now supports optional business/model prefill and selected-account context for Worker discovery/loading. Product approval remains pending. The previous Worker deployment was deleted before recreation under the same name; its old QA package is archived under `falco-qa/archive/` and is not active.
+
+
+## Factory 1.12.2 — remote project rehydration
+
+`studio.worker.load` now reuses a compatible local/legacy source when available. If none exists, the local Studio host reads the exact deployed Worker settings and content, validates a recognized Factory runtime, single active version, supported bindings, Actions, Examples checksum and embedded/KV Knowledge, then generates a new local `.generated/<worker>` project and records the live remote baseline. This operation performs Cloudflare reads only; it never deploys or changes the remote Worker. Generated deployments carry non-secret Factory/runtime version and runtime-manifest fingerprint bindings for future recovery. Secret values and arbitrary custom runtime edits are not recoverable; unknown/custom runtime or bindings fail closed.

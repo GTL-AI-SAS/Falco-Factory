@@ -19,3 +19,12 @@ falco-launcher-*.exe
 # Falco QA run reports are generated artifacts; keep the directory marker only.
 falco-qa/*/reports/*.json
 !falco-qa/*/reports/.gitkeep
+
+# Local/editor scratch artifacts (never part of a source release).
+*.bak
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+coverage/
+test-results/

@@ -1547,9 +1547,10 @@
         "selectedConnection": "demo-atlas",
         "verified": true,
         "discoveredWorker": "falco-olive",
-        "inspectedWorker": "falco-olive"
+        "inspectedWorker": "falco-olive",
+        "localSourcePresent": false
       },
-      "user": "Link the already inspected falco-olive into my local source directory.",
+      "user": "Link the already inspected falco-olive locally.",
       "steps": [
         {
           "action": {
@@ -1568,12 +1569,13 @@
               "folder": "falco-olive",
               "status": "loaded",
               "remoteResourcesChanged": false
-            }
+            },
+            "message": "The local Factory project was reconstructed from verified deployed settings and content. No Cloudflare resources were changed."
           }
         }
       ],
-      "finalReply": "falco-olive was linked locally in folder falco-olive. The Cloudflare Worker was not modified.",
-      "lesson": "After exact target verification and explicit confirmation, report local import only.",
+      "finalReply": "falco-olive was reconstructed into a new local Factory project from its verified deployed configuration and editable content. Cloudflare was read only; no Worker or deployment was modified.",
+      "lesson": "When no local source exists, load may reconstruct a Factory-managed project from verified remote configuration/content. Do not claim arbitrary custom code or secret values were recovered; stop on unknown runtime or unsupported bindings.",
       "outcome": "reply"
     },
     {
@@ -1619,8 +1621,8 @@
           }
         }
       ],
-      "finalReply": "falco-costa quedó vinculado localmente en la carpeta falco-costa. No se modificó Cloudflare.",
-      "lesson": "A completed load terminates the operation; never repeat it.",
+      "finalReply": "falco-costa was linked locally in the folder falco-costa. This reused its existing local Factory source; no remote refresh or Cloudflare modification occurred.",
+      "lesson": "Distinguish reusing an existing local source from remote reconstruction. A successful load does not imply that existing local files were refreshed.",
       "outcome": "reply"
     },
     {
