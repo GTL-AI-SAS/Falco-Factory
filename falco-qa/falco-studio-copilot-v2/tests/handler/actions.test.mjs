@@ -7,10 +7,24 @@ import { normalizeActions } from '../../../../frontend-kit-template/actions/acti
 const actions = normalizeActions(falcoActions);
 const ACCOUNT = 'a'.repeat(32);
 
-test('v2 host handler registry exactly matches the 14-action frontend-kit contract', () => {
+test('v2 host handler registry exactly matches the 15-action frontend-kit contract', () => {
   const handlers = createStudioCopilotHandlers({ api:async()=>({}) });
   assert.deepEqual(Object.keys(handlers).sort(), actions.map(item=>item.id).sort());
-  assert.equal(actions.length,14);
+  assert.equal(actions.length,15);
+});
+
+
+test('semantic UI navigation delegates only bounded text/scope/expand parameters to the local Studio navigator',async()=>{
+  let received;
+  const handlers=createStudioCopilotHandlers({api:async()=>({}),navigateTo:async params=>{
+    received=params;
+    return {ok:true,data:{label:'Production Qualification',view:'manage',navigationStatus:'fallback',expanded:false},message:'Located the visible parent section.'};
+  }});
+  const result=await handlers['studio.ui.navigate_to']({target:' LIVE TEST OPERATIONS ',scope:'Manage',expand:false});
+  assert.deepEqual(received,{target:'LIVE TEST OPERATIONS',scope:'Manage',expand:false});
+  assert.equal(result.ok,true);
+  assert.equal(result.data.navigationStatus,'fallback');
+  assert.equal((await handlers['studio.ui.navigate_to']({target:'x'.repeat(121)})).code,'navigation_target_invalid');
 });
 
 test('v2 Create handler forwards business/model and returns the declared scalar readiness fields', async () => {

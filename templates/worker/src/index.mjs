@@ -1,3 +1,4 @@
+import {emitChatTelemetry,runtimeTelemetry} from './telemetry.mjs';
 import { normalizeExamples, retrieveExamples, assertExampleBudget, examplesAreDefault } from './examples.mjs';
 import { falcoExamplesJson } from './examples-data.mjs';
 import { askProvider } from './providers/index.mjs';
@@ -15,8 +16,9 @@ const MAX_HISTORY = 8;
 const MAX_HISTORY_ITEM = 1000;
 const MAX_REPLY = 4000;
 const WORKFLOW_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const RUNTIME_VERSION = '1.13.0';
+const RUNTIME_VERSION = '1.14.0';
 let examplesCache;
+function logError(env,level,event){if(!env.FALCO_TELEMETRY_CONFIG||runtimeTelemetry(env)?.capture.errors)console[level](JSON.stringify(event));}
 async function readExamples(env,actions){
   const key=JSON.stringify(actions),expected=env.FALCO_EXAMPLES_SHA;
   if(examplesCache?.key===key&&examplesCache.expected===expected)return examplesCache.library;
@@ -129,7 +131,7 @@ export default {
         if (budgetConfig(env.FALCO_BUDGET) && !budgetStub(env)) throw new Error('missing_budget');
       } catch (failure) {
         const code = failure instanceof ActionConfigurationError ? 'invalid_action_configuration' : 'invalid_budget_configuration';
-        console.warn(JSON.stringify({ event: 'falco_configuration_failure', code }));
+        logError(env,'warn',{event:'falco_configuration_failure',code});
         return responseJson({ status: 'degraded', service: 'falco', error: code, runtimeVersion: RUNTIME_VERSION }, 503, cors);
       }
       const fallback = fallbackStatus(env);
@@ -152,7 +154,7 @@ export default {
     if (!payload) return error('invalid_chat_payload', 400, cors);
     const requestId = crypto.randomUUID();
     const diagnosticHeaders = { ...cors, 'X-Falco-Request-Id': requestId };
-    let exampleDiagnostics, providerDiagnostics;
+    let exampleDiagnostics, providerDiagnostics, proposedActionId, telemetryReply;
     let limits, meter, reservation, usage, providerAttempts = 0, fallbackAttempts = 0, fallbackSuccesses = 0, kvReads = 0, status = 'internal_error';
     try {
       limits = budgetConfig(env.FALCO_BUDGET);
@@ -222,8 +224,9 @@ export default {
         ...(providerDiagnostics.fallbackReason?{'X-Falco-Fallback-Reason':providerDiagnostics.fallbackReason}:{}) } : diagnosticHeaders;
       if (actions.length) {
         const result = outcome.value;
+        proposedActionId=result.action?.id;telemetryReply=String(result.reply).slice(0,MAX_REPLY);
         if (result.action && interactiveAction(actions.find(a => a.id === result.action.id)) && actionProtocol < 2) {
-          status = 'ok';
+          status = 'ok';telemetryReply=undefined;proposedActionId=undefined;
           return responseJson({reply:'Esta acción necesita la versión actualizada del asistente de la página. Actualiza el frontend kit antes de enviar la solicitud.'},200,providerHeaders);
         }
         status = 'ok';
@@ -232,6 +235,7 @@ export default {
           ...(providerDiagnostics?{providerDiagnostics}:{}) },200,providerHeaders);
       }
       status = 'ok';
+      telemetryReply=String(outcome.value).slice(0,MAX_REPLY);
       return responseJson({ reply:String(outcome.value).slice(0,MAX_REPLY), ...(providerDiagnostics?{providerDiagnostics}:{}) },200,providerHeaders);
     } catch (err) {
       // Safe structured metadata only; never log inputs, instructions, credentials,
@@ -242,7 +246,7 @@ export default {
       }
       if (err instanceof KnowledgeUnavailableError) {
         status = 'knowledge_unavailable';
-        console.warn(JSON.stringify({ event:'falco_knowledge_unavailable', requestId }));
+        logError(env,'warn',{event:'falco_knowledge_unavailable',requestId});
         return responseJson({error:'knowledge_unavailable', message:'El conocimiento del asistente no está disponible temporalmente.', requestId, retryable:true}, 503, diagnosticHeaders);
       }
       if (err instanceof ProviderError) {
@@ -251,11 +255,11 @@ export default {
         providerAttempts = providerDiagnostics?.attempts?.filter(attempt=>attempt.attempted!==false).length ?? providerAttempts;
         fallbackAttempts = providerDiagnostics?.attempts?.filter(attempt=>attempt.fallback&&attempt.attempted!==false).length ?? fallbackAttempts;
         fallbackSuccesses = providerDiagnostics?.fallbackUsed ? 1 : 0;
-        console.warn(JSON.stringify({ event:'falco_provider_failure', requestId,
+        logError(env,'warn',{ event:'falco_provider_failure', requestId,
           provider:['mock','gemini','openai','anthropic'].includes(env.PROVIDER) ? env.PROVIDER : 'unknown',
-          code:err.code, upstreamStatus:err.upstreamStatus, reason:err.reason,
+          code:err.code, upstreamStatus:err.upstreamStatus, reason:err.reason, quotaType:err.quotaType??null,
           fallbackAttempted:providerDiagnostics?.fallbackAttempted===true, fallbackUsed:providerDiagnostics?.fallbackUsed===true,
-          fallbackReason:providerDiagnostics?.fallbackReason??null, attempts:providerDiagnostics?.attempts??[] }));
+          fallbackReason:providerDiagnostics?.fallbackReason??null, attempts:providerDiagnostics?.attempts??[] });
         return responseJson({ ...providerFailurePayload(err,requestId),
           ...(providerDiagnostics?{providerDiagnostics, fallback:{attempted:providerDiagnostics.fallbackAttempted,
             used:providerDiagnostics.fallbackUsed,reason:providerDiagnostics.fallbackReason??null,skipped:providerDiagnostics.fallbackSkipped??null,
@@ -263,20 +267,16 @@ export default {
           ...diagnosticHeaders, ...(err.retryAfter?{'Retry-After':String(err.retryAfter)}:{})
         });
       }
-      console.error(JSON.stringify({ event:'falco_internal_failure', requestId }));
+      logError(env,'error',{event:'falco_internal_failure',requestId});
       return responseJson({ error:'internal_error', message:'Falco no pudo procesar la solicitud.', requestId, retryable:false }, 500, diagnosticHeaders);
     } finally {
       const timing = Date.now() - started;
-      if (env.FALCO_TELEMETRY === 'true') console.log(JSON.stringify({ event:'falco_chat',requestId,status,latencyMs:timing,kvReads,
-        ...(exampleDiagnostics?{examples:exampleDiagnostics}:{}),...(usage?{inputTokens:usage.input,outputTokens:usage.output}:{}),
-        ...(providerDiagnostics?{provider:providerDiagnostics.primaryProvider,model:providerDiagnostics.primaryModel,finalProvider:providerDiagnostics.finalProvider,
-          fallbackEnabled:providerDiagnostics.fallbackEnabled,fallbackAttempted:providerDiagnostics.fallbackAttempted,fallbackUsed:providerDiagnostics.fallbackUsed,
-          fallbackReason:providerDiagnostics.fallbackReason??null,providerAttempts:providerDiagnostics.attempts}: {}) }));
+      emitChatTelemetry(env,{requestId,status,runtimeVersion:RUNTIME_VERSION,latencyMs:timing,kvReads,usage,examples:exampleDiagnostics,providers:providerDiagnostics,workflowId:payload.workflowId,workflowStep:payload.workflowStep,proposedActionId,reportedActionId:payload.actionResult?.action?.id,message:payload.message,reply:telemetryReply});
       if (reservation?.allowed) {
         const record = meter.record({ period:reservation.period,status,timing,usage,kvReads,breakerSeconds:limits.breakerSeconds,
           providerAttempts,fallbackAttempts,fallbackSuccesses,logicalRequests:1,
           quotaEvents:providerDiagnostics?.attempts?.filter(attempt=>attempt.errorCode==='provider_rate_limited').length??(status==='provider_rate_limited'?1:0) })
-          .catch(() => console.warn(JSON.stringify({ event: 'falco_meter_failure', requestId })));
+          .catch(() => logError(env,'warn',{event:'falco_meter_failure',requestId}));
         // A quota event must update the circuit breaker before responding.
         if (status === 'provider_rate_limited' || !context?.waitUntil) await record;
         else context.waitUntil(record);

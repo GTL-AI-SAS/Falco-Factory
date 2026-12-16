@@ -1,0 +1,20 @@
+# Release L — Falco Factory 1.12.8 (candidato parcial)
+
+Base: ZIP 1.12.7 Release K entregado el 2026-12-05. Esta revisión no equivale a remediación completa ni a aceptación manual. No se modificaron Workers, cuentas, routing ni claves remotas. Protocolo 3 y 14 contratos conservados; runtime Worker sin bump porque no se cambió su implementación. Launcher EXE original preservado; su versión interna 1.8.0.0 no fue recompilada. El CMD lee la versión de package.json. Requiere retest en Windows.
+
+## Cambios
+- Normalización explícita de Legacy default, rechazo de cuenta discordante y preservación de selección vacía.
+- Cancelación local termina sin llamada de continuación; estados terminales explícitos; preconfirmación de configuración desde otra vista y comprobaciones de borrador de generación.
+- Protección de proveedor/modelo de borrador, identidad de confirmaciones Create y delete local; mensajes específicos de modelo ausente y efecto local/remoto.
+- Conteo de tokens auxiliar silencioso ante fallos, coalescing; carga automática de catálogo tras entrada de clave (cuatro selectores); feedback de permisos y sonidos.
+- Instructions y Knowledge ES ajustados, Examples ES 1.1.1 (90 ejemplos, 18 casos, 15 aprobados / 3 draft), acciones idénticas.
+
+## Instalación segura y rollback
+1. No usar para producción aún. Rotar credenciales expuestas según SEC-001 y registrar versiones/hashes. Respaldar instalación 1.12.7, proyectos locales, configuración y launcher en almacenamiento protegido. Nunca compartir claves ni ficheros locales de conexión.
+2. Extraer ZIP en una carpeta nueva, verificar SHA-256 e integridad. No sobrescribir el árbol activo. Instalar dependencias fijadas por lockfile con `npm ci` en una máquina autorizada (Node >=22.12.0). Para browser E2E instalar Chromium de Playwright conforme a la guía de instalación. Ejecutar `npm run check` y `npm run falco:qa:browser:v2`; si el navegador no está disponible, los skips no son PASS.
+3. Ejecutar `Falco Studio.exe` o `main.cmd` en Windows y comprobar banner/CLI/footer; registrar versión de fichero EXE por separado. Mantener el Worker de producción sin modificaciones. Usar fixtures, cuenta de pruebas, claves dedicadas y un Copilot de prueba con configuración explícita del endpoint/allowlist conforme a documentación; el ZIP mantiene endpoint canónico de producción, no iniciar chats de prueba contra él accidentalmente. No habilitar Preview URLs ni desplegar automáticamente.
+4. Los archivos `copilot/WORKER_INSTRUCTIONS.md`, `WORKER_KNOWLEDGE.md`, `ACTIONS.json`, `examples.es.json` son candidatos de instalación explícita y coordinada. No se cargaron en Worker alguno. Si se usa un Worker de prueba, ajustar su identidad/configuración y proxy de forma revisada antes de cualquier llamada. El manifiesto de acciones no cambió; verificar paridad y health sin inferir estado remoto.
+5. Rollback: cerrar Studio candidato, volver a iniciar instalación 1.12.7 respaldada y restaurar copias locales únicamente tras confirmar que no se perderán cambios. Este candidato no realizó cambios remotos, no se necesita rollback remoto por esta tarea. No borrar proyectos ni restaurar producción automáticamente.
+
+## Evidencia y límites
+`npm run check` completado: 522 tests, 521 pass, 0 fail, 1 skip (launcher nativo); suite contract 18/18, handler 7/7, simulate 18/18; validación QA/manifest y bibliotecas EN/ES. Cinco pruebas nuevas. En primera ejecución tras bump de Examples fallaron dos expectativas de versión antigua; se actualizaron a 1.1.1 y se repitió la suite completa, PASS. Browser E2E: 0 pass, 10 skip, Playwright no instalado; comando rechaza QA completa. Sin prueba live de Gemini, fallback, cuenta, Windows o escritura/Preview. El handoff QA incluye matriz de 32 findings y 15 regresiones sin cerrar retests. Pendientes: FMT-015/016 (telemetría/benchmark), FMT-021/022/030 (contratos nuevos), FMT-023 (alcance no autorizado), y las limitaciones de las mitigaciones restantes. No constituye una release final lista para producción.

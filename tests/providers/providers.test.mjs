@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { openaiProvider } from '../../templates/worker/src/providers/openai.mjs';
 import { geminiProvider } from '../../templates/worker/src/providers/gemini.mjs';
 import { anthropicProvider } from '../../templates/worker/src/providers/anthropic.mjs';
-import { ProviderError } from '../../templates/worker/src/providers/shared.mjs';
+import { ProviderError, retryAfterSecondsFromHeaders } from '../../templates/worker/src/providers/shared.mjs';
 import { withDeploymentSecret } from '../../lib/cloudflare/deploy.mjs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 const context = { instructions:'Business FAQ text', history:[{role:'user',content:'Hi'},{role:'assistant',content:'Hello'}], message:'Open today?' };
 test('OpenAI Responses API request and output normalization', async () => {
@@ -68,7 +70,14 @@ test('primary and fallback credentials are written together as separate temporar
     secretFile=args[1];
     const payload=JSON.parse(await fs.readFile(secretFile,'utf8'));
     assert.deepEqual(payload,{GEMINI_API_KEY:'primary-secret',FALLBACK_API_KEY:'fallback-secret'});
-    const stat=await fs.stat(secretFile);assert.equal(stat.mode&0o777,0o600);
+    const stat=await fs.stat(secretFile);assert.ok(stat.isFile());
+    if(process.platform==='win32'){
+      // Windows does not expose POSIX 0600 mode bits through stat/chmod. The secret file
+      // must instead live inside the unique directory created by mkdtemp inside the OS temp root.
+      const relative=path.relative(os.tmpdir(),secretFile);
+      assert.ok(relative&&!relative.startsWith('..')&&!path.isAbsolute(relative));
+      assert.match(path.basename(path.dirname(secretFile)),/^falco-deploy-/);
+    }else assert.equal(stat.mode&0o777,0o600);
     return 'uploaded';
   },'fallback-secret');
   assert.equal(result,'uploaded');
@@ -80,7 +89,31 @@ test('Provider error body never escapes and 429 is normalized', async () => {
     fetcher: async () => new Response('Sensitive upstream details', { status:429 }) }),
     e => e instanceof ProviderError && e.code === 'provider_rate_limited' && e.status === 503 && !e.message.includes('Sensitive'));
 });
+test('provider 429 exposes only allowlisted quota-window classification and Retry-After',async()=>{
+  await assert.rejects(geminiProvider({...context,env:{GEMINI_API_KEY:'PRIVATE',MODEL:'gemini-3.5-flash-lite'},fetcher:async()=>{
+    return Response.json({error:{status:'RESOURCE_EXHAUSTED',message:'PRIVATE UPSTREAM MESSAGE',details:[{
+      '@type':'type.googleapis.com/google.rpc.QuotaFailure',violations:[{quotaId:'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]
+    }]}},{status:429,headers:{'Retry-After':'3600'}});
+  }}),error=>{
+    assert.equal(error.code,'provider_rate_limited');assert.equal(error.quotaType,'daily');assert.equal(error.retryAfter,3600);
+    assert.equal(error.message.includes('PRIVATE'),false);return true;
+  });
+  await assert.rejects(openaiProvider({...context,env:{OPENAI_API_KEY:'PRIVATE',MODEL:'gpt-5.4-mini'},fetcher:async()=>{
+    return Response.json({error:{type:'insufficient_quota',message:'PRIVATE BILLING DETAIL'}},{status:429});
+  }}),error=>{
+    assert.equal(error.quotaType,'exhausted');assert.equal(error.message.includes('PRIVATE'),false);return true;
+  });
+});
+
 test('Provider empty response becomes a controlled error', async () => {
   await assert.rejects(geminiProvider({ ...context, env:{GEMINI_API_KEY:'PRIVATE',MODEL:'gemini-3.5-flash-lite'},
     fetcher: async () => Response.json({ candidates:[] }) }), /provider_empty_response/);
+});
+
+
+test('Retry-After accepts both delta-seconds and HTTP-date values',()=>{
+  const now=Date.UTC(2026,11,5,12,0,0);
+  assert.equal(retryAfterSecondsFromHeaders(new Headers({'Retry-After':'90'}),now),90);
+  assert.equal(retryAfterSecondsFromHeaders(new Headers({'Retry-After':new Date(now+120_000).toUTCString()}),now),120);
+  assert.equal(retryAfterSecondsFromHeaders(new Headers({'Retry-After':'not-a-date'}),now),null);
 });

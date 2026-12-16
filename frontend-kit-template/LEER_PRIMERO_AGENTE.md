@@ -102,3 +102,8 @@ node falco-qa/cli.mjs browser --worker falco-nombre
 ```
 
 Los tests de contrato y simulación no llaman modelos. Los E2E usan `/chat` y APIs mock por defecto. Las evaluaciones live están separadas y nunca deben ejecutarse automáticamente: requieren target staging/aislado, suite, presupuesto obligatorio, `--confirm-live` y escribir el nombre exacto del Worker en terminal interactiva. Nunca agregues live QA a `npm test`, build o deploy.
+
+
+## Factory qualification delivery (mandatory)
+
+Create and deliver a reviewed `TESTS.json` for this Falco using [QUALIFICATION_TESTS_GUIDE.md](QUALIFICATION_TESTS_GUIDE.md), `QUALIFICATION_TESTS.schema.json` and `TESTS.example.json`. This is separate from the portable QA suite. Derive tests from approved use cases and the exact action manifest; include positive, cancellation, negative and manual evidence cases. Do not ship the example as approved evidence or invent capabilities.

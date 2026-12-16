@@ -1,16 +1,39 @@
 # Falco Factory Studio
 
-**Version 1.12.7 · Release K Copilot contract parity and Studio acceptance fixes**
+**Version 1.12.39 · Release AQ — Expandable manual acceptance instructions for founder-led QA**
 
 Falco Factory creates, configures, tests and manages Cloudflare Worker assistants. Studio is the local application; the Worker runtime and the portable frontend Integration Kit are separate deliverables generated from this source.
 
 ## Start here
 
+- [Release AQ — Founder-first qualification UI](docs/releases/RELEASE_1.12.39.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.39.md)
+- [Release AO — Live resume browser regression harness fix](docs/releases/RELEASE_1.12.37.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.37.md)
+- [Release AN — exact-parameter mismatch diagnostics](docs/releases/RELEASE_1.12.36.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.36.md)
+- [Release AM — Live AI resume authorization form recovery](docs/releases/RELEASE_1.12.35.md)
+
+- [Release AL — exact alternative assertions for qualification](docs/releases/RELEASE_1.12.34.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.34.md) · [Authoring guide](docs/qa/ALTERNATIVE_ASSERTIONS.md)
+- [Release AK — exact, backup-protected local runtime migration](docs/releases/RELEASE_1.12.33.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.33.md) · [Local-only repair guide](docs/guides/LOCAL_RUNTIME_REPAIR_1.12.33.md)
+- [Release AJ — Live AI qualification reliability and resume fixes](docs/releases/RELEASE_1.12.32.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.32.md)
+- [Release AI — Windows DPAPI subprocess lifecycle and qualification timeout fix](docs/releases/RELEASE_1.12.31.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.31.md)
+- [Release AH — Windows DPAPI credential round-trip and Technical Gate fix](docs/releases/RELEASE_1.12.30.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.30.md)
+- [Release AG — secure Live resume profile](docs/releases/RELEASE_1.12.29.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.29.md)
+- [Release AF — complete Live AI checkpoint recovery](docs/releases/RELEASE_1.12.28.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.28.md)
+- [Release AE — flaky scenario retry policy](docs/releases/RELEASE_1.12.27.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.27.md)
+- [Release AD — provider-outage recovery and Studio UI fixes](docs/releases/RELEASE_1.12.26.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.26.md)
+
+- [Release AC — semantic evaluator and frontend qualification standard](docs/releases/RELEASE_1.12.25.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.25.md)
+
+- [Release AB — complete Live AI evidence and targeted diagnostics](docs/releases/RELEASE_1.12.24.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.24.md)
+- [Release AA — Live qualification diagnosis and cancellation quality](docs/releases/RELEASE_1.12.23.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.23.md) · [Previous pacing and cancellation guide](docs/guides/LIVE_AI_PACING_AND_CANCELLATION.md)
+- [Release X notes — runtime compatibility](docs/releases/RELEASE_1.12.20.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.20.md) · [Local-only runtime repair guide](docs/guides/LOCAL_RUNTIME_REPAIR_1.12.20.md)
+
+- [Release W notes — Create/Edit redesign](docs/releases/RELEASE_1.12.19.md) · [Field inventory](docs/qa/CREATE_EDIT_FIELD_INVENTORY_v1.12.19.md) · [Manual retest guide](docs/qa/CREATE_EDIT_UI_MANUAL_RETEST_v1.12.19.md)
 - Windows: extract the complete ZIP to a new directory and open **Falco Studio.exe** (or `main.cmd`). Requires Node.js 22.12.0 or newer.
 - Developer: `npm ci`, then `npm run falco:ui`.
 - Upgrading an existing installation? Read [INSTALL.md](INSTALL.md) before moving local projects or authentication settings.
 - Deleted a local project? **Manage → Load Worker** can reconstruct supported Factory-managed Falcos from verified Cloudflare settings and content without deploying or modifying the remote Worker.
 - Coding agents: read [AGENTS.md](AGENTS.md) before changing code.
+- [Release M / Qualification candidate](docs/releases/RELEASE_M_QUALIFICATION.md) — configurable telemetry, Explorer MVP, local qualification gates and guarded preview promotion; remaining limitations documented.
 - [Release K notes](docs/releases/RELEASE_K.md) — Copilot action contract parity, accurate Studio versioning, Examples metadata, capacity precision and proposal-rejection messaging.
 - [Release J notes](docs/releases/RELEASE_J.md) — continuation timeout recovery, ordered fallback credential wiring, workflow step accounting and diagnostics.
 - [Release I notes](docs/releases/RELEASE_I.md) — baseline orchestration recovery and ordered provider failover.

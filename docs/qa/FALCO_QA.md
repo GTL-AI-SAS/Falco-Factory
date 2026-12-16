@@ -8,7 +8,7 @@ Falco Factory maintains a source-controlled QA package for each integrated Falco
 |---|---|---|---|
 | `falco-studio-copilot` | Active recreated Worker | `falco-qa/falco-studio-copilot-v2/` | Worker name was reused after the previous deployment was deleted; health/protocol still requires verification |
 
-The v2 package contains 14 actions, 18 canonical use cases (15 approved, 3 draft), 18 deterministic fixtures, 56 discovery records, 30 capability gaps, and a draft product specification. The 56 discovery records are carried forward from the v1 source-backed baseline; the v2 account-context and Create-form deltas are documented separately. Discovery/product approval remains pending.
+The v2 package contains 15 actions, 18 canonical use cases (15 approved, 3 draft), 18 deterministic fixtures, 56 discovery records, 30 capability gaps, and a draft product specification. The 56 discovery records are carried forward from the v1 source-backed baseline; the v2 account-context and Create-form deltas are documented separately. Discovery/product approval remains pending.
 
 ## Responsibilities
 
@@ -105,6 +105,25 @@ npx playwright install chromium
 ```
 
 If Playwright or Chromium is unavailable, browser tests are marked skipped. An entirely skipped browser suite is not counted as a successful full QA run.
+
+## Studio Production Qualification — local Live AI gate
+
+This gate is distinct from the deployed-Worker live evaluation described below. It runs the saved local Falco configuration against the real primary model and, when enabled, its configured fallback providers. Action results are synthetic: the test verifies model reasoning and action selection without invoking host handlers or changing Cloudflare resources.
+
+Run it from **Manage → Quality & Observability → Production Qualification → Run live AI gate** after Technical Qualification passes. Studio checks the local process for the required primary and fallback credentials. A credential dialog asks for any missing keys, shows only whether an existing key is available (never its value), requires the exact Worker name and a bounded request cap, and requires explicit authorization before starting real provider calls.
+
+Entered keys are submitted only to the authenticated loopback Studio endpoint and passed to the qualification subprocess in a restricted environment containing the OS/runtime allowlist plus only the selected primary and configured fallback provider keys. Unrelated process variables, Cloudflare credentials and Studio session tokens are not inherited. Keys are not placed in command arguments, browser storage, project configuration or qualification reports. Captured output is redacted before display/persistence, and transient references are cleared after preflight/run completion. Remote Cloudflare Worker secrets are never retrieved.
+
+Direct CLI invocation remains supported, but requires the provider-specific keys to be present in that terminal's environment before running `npm run falco:qualify -- live <folder> <worker> <max-chat-requests>`.
+
+
+### Live AI request pacing, retries and resume
+
+The Studio Live AI runner serializes provider requests: only one provider HTTP request is in flight at a time. The default minimum interval is 60 seconds; operators can select 15, 30, 60, 120 seconds or a custom interval up to 600 seconds. Pacing applies to every actual provider attempt, including primary requests, fallback requests/probes and retries. The request cap counts actual attempts, not logical chat messages.
+
+HTTP 429 responses are handled using the provider's `Retry-After` value (delta seconds or HTTP-date) when present, otherwise bounded exponential backoff based on the configured interval. Up to five retries can be selected. Daily, monthly and exhausted quota classifications stop automatic retries immediately; waiting cannot restore an exhausted quota. Provider-specific cooldowns are retained when the runtime falls back to another provider. Fallback qualification uses synthetic primary/preceding-tier failures; only the real request to each target fallback tier consumes provider budget and pacing.
+
+Long runs expose progress and Pause, Resume and Cancel controls. The local checkpoint stores only the Worker name, artifact/suite/provider-configuration fingerprints, passing scenario IDs/results summaries, request counts, last-request timestamps and provider cooldown timestamps. It never stores credentials or prompts. Resume is offered only for an interrupted run whose Worker, candidate artifact, suite and provider configuration still match exactly; only previously passing scenarios are reused, while the interrupted scenario is rerun. Reasoning/response-quality failures make a checkpoint ineligible for resume. The checkpoint is local under `.falco-operations/qualification-runs/<folder>/live-checkpoint.json` and is removed after a fully successful Live AI gate.
 
 ## Live evaluation gate
 

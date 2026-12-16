@@ -107,6 +107,25 @@ test('confirmation lifecycle: mismatched actionRequestId is rejected before work
   assert.equal(continued,0);
 });
 
+test('confirmation lifecycle: declined or expired action results terminate locally without model continuation',async()=>{
+  const message='Confirmation was declined; no operation was executed.';
+  let completions=0;
+  const abandoned=[];
+  const result=await runSequentialActionWorkflow({
+    action:demoAction,
+    requestId:REQUEST,
+    execute:async(current,id)=>({result:{requestId:id,action:current,status:'cancelled',message}}),
+    complete:async()=>{completions++;throw new Error('Cancelled actions must not request model continuation.');},
+    abandon:async(value)=>{abandoned.push(value);}
+  });
+  assert.equal(result.status,'stopped');
+  assert.equal(result.reply,message);
+  assert.equal(completions,0);
+  assert.equal(abandoned.length,1);
+  assert.equal(abandoned[0].status,'cancelled');
+  assert.equal(abandoned[0].requestId,REQUEST);
+});
+
 test('confirmation lifecycle: successful confirmation continues to the next validated action',async()=>{
   const next={id:'studio.project.run_current',params:{workerName:'falco-second-test',mode:'generate'}};
   let executions=0,completions=0;

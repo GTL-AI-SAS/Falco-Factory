@@ -1,0 +1,41 @@
+FALCO FACTORY v1.12.33 + UI INTELLIGENCE v1
+FULL FACTORY OVERLAY PACKAGE
+
+This archive contains the complete Falco Factory v1.12.33 source tree with
+Falco Copilot UI Intelligence v1 integrated. Archive paths are relative to
+the Factory root (there is no enclosing folder).
+
+OVERLAY INSTALLATION
+1. Close Falco Studio and stop any running Factory/QA processes.
+2. Make a full backup copy of your current Factory directory for rollback.
+3. Extract this ZIP directly into your existing Falco-Factory directory.
+4. When Windows asks, choose Replace the files in the destination.
+5. Do NOT delete or replace your private/local state. This archive intentionally
+   excludes .generated, .falco-connections.json, .falco-operations,
+   .falco-test-lab, .wrangler, .env*, .dev.vars, node_modules, .git, dist,
+   build, and generated QA/browser reports. Existing copies of those items
+   remain in your directory.
+6. From the Factory root, run: npm ci
+7. Run: npm run check
+8. Install Chromium if needed: npx playwright install chromium
+9. Restart Studio and verify the existing falco-studio-copilot project.
+10. Back up its current Actions, Instructions, Knowledge, Examples and Tests.
+    Then re-import the matching files from falco_configuration/.
+11. Run the local navigation/browser acceptance tests before considering any
+    remote configuration save or deployment.
+
+IMPORTANT
+- This package does not deploy or modify any Cloudflare Worker.
+- Keep the existing Worker name, account, connections and credentials.
+- The new action studio.ui.navigate_to requires both this Factory host code
+  and the matching Copilot configuration in falco_configuration/.
+- Previous Live AI qualification checkpoints are not compatible with the
+  changed action manifest and qualification suite. Retain old reports for
+  history and start a fresh run after importing the new configuration.
+- The UI navigation use case remains draft pending full Windows Studio/browser
+  acceptance. Do not treat local unit tests as full production qualification.
+
+PACKAGE BASE
+Falco Factory v1.12.33 / Release AK source archive, integrated with the
+UI Intelligence v1 source/configuration changes documented in:
+docs/releases/RELEASE_UI_INTELLIGENCE_V1.md

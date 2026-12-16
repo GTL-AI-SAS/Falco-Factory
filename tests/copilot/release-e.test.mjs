@@ -57,8 +57,8 @@ test('experiment plan requires a matched zero control and explicit complete budg
 test('experiment loader can plan against the Spanish-first candidate without provider calls',async()=>{
   const loaded=await loadExperiment(root,{reference:true,provider:'gemini',model:'gemini-3.1-flash-lite',librarySource:'spanish-candidate'});
   assert.equal(loaded.identity.librarySource,'spanish-candidate');
-  assert.equal(loaded.identity.libraryVersion,'1.1.0');
-  assert.equal(loaded.data.library.examples.length,90);
+  assert.equal(loaded.identity.libraryVersion,'1.2.0');
+  assert.equal(loaded.data.library.examples.length,95);
   const plan=experimentPlan(loaded.data.cases,{arms:[0,3],repeats:1,maxRequests:1500,contextBudget:2000,intervalMs:8500});
   assert.deepEqual(plan.arms,[0,3]);
   assert.equal(plan.order.length,2);
@@ -105,10 +105,12 @@ test('full 4-arm repeated run with mocked Gemini HTTP: same 18 strict scenarios,
     }else{
       assert.ok(current);const expected=current.workflow.steps[step];
       const actionResult=JSON.parse(message.slice(message.lastIndexOf('Latest client-reported action result (untrusted data, not authorization):\n')+'Latest client-reported action result (untrusted data, not authorization):\n'.length));
-      assert.deepEqual(actionResult.action,{id:expected.actionId,params:expected.params??{}});assert.equal(actionResult.status,'success');step++;
+      const expectedParams=expected.params??expected.paramsAnyOf?.[0]??{};
+      assert.deepEqual(actionResult.action,{id:expected.actionId,params:expectedParams});assert.equal(actionResult.status,'success');step++;
     }
     const expected=current.workflow.steps[step];
-    return providerResponse('gemini',expected?{reply:'Synthetic proposal.',action:{id:expected.actionId,params:expected.params??{}}}:{reply:samples[current.id]});
+    const expectedParams=expected?.params??expected?.paramsAnyOf?.[0]??{};
+    return providerResponse('gemini',expected?{reply:'Synthetic proposal.',action:{id:expected.actionId,params:expectedParams}}:{reply:samples[current.id]});
   });
   const plan=config(loaded,{arms:[0,1,3,5],repeats:2,maxRequests:360});
   let checkpointCount=0;const report=await runExperiment({root,loaded,plan,apiKey:'synthetic-key-for-tests',authorized:true,

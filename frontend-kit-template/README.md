@@ -63,3 +63,12 @@ Read `ACTIONS_MANIFEST.json` and `ACTION_INTEGRATION_GUIDE.md`. Actions are opti
 The exported ZIP includes `USE_CASE_DISCOVERY_AGENT.md` and a per-Worker `falco-qa/` package. Before writing integration code, run the dedicated read-only Discovery Agent stage. It discovers real user goals, multi-capability workflows and product boundaries; classifies candidates as `supported`, `proposed` or `unsupported`; records evidence and capability gaps; and requests human scope approval. Do not infer the product solely from the Actions manifest.
 
 Keep `falco-qa/` in the host repository. Its `discovery/` folder stores the discovery catalog and gap register; `use-cases.json` stores the canonical executable QA specification after implementation. Contract and simulation commands do not call AI providers. Live evaluations are separately gated and never run automatically. See `USE_CASE_DISCOVERY_AGENT.md` and `falco-qa/README.md`.
+
+
+## Factory qualification delivery (mandatory)
+
+Create and deliver a reviewed `TESTS.json` for this Falco using [QUALIFICATION_TESTS_GUIDE.md](QUALIFICATION_TESTS_GUIDE.md), `QUALIFICATION_TESTS.schema.json` and `TESTS.example.json`. This is separate from the portable QA suite. Derive tests from approved use cases and the exact action manifest; include positive, cancellation, negative and manual evidence cases. Do not ship the example as approved evidence or invent capabilities.
+
+### Alternative assertions
+
+Factory `TESTS.json` authoring also supports `paramsAnyOf` for multiple exact, schema-validated parameter objects and `anyOf` for additive response assertion groups. See the [alternative assertion guide](../docs/qa/ALTERNATIVE_ASSERTIONS.md).

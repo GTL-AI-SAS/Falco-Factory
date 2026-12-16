@@ -93,6 +93,21 @@ test('v1.2 runtime upgrade recognizes only known v1.1 managed sources and backs 
   await assert.rejects(planRuntimeUpgrade(p),/Customized or unknown/);
 });
 
+test('runtime status exposes a safe manual-review reason for customized managed source',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-runtime-manual-review-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const c=normalizeConfig({name:'falco-runtime-review',business:'Runtime Review',provider:'gemini',origin:'http://localhost:3000','account-id':account},root);
+  await generate(c);
+  await fs.appendFile(path.join(c.output,'src/providers/orchestrator.mjs'),'\n// owner customization');
+  const app=createUiServer({root,port:0});
+  const host=await app.listen();t.after(()=>app.close());
+  const response=await fetch(host+'/api/projects/falco-runtime-review/runtime-status');
+  assert.equal(response.status,200);
+  const status=await response.json();
+  assert.equal(status.state,'manual_review');
+  assert.match(status.message,/Customized or unknown Worker file src\/providers\/orchestrator\.mjs/);
+  assert.match(status.message,/customized or unknown source is never overwritten/i);
+});
+
 test('Studio can upgrade existing runtime without changing Gemini secret, account or URL',async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-v12-studio-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const c=normalizeConfig({name:'falco-test-studio',business:'Example Workspace',provider:'gemini',origin:'http://localhost:3000','account-id':account},root); c.faq='FAQ';c.instructions='Instructions';
@@ -124,7 +139,7 @@ test('Studio exposes failed job raw diagnostics through an explicit token-protec
   const c=normalizeConfig({name:'falco-diagnostics-api',business:'Diagnostics Workspace',provider:'gemini',origin:'http://localhost:3000','account-id':account},root);
   await generate(c);
   const secret='sk-proj-PRIVATE-DIAGNOSTIC-SECRET-123456789';
-  const app=createUiServer({root,runner:{managedPreflight:async()=>{},deploy:async()=>{
+  const app=createUiServer({root,port:0,runner:{managedPreflight:async()=>{},deploy:async()=>{
     const error=new Error('Wrangler dry-run bundle validation failed.');
     error.diagnostics=createCommandDiagnostics({tool:'Wrangler',stage:'bundle-preflight',command:'wrangler deploy --dry-run',cwd:c.output,
       result:{code:1,stdout:'bundle failed\nOPENAI_API_KEY='+secret,stderr:'Error: Cannot find module ./src/missing.mjs\nBearer abcdefghijklmnopqrstuvwxyz123456'}});
@@ -191,7 +206,7 @@ test('Validate local bundle runs Wrangler dry-run without Cloudflare preflight o
   const c=normalizeConfig({name:'falco-validate-bundle',business:'Bundle Workspace',provider:'gemini',origin:'http://localhost:3000','account-id':account},root);
   await generate(c);
   let validations=0,remotePreflights=0,deployments=0;
-  const app=createUiServer({root,runner:{
+  const app=createUiServer({root,port:0,runner:{
     verifyBundle:async project=>{validations++;assert.equal(project.name,c.name);return 256*1024;},
     managedPreflight:async()=>{remotePreflights++;throw Error('remote preflight must not run');},
     deploy:async()=>{deployments++;throw Error('deployment must not run');}

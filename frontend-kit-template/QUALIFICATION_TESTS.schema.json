@@ -1,0 +1,408 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Falco Factory Qualification TESTS.json v1",
+  "description": "Structural authoring aid. Factory additionally validates coverage, manifest and candidate identity.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "repeats": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{1,99}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "minItems": 1,
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "actions"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "live": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{1,99}$"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "actionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "params": {
+                  "type": "object"
+                },
+                "confirm": {
+                  "type": "boolean"
+                },
+                "result": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "success",
+                        "error",
+                        "cancelled",
+                        "unknown"
+                      ]
+                    },
+                    "data": {},
+                    "message": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "code": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                },
+                "paramsAnyOf": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "actionId",
+                "confirm",
+                "result"
+              ],
+              "additionalProperties": false,
+              "oneOf": [
+                {
+                  "required": [
+                    "params"
+                  ],
+                  "not": {
+                    "required": [
+                      "paramsAnyOf"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "paramsAnyOf"
+                  ],
+                  "not": {
+                    "required": [
+                      "params"
+                    ]
+                  }
+                }
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 5
+          },
+          "replyIncludes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 0,
+            "maxItems": 10
+          },
+          "replyAssertions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "cancellation",
+                "no_side_effects"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 6
+          },
+          "replyCriteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{1,99}$"
+                },
+                "expectation": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                },
+                "localPhrases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "minItems": 0,
+                  "maxItems": 5
+                }
+              },
+              "required": [
+                "id",
+                "expectation"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 4
+          },
+          "anyOf": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "properties": {
+                "replyIncludes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "replyCriteria": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{1,99}$"
+                      },
+                      "expectation": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 400
+                      },
+                      "localPhrases": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 5,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "expectation",
+                      "localPhrases"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "anyOf": [
+                {
+                  "required": [
+                    "replyIncludes"
+                  ]
+                },
+                {
+                  "required": [
+                    "replyCriteria"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "steps",
+          "replyIncludes"
+        ],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "steps": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "replyIncludes": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "replyAssertions"
+            ],
+            "properties": {
+              "replyAssertions": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "replyCriteria"
+            ],
+            "properties": {
+              "replyCriteria": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "manual": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{1,99}$"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "expected": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "preconditions": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "cleanup": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "workflows": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{1,99}$"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "risk": {
+            "enum": [
+              "read-only",
+              "local-write",
+              "remote-write",
+              "safety"
+            ]
+          },
+          "scenario": {
+            "enum": [
+              "positive",
+              "negative"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "expected",
+          "preconditions",
+          "cleanup",
+          "actions",
+          "workflows",
+          "risk",
+          "scenario"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 300
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "repeats",
+    "workflows",
+    "live",
+    "manual"
+  ],
+  "additionalProperties": false
+}

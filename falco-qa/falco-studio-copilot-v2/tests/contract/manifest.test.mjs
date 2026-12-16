@@ -16,6 +16,7 @@ async function loadActionContract() {
 }
 const { validateAction, normalizeActions } = await loadActionContract();
 import { validateQaPackage } from '../../../lib/validate.mjs';
+import {matchExpectedParams} from '../../../lib/live-assertions.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = async name => JSON.parse(await fs.readFile(path.join(packageRoot, name), 'utf8'));
@@ -58,7 +59,11 @@ for (const useCase of approvedUseCases) {
     for (const [index, step] of useCase.workflow.steps.entries()) {
       const definition = normalizedActions.find(item => item.id === step.actionId);
       assert.ok(definition, `${useCase.id}/${step.id} references a missing action.`);
-      assert.ok(validateAction({ id: step.actionId, params: step.params ?? {} }, normalizedActions), `${useCase.id}/${step.id} has invalid action parameters.`);
+      const alternatives=step.paramsAnyOf??[step.params??{}];
+      assert.ok(!step.paramsAnyOf||(step.paramsAnyOf.length>=2&&step.paramsAnyOf.length<=8),`${useCase.id}/${step.id} paramsAnyOf must contain 2–8 alternatives.`);
+      for(const params of alternatives)assert.ok(validateAction({ id: step.actionId, params }, normalizedActions), `${useCase.id}/${step.id} has invalid action parameters.`);
+      const proposal=fixture.proposals[index];
+      assert.ok(proposal?.id===step.actionId&&matchExpectedParams(step,proposal.params??{}).matches,`${useCase.id}/${step.id} simulation fixture must use one allowed exact parameter alternative.`);
       assert.ok(step.expectedResult?.trim().length >= 20, `${useCase.id}/${step.id} needs an observable expected result.`);
       assert.doesNotMatch(step.expectedResult, /registered handler reports a confirmed success/i);
 

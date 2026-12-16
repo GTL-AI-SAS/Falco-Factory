@@ -1,7 +1,7 @@
 {
   "name": "@gtl-ai/falco-factory",
   "private": true,
-  "version": "1.12.7",
+  "version": "1.12.39",
   "description": "Falco Factory Studio with per-project Cloudflare connections and secure named OAuth profiles",
   "type": "module",
   "engines": {
@@ -54,7 +54,9 @@
     "test:copilot": "node --test \"tests/copilot/*.test.mjs\"",
     "test:lab": "node --test \"tests/test-lab/*.test.mjs\"",
     "test:tooling": "node --test \"tests/tooling/*.test.mjs\"",
-    "test:remote-recovery": "node --test tests/projects/project-refresh.test.mjs tests/cloudflare/lifecycle.test.mjs tests/projects/roadmap.test.mjs"
+    "test:remote-recovery": "node --test tests/projects/project-refresh.test.mjs tests/cloudflare/lifecycle.test.mjs tests/projects/roadmap.test.mjs",
+    "falco:qualify": "node ./falco-qa/qualification-cli.mjs",
+    "falco:runtime:repair-local": "node ./scripts/repair-local-runtime.mjs"
   },
   "devDependencies": {
     "playwright": "1.62.1",

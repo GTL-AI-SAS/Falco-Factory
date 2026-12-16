@@ -1,4 +1,194 @@
-# Falco Factory v1.12.2
+# Falco Factory release history
+
+## v1.12.38 — Release AP: Founder-first qualification UI
+
+- Replaces the detailed manual-entry form with eight core checkbox-only acceptance checks.
+- Presents Technical, Live AI, Manual and Human Approval as four ordered production gates.
+- Standardizes import controls across Instructions, Knowledge, Actions and Examples.
+- Reimporting a manual-only suite revision preserves valid Technical/Live evidence when the candidate, workflows and live scenarios are unchanged; manual records reset.
+
+See [Release AP](RELEASE_1.12.38.md) and its [implementation report](IMPLEMENTATION_REPORT_1.12.38.md).
+
+## v1.12.37 — Release AO: Live resume browser regression harness fix
+
+- Fixes the browser test's execution contract: the shared Live resume scenario is now an actual serializable async function rather than a string containing an arrow-function expression.
+- Playwright now executes the scenario with `page.evaluate(liveResumeBrowserScenario)`, instead of evaluating the arrow function and serializing the function object as `undefined`.
+- Adds an independent Node regression assertion that the scenario export remains a function, preventing recurrence even when Playwright is unavailable in the local environment.
+- The previous browser failure did not demonstrate a defect in the authorization dialog: its expected `{ passed: true, submittedRequests: 2 }` result was absent because the scenario body had never run.
+- No production UI logic, credential handling, resume semantics, provider behavior, qualification assertions, Worker runtime, Copilot configuration or Cloudflare resources changed.
+
+See [Release AO](RELEASE_1.12.37.md) and its [implementation report](IMPLEMENTATION_REPORT_1.12.37.md).
+
+## v1.12.36 — Release AN: value-free exact-parameter mismatch diagnostics
+
+- Adds per-alternative mismatch details to failed `paramsAnyOf` and exact parameter comparisons: missing fields, unexpected fields, value-mismatched fields and type-mismatched fields.
+- Carries only validated field names through Live AI trace normalization; expected and actual values remain redacted and are never persisted in the mismatch summary.
+- Displays the comparison in the Live AI scenario detail and event timeline so operators can distinguish a wrong `authProfile`, wrong `accountId`, omitted field or extra field without exposing values.
+- Keeps `isDeepStrictEqual` exact matching, action schemas, action order, confirmation requirements, statuses, OR semantics and safety assertions unchanged.
+- No `TESTS.json`, Copilot action manifest, Worker instructions, runtime, Cloudflare connection, deployed Worker or remote resource changes.
+
+See [Release AN](RELEASE_1.12.36.md), its [implementation report](IMPLEMENTATION_REPORT_1.12.36.md) and the [alternative assertion authoring guide](../qa/ALTERNATIVE_ASSERTIONS.md).
+
+## v1.12.34 — Release AL: explicit OR semantics for qualification assertions
+
+- Adds exact `paramsAnyOf` alternatives to imported Live AI steps and canonical QA workflow steps.
+- Adds additive scenario-level `anyOf` reply assertion groups; mandatory action, status and safety checks remain outside OR branches.
+- Validates all alternatives against the action contract and records matched alternative indices in sanitized diagnostics.
+- Updates the remote Worker-load case to accept account-only verification or the same account plus its selected auth profile.
+- Extends candidate fingerprints to cover the modified QA engine, schemas, canonical use cases and fixtures.
+
+See [Release AL](RELEASE_1.12.34.md), its [implementation report](IMPLEMENTATION_REPORT_1.12.34.md) and the [alternative assertion authoring guide](../qa/ALTERNATIVE_ASSERTIONS.md).
+
+## v1.12.33 — Release AK: safe migration of the 1.12.31 Copilot runtime
+
+- Adds the exact Factory 1.12.31 `src/providers/orchestrator.mjs` and `src/providers/shared.mjs` hashes to the file-specific runtime migration allowlist.
+- Requires the two fingerprints to appear together in the reviewed 1.12.31 profile for the local-only Copilot repair; mixed, customized or unknown sources remain rejected.
+- Updates `falco:runtime:repair-local` to support both the legacy three-file pre-quota profile and the exact two-file 1.12.31 profile.
+- Adds an integration regression that migrates a 1.12.31 fixture, verifies its recovery backup, refreshes `.falco-runtime.json` and passes strict `verifyKnownRuntime()`.
+- Improves the Manage runtime-status diagnostic while keeping the Technical Gate strict and the local repair free of Cloudflare/deployment code.
+
+See [Release AK](RELEASE_1.12.33.md), its [implementation report](IMPLEMENTATION_REPORT_1.12.33.md) and the [local-only repair guide](../guides/LOCAL_RUNTIME_REPAIR_1.12.33.md).
+
+## v1.12.32 — Release AJ: Live AI qualification reliability and resume fixes
+
+- Gives the local Live AI qualification harness 30 seconds for the primary provider, 15 seconds per fallback tier and 90 seconds for the complete provider chain; deployed Worker defaults remain unchanged.
+- Moves fallback pacing outside the provider-attempt timeout and gives the local Worker chat request a matching 95-second outer watchdog.
+- Reduces default scenario cooldown from 60 to 5 seconds and turn delay from 3 to 1 second while preserving serial provider HTTP requests and explicit quota handling.
+- Adds up to two bounded retries for transient provider timeouts, upstream-unavailable responses and transport failures; every retry consumes the explicit provider request cap.
+- Captures allowlisted transport codes such as ECONNRESET and EAI_AGAIN in the sanitized provider timeline.
+- Allows checkpoint resume when no secure DPAPI credential profile was saved; the operator can re-enter the same provider credentials.
+- Explains that completed runs have nothing left to resume, and preserves interrupted 1.12.31 checkpoints through a narrowly pinned compatibility manifest.
+
+See [Release AJ](RELEASE_1.12.32.md) and its [implementation report](IMPLEMENTATION_REPORT_1.12.32.md).
+
+## v1.12.31 — Release AI: bounded Windows DPAPI subprocess lifecycle and qualification timeout fix
+
+- Pipes and drains PowerShell stderr instead of configuring it as ignored and then dereferencing a null stream.
+- Closes PowerShell stdin after writing the Base64 payload so `ReadToEnd()` receives EOF.
+- Adds a 15-second subprocess timeout, child termination, bounded stdout and strict Base64 validation.
+- Adds cross-platform tests for EOF delivery, stderr piping, timeout cleanup, oversized output and spawn errors.
+- Does not relax the Technical Gate or full-regression timeout thresholds.
+
+See [Release AI](RELEASE_1.12.31.md) and its [implementation report](IMPLEMENTATION_REPORT_1.12.31.md).
+
+## v1.12.30 — Release AH: Windows DPAPI resume credential fix and zero-skip Technical Gate coverage
+
+- Awaits DPAPI encryption/decryption subprocess results before consuming their output, fixing the asynchronous credential-vault bug in Release AG.
+- Adds a real Windows current-user DPAPI round-trip regression test and plaintext-exclusion checks.
+- Keeps a non-Windows fail-closed test; platform-specific test registration produces no skipped tests.
+- Preserves the Technical Gate's strict zero-skipped-tests policy.
+
+See [Release AH](RELEASE_1.12.30.md) and its [implementation report](IMPLEMENTATION_REPORT_1.12.30.md).
+
+## v1.12.20 — Release X: Exact legacy runtime compatibility hotfix
+
+- Adds three exact, file-specific SHA-256 fingerprints for the pre-quota-classification runtime modules observed in the v1.12.9-generated `falco-studio-copilot` candidate.
+- Allows the backup-protected runtime planner to recognize those exact older modules and upgrade them to the current canonical v1.14.0 templates; unknown/custom fingerprints remain rejected.
+- Technical Qualification now identifies the exact runtime file that differs from the canonical template.
+- No Worker action contract, Cloudflare account, deployed Worker, credential, or production approval policy changed. The existing Manage → Upgrade runtime action still deploys after local mutation; local-only repair is documented separately.
+
+See [Release X](RELEASE_1.12.20.md).
+
+## v1.12.19 — Release W: Guided Create/Edit configuration redesign
+
+- Reorganizes Create into five guided areas: Identity & target; AI & reliability; Agent behavior & knowledge; Actions & client experience; Review & next step.
+- Moves the exact deployment account into the identity step and makes local generation, read-only preview and remote deployment visibly distinct.
+- Adds a compact live context strip for Worker identity, selected model, Cloudflare target and build readiness.
+- Groups capacity/token meters with behavior and knowledge, and groups the frontend welcome message plus preview with Actions & client experience.
+- Reorganizes Manage into the same configuration vocabulary without removing existing controls, qualification panels, Test Lab, release history or observability.
+- Adds separate Manage dirty indicators for content/CORS changes and AI/reliability settings, preserving their distinct save/publish paths.
+- Makes automatic provider model discovery explicit in Create and Manage; automatic fetch failures report inline without playing the generic error buzz for routine typing. Manual retry remains available.
+- Adds responsive layout rules for narrow screens, section anchors, clearer helper copy and preview affordances.
+- No Worker runtime, generated schema, Copilot action contract, Cloudflare account, deployed Worker, production policy or credential persistence behavior changed.
+
+See [Release W](RELEASE_1.12.19.md), the [field inventory](../qa/CREATE_EDIT_FIELD_INVENTORY_v1.12.19.md), and the [retest tracker](../qa/CREATE_EDIT_UI_TRACKER_v1.12.19.md).
+
+## v1.12.18 — Release V: Paced, retryable and resumable Live AI Qualification
+
+- Adds a serialized provider request scheduler with one in-flight provider request at a time and a configurable global/per-provider minimum interval (60 seconds by default; 15–600 seconds supported).
+- Applies pacing to every actual provider HTTP attempt, including primary calls, fallback attempts, fallback probes and retries; the hard request cap counts every attempt.
+- Retries transient HTTP 429 provider rate limits using the provider's `Retry-After` hint (delta seconds or HTTP-date) and bounded exponential backoff, with up to five retries.
+- Preserves provider-specific cooldowns across fallback and interrupted runs; known daily, monthly and exhausted quota classifications stop automatic retries rather than waiting pointlessly.
+- Adds durable, secret-free Live AI checkpoints containing only candidate/suite/config fingerprints, passing scenario summaries, request accounting and pacing state. Resume is refused when any fingerprint or checkpoint invariant differs.
+- Adds Studio progress visibility plus pause, resume and cancel controls. Cancellation is observed during waits and in-flight requests; completed passing scenarios remain resumable.
+- Adds regression coverage for serial scheduling, global/per-provider pacing, retry-after, exponential backoff, quota stops, hard request caps, provider cooldown persistence, restored checkpoints and the real local fallback request path.
+- Fixes a scheduler progress-scope bug that previously referenced an undefined provider variable during waits.
+- No production Worker runtime, Copilot action contract, Cloudflare account, deployed Worker, or remote secret was changed.
+
+See [Release V](RELEASE_1.12.18.md).
+
+## v1.12.17 — Release U: Secure in-Studio credentials for Live AI Qualification
+
+- Adds a local credential-status endpoint that reveals only whether the selected primary and configured fallback keys are available.
+- Adds a Studio dialog for missing primary/fallback keys, exact Worker-name confirmation, bounded request cap and explicit real-provider authorization.
+- Reuses existing local process credentials when the user leaves a configured field blank; supports one-run overrides without persistence.
+- Replaces inherited live-test process environment with an OS allowlist plus only the selected primary/fallback provider credentials.
+- Redacts exact credential values from captured output, clears request/UI credential references and scrubs the parent child-environment object after completion.
+- Adds regression coverage for legacy and ordered fallback bindings, missing/invalid key preflight, environment isolation, secret redaction and no persistence.
+- No Worker runtime, Copilot action manifest, Cloudflare account, deployed Worker or remote secret changed.
+
+See [Release U](RELEASE_1.12.17.md).
+
+## v1.12.16 — Release T: Windows-safe ESM preload for mocked live qualification
+
+- Fixes the Release A mocked live-runner regression test on Windows by passing the `--import` preload as a canonical `file://` URL instead of a raw `C:\...` filesystem path.
+- Keeps the `--test` suite entry as a native filesystem path, preserving Node's test-runner argument semantics.
+- Adds an assertion that the preload specifier is a file URL before launching the child process.
+- No production runtime, Worker, provider, Cloudflare resource, or Copilot behavior changed.
+
+See [Release T](RELEASE_1.12.16.md).
+
+## v1.12.15 — Release S: Cross-platform regression reliability and failure-first QA output
+
+- Uses ephemeral ports in diagnostics integration tests so concurrent test processes do not contend for Studio's default port.
+- Converts test module file URLs with `fileURLToPath`, avoiding duplicated Windows drive prefixes during remote-recovery fingerprint checks.
+- Ensures live QA trace directories exist and makes the deterministic child-process test diagnose missing/incomplete traces clearly.
+- Shows TAP suite totals and failing tests only in Studio by default; saves the sanitized full TAP output locally and offers an explicit verbose view.
+- No Worker runtime, Copilot action contract, provider configuration, Cloudflare account or deployed resource changed.
+
+See [Release S](RELEASE_1.12.15.md).
+
+## v1.12.14 — Release R: Browser E2E telemetry and cancellation contract fixes
+
+- Browser E2E tests classify `POST /api/copilot/telemetry` as an explicitly allowed local diagnostic write, separate from operational writes.
+- Browser tests verify telemetry is accepted, persisted locally, and contains no credentials.
+- Create cancellation tests assert local cancellation, unchanged form state, no action-handler execution, and no AI continuation request.
+- Expiry tests assert the expiry-specific UI and final result rather than the user-declined message.
+- Runtime, provider adapters, Copilot Worker and the 14-action manifest remain unchanged.
+
+See [Release R](RELEASE_1.12.14.md).
+
+## v1.12.13 — Release Q: Browser E2E localization and workflow harness fixes
+
+- Adds a stable `data-falco-confirmation` hook while preserving the localized accessible label.
+- Makes the selected-account browser assertion accept the actual English or Spanish Studio context while still requiring the exact 32-character account ID.
+- Updates Create browser tests to target the stable confirmation hook instead of hard-coding the English accessible name.
+- Fixes the widget browser fixture's request-ID scope error.
+- Aligns cancellation E2E with the fail-closed workflow contract: declined/expired confirmation is resolved locally, does not call the model again, and never invokes the action handler.
+- Fixes the expiry scenario to wait beyond the widget's enforced 1,000 ms minimum confirmation timeout.
+- Adds `FALCO_CHROMIUM` support to the widget browser fixture for environments with a managed/system Chromium binary.
+- No Cloudflare calls, Worker deployments, or remote resource mutations.
+
+See [Release Q](RELEASE_1.12.13.md).
+
+
+## v1.12.11 — Release O: cross-platform Qualification and Studio test runner
+
+- Makes the temporary provider-secret permission test platform-aware: POSIX systems assert restrictive mode bits; Windows verifies that the secret file is contained in the unique OS temporary directory, avoiding false failures from unsupported POSIX mode semantics.
+- Adds TAP failure-name and assertion diagnostics to Technical Qualification results.
+- Adds allowlisted in-Studio buttons for technical qualification, provider diagnostics, runtime diagnostics, full local regression, and explicitly authorized live AI qualification.
+- Sanitizes and bounds displayed test output, persists local run reports, and blocks conflicting Studio mutations while a Qualification run is active.
+- Does not deploy or mutate Cloudflare resources.
+
+See [Release O](RELEASE_1.12.11.md).
+
+## v1.12.10 — Release N: Qualification adapter and lifecycle UX
+
+See [Release N](RELEASE_1.12.10.md).
+
+---
+
+## Earlier QA and discovery baseline — v1.12.2
 
 Remote project rehydration, per-Falco discovery taxonomy, draft product specifications, prioritized implementation roadmaps, canonical Copilot action contracts, deterministic workflow QA and explicitly gated live evaluations.
 

@@ -18,3 +18,8 @@
 12. Generate host-specific Playwright E2E tests for navigation, form state, confirmation, action continuation, cancellation and error paths. Mock `/chat` and host APIs by default.
 13. Keep live evaluations in the separate `tests/live/` directory and use the budgeted live client. Never include them in default `npm test`, builds or deployments. Live execution requires a staging/isolated endpoint and the dedicated interactive QA CLI gate.
 14. Run `validate`, `contract`, `simulate` and `browser` explicitly; record their reports. Document any live suite as unconfigured rather than pretending it was run.
+
+
+## Factory qualification delivery (mandatory)
+
+Create and deliver a reviewed `TESTS.json` for this Falco using [QUALIFICATION_TESTS_GUIDE.md](QUALIFICATION_TESTS_GUIDE.md), `QUALIFICATION_TESTS.schema.json` and `TESTS.example.json`. This is separate from the portable QA suite. Derive tests from approved use cases and the exact action manifest; include positive, cancellation, negative and manual evidence cases. Do not ship the example as approved evidence or invent capabilities.

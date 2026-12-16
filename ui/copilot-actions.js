@@ -25,7 +25,8 @@ const requireFolder = folder => {
   return folder;
 };
 const profileFor = (provided, getSelectedAuthProfile) => {
-  const value = provided === undefined ? (getSelectedAuthProfile?.() ?? '') : provided;
+  const raw = provided === undefined ? (getSelectedAuthProfile?.() ?? '') : provided;
+  const value = typeof raw === 'string' && /^legacy default$/i.test(raw.trim()) ? '' : raw;
   if (typeof value !== 'string' || !PROFILE.test(value)) throw new Error('The selected Wrangler profile is invalid.');
   return value;
 };
@@ -103,6 +104,7 @@ export function createStudioCopilotHandlers(context = {}) {
   const {
     api,
     navigate = () => false,
+    navigateTo = async () => ({ ok:false, code:'ui_navigation_unavailable', message:'Semantic UI navigation is unavailable in this Studio session.' }),
     getSelectedAuthProfile = () => '',
     getSelectedCloudflareContext = () => ({}),
     getManagedProject = () => null,
@@ -248,7 +250,7 @@ export function createStudioCopilotHandlers(context = {}) {
       if (getManagedProject()?.folder === project.folder) await clearManagedProject();
     } catch { /* Deletion is confirmed by the API; a later project-list refresh can update the UI. */ }
     return { ok:true, data:{ workerName, localDeleted:true, cloudflareWorkerRetained:result.cloudflareWorkerRetained === true },
-      message:`The local copy of ${workerName} was deleted. Its Cloudflare Worker was retained and was not changed.` };
+      message:`The local copy of ${workerName} was deleted. Cloudflare was not changed; any remote Worker, if present, was not deleted.` };
   }
 
   async function startTestLab({ folder, acknowledge }, { signal } = {}) {
@@ -277,6 +279,20 @@ export function createStudioCopilotHandlers(context = {}) {
     'studio.navigate': async ({ view }) => {
       if (!['create','manage','connections'].includes(view) || navigate(view) !== true) return { ok:false, code:'navigation_blocked', message:'Studio could not open that workspace. An active Test Lab or operation may be blocking navigation.' };
       return { ok:true, data:{ view }, message:`Opened the ${view} workspace.` };
+    },
+    'studio.ui.navigate_to': async ({ target, scope, expand }) => {
+      if (typeof target !== 'string' || !target.trim() || target.length > 120 || /[\u0000-\u001f\u007f]/.test(target)) {
+        return { ok:false, code:'navigation_target_invalid', message:'Provide a plain-text Studio section title or landmark, up to 120 characters.' };
+      }
+      if (scope !== undefined && (typeof scope !== 'string' || scope.length > 80 || /[\u0000-\u001f\u007f]/.test(scope))) {
+        return { ok:false, code:'navigation_scope_invalid', message:'Navigation scope must be plain text up to 80 characters.' };
+      }
+      if (expand !== undefined && typeof expand !== 'boolean') {
+        return { ok:false, code:'navigation_expand_invalid', message:'The expand flag must be boolean.' };
+      }
+      const result = await navigateTo({ target:target.trim(), ...(scope !== undefined ? { scope:scope.trim() } : {}), expand:expand === true });
+      if (!result || typeof result.ok !== 'boolean') return { ok:false, code:'navigation_result_invalid', message:'Studio did not return a valid navigation result.' };
+      return result;
     },
     'studio.create.configure': async ({ workerName, provider, business, model }) => {
       const name = requireWorker(workerName);
@@ -322,9 +338,10 @@ export function createStudioCopilotHandlers(context = {}) {
       }, message:'Listed safe Wrangler profile metadata. No credential values were read or returned.' };
     },
     'studio.connections.verify': async ({ authProfile, accountId }, { signal } = {}) => {
-      const profile = profileFor(authProfile,getSelectedAuthProfile);
-      const account = accountId ? requireAccount(accountId) : '';
+      let profile,account;
+      try{profile=profileFor(authProfile,getSelectedAuthProfile);account=accountId ? requireAccount(accountId) : '';}catch(error){return {ok:false,code:'invalid_connection_target',message:safeError(error)};}
       const result = await api('/api/connections/verify', { method:'POST', data:{ authProfile:profile, ...(account ? {accountId:account} : {}) }, signal });
+      if(account && result.selectedAccount?.toLowerCase()!==account.toLowerCase())return {ok:false,code:'account_mismatch',message:'The verified account does not match the requested account.'};
       return { ok:result.connected === true && result.permissions?.workersRead?.status === 'passed', data:{
         authProfile:profile || 'Legacy default',
         accountId:result.selectedAccount || '',
@@ -349,7 +366,7 @@ export function createStudioCopilotHandlers(context = {}) {
     },
     'studio.workers.discover': async ({ authProfile, accountId }, { signal } = {}) => {
       const selected = getSelectedCloudflareContext?.() || {};
-      const profile = profileFor(authProfile, () => selected.authProfile || getSelectedAuthProfile());
+      const profile = profileFor(authProfile, () => selected.authProfile ?? getSelectedAuthProfile());
       const account = accountId ? requireAccount(accountId) : (selected.accountId ? requireAccount(selected.accountId) : '');
       if (!account) throw new Error('Select the exact Cloudflare account in the Manage Workers panel or provide an accountId from verified connection context. No default account will be substituted.');
       const query = withProfile(new URLSearchParams({ accountId:account }),profile);
@@ -382,7 +399,7 @@ export function createStudioCopilotHandlers(context = {}) {
     },
     'studio.worker.load': async ({ authProfile, accountId, workerName }, { signal } = {}) => {
       const selected = getSelectedCloudflareContext?.() || {};
-      const profile = profileFor(authProfile, () => selected.authProfile || getSelectedAuthProfile());
+      const profile = profileFor(authProfile, () => selected.authProfile ?? getSelectedAuthProfile());
       const account = accountId ? requireAccount(accountId) : requireAccount(selected.accountId);
       const name = requireWorker(workerName);
       let result;

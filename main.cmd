@@ -6,7 +6,7 @@ if exist "%~dp0scripts\update-studio-shortcut.ps1" powershell.exe -NoProfile -Ex
 
 echo.
 echo  ==================================================
-echo        GTL AI - FALCO FACTORY STUDIO v1.8.0
+echo        GTL AI - FALCO FACTORY STUDIO
 echo  ==================================================
 echo.
 
@@ -31,6 +31,8 @@ if errorlevel 1 (
   echo Actualiza desde https://nodejs.org
   goto :failed
 )
+
+node.exe -e "console.log('Falco Factory version: ' + require('./package.json').version)"
 
 where npm.cmd >nul 2>&1
 if errorlevel 1 (

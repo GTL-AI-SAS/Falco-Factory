@@ -104,3 +104,8 @@ node falco-qa/cli.mjs browser --worker __WORKER_NAME__
 Contract and simulation tests use no model calls. Browser tests must mock `/chat` and host APIs by default. Live tests are NEVER part of ordinary `npm test`, builds, deployment or chat. They require a configured staging/isolated endpoint, the dedicated `live` command, a request budget, `--confirm-live` and typing the exact Worker name in an interactive terminal.
 
 Protocol v3 integrations must keep `maxHistory >= maxWorkflowSteps + 2` (default: 8 history entries for at most 5 actions) so the original user goal and compact action-result context survive every continuation. Do not increase the Worker history limit without reviewing the 16 KiB request budget.
+
+
+## Factory qualification delivery (mandatory)
+
+Create and deliver a reviewed `TESTS.json` for this Falco using [QUALIFICATION_TESTS_GUIDE.md](QUALIFICATION_TESTS_GUIDE.md), `QUALIFICATION_TESTS.schema.json` and `TESTS.example.json`. This is separate from the portable QA suite. Derive tests from approved use cases and the exact action manifest; include positive, cancellation, negative and manual evidence cases. Do not ship the example as approved evidence or invent capabilities.

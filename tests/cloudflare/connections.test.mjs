@@ -93,7 +93,7 @@ test('official profile list adapter enumerates multiple profiles and fails close
 test('connection create, reauthenticate, bind, list and delete use official commands and only save non-secret metadata', async t => {
   const root = await temporary(t), authHome = path.join(root, 'auth'); const f = fixture();
   const manager = createConnectionManager({ root, authHome, wrangler: f.wrangler, env: {},
-    diagnostics: options => getCloudflareAuthDiagnostics({ ...options, cloudflareGet: async () => ({ found: true, result: [] }) }) });
+    diagnostics: options => getCloudflareAuthDiagnostics({ ...options, cloudflareGet: async () => ({ found: true, result: [] }), fetcher:async()=>new Response(null,{status:200}) }) });
   await manager.authenticate({ authProfile: 'team-a', name: 'Production' });
   await manager.authenticate({ authProfile: 'team-a', name: 'Production' });
   const items = await manager.list(); assert.equal(items.find(x => x.authProfile === 'team-a').name, 'Production');
@@ -139,7 +139,7 @@ test('inspection remains pinned if bindings disappear, and inherited default acc
   };
   const session = await getCloudflareSession({authProfile:'team-b',accountId:B},{authHome:root,wrangler,env:{CLOUDFLARE_ACCOUNT_ID:A}});
   assert.equal(session.token,'SECRET_FOR_team-b');
-  const status = await getCloudflareAuthDiagnostics({authProfile:'team-b',authHome:root,wrangler,env:{CLOUDFLARE_ACCOUNT_ID:A},cloudflareGet:async () => ({found:true,result:[]})});
+  const status = await getCloudflareAuthDiagnostics({authProfile:'team-b',authHome:root,wrangler,env:{CLOUDFLARE_ACCOUNT_ID:A},cloudflareGet:async () => ({found:true,result:[]}),fetcher:async()=>new Response(null,{status:200})});
   assert.equal(status.selectedAccount,B); assert.equal(status.status,'connected');
 });
 
@@ -147,7 +147,7 @@ test('credential deletion cannot race authentication in another Factory process 
   const root = await temporary(t), f = fixture(); let start, finish;
   const started = new Promise(resolve => {start=resolve;}), gate = new Promise(resolve => {finish=resolve;});
   const wrangler = async (args,options) => { if (args[1] === 'create') {start();await gate;} return f.wrangler(args,options); };
-  const settings = {root,authHome:path.join(root,'auth'),wrangler,env:{},diagnostics:options => getCloudflareAuthDiagnostics({...options,cloudflareGet:async () => ({found:true,result:[]})})};
+  const settings = {root,authHome:path.join(root,'auth'),wrangler,env:{},diagnostics:options => getCloudflareAuthDiagnostics({...options,cloudflareGet:async () => ({found:true,result:[]}),fetcher:async()=>new Response(null,{status:200})})};
   const first = createConnectionManager(settings), second = createConnectionManager(settings);
   const authentication = first.authenticate({authProfile:'team-a',name:'A'}); await started;
   try { await assert.rejects(second.delete('team-a'),/locked/); assert.ok(f.names.has('team-a')); }
@@ -206,7 +206,7 @@ test('connection verification persists the exact last-verified account and Worke
 test('reauthentication preserves the user-defined default account', async t => {
   const root = await temporary(t), f = fixture(), authHome = path.join(root,'auth');
   const manager = createConnectionManager({ root,authHome,wrangler:f.wrangler,env:{},diagnostics: options =>
-    getCloudflareAuthDiagnostics({...options,cloudflareGet:async () => ({found:true,result:[]})}) });
+    getCloudflareAuthDiagnostics({...options,cloudflareGet:async () => ({found:true,result:[]}),fetcher:async()=>new Response(null,{status:200})}) });
   await manager.save({authProfile:'team-a',name:'Team A',defaultAccountId:A});
   await manager.authenticate({authProfile:'team-a',name:'Team A'});
   assert.equal((await manager.list()).find(c => c.authProfile === 'team-a').defaultAccountId,A);
@@ -416,7 +416,7 @@ test('persisted operation history excludes authentication tokens and records no 
   assert.doesNotMatch(JSON.stringify(saved),/PRIVATE|token/);
 });
 
-test('version upload, promotion, rollback, and secret rotation preserve the project profile through every child and API session', async t => {
+test('version upload, blocked unqualified promotion, rollback, and secret rotation preserve the project profile through every child and API session', async t => {
   const root = await temporary(t), original = await project(root,'falco-version-profile','team-b',B);
   const p = { ...original, provider:'gemini' }, nextVersion = '22222222-2222-2222-2222-222222222222';
   let live = structuredClone(remote); const children = [], sessions = [];
@@ -435,7 +435,8 @@ test('version upload, promotion, rollback, and secret rotation preserve the proj
   const smokeCheck = async () => ({ chat:true,verification:{health:true,cors:true,chat:true} });
   const options = { sessionProvider, remoteReader, cloudflareGet, wrangler, smokeCheck };
   await stageDeployment(p, { ...options, config:{...p,checkProvider:true} });
-  await publishVersion(p, { ...options, operation:'promote', versionId:nextVersion });
+  await assert.rejects(publishVersion(p, { ...options, operation:'promote', versionId:nextVersion }), /requires current Qualification/);
+  assert.ok(!children.some(c => c.args[1] === 'deploy'), 'Unqualified version must not be sent live');
   await publishVersion(p, { ...options, operation:'rollback', versionId:version });
   await replaceProviderSecret(p, { ...options, apiKey:'provider-secret' });
   assert.ok(sessions.every(s => s.authProfile === 'team-b' && s.accountId === B));

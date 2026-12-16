@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "libraryVersion": "1.0.0",
+  "libraryVersion": "1.2.0",
   "enabled": true,
   "maxRetrieved": 3,
   "contextBudgetTokens": 2000,
@@ -21,7 +21,7 @@
       "context": {
         "currentView": "manage"
       },
-      "user": "Switch over to the connections panel; I need to check my profiles.",
+      "user": "Only open the Connections workspace. Do not list or modify anything.",
       "steps": [
         {
           "action": {
@@ -39,7 +39,7 @@
         }
       ],
       "finalReply": "The Connections workspace is open. No account or project was changed.",
-      "lesson": "Navigation is local only; stop once the requested view is confirmed.",
+      "lesson": "After successful navigation, stop. Do not call studio.connections.list or any other action unless explicitly requested.",
       "outcome": "reply"
     },
     {
@@ -3820,6 +3820,187 @@
       "finalReply": "Studio reported that Create is no longer active. The requested prefill was not confirmed; inspect the current workspace before a new attempt.",
       "lesson": "Do not blindly navigate or retry after a failed form action.",
       "outcome": "error"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-01",
+      "stage": "initial-request",
+      "tags": [
+        "semantic navigation",
+        "ui navigation",
+        "scroll",
+        "live test operations",
+        "anchor",
+        "navigate",
+        "section"
+      ],
+      "context": {
+        "currentView": "create",
+        "liveQualificationActive": false
+      },
+      "user": "Where is LIVE TEST OPERATIONS? Take me there. Do not start a test.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "LIVE TEST OPERATIONS"
+            }
+          },
+          "result": {
+            "status": "success",
+            "message": "LIVE TEST OPERATIONS is currently hidden because no live run is active. Studio navigated to Production Qualification, where the monitor appears during an active run. No test was started.",
+            "data": {
+              "label": "Production Qualification",
+              "view": "manage",
+              "navigationStatus": "fallback",
+              "expanded": false
+            }
+          }
+        }
+      ],
+      "finalReply": "LIVE TEST OPERATIONS is part of Manage → Quality & Observability → Production Qualification. The live monitor is currently hidden because no live AI run is active; I took you to its parent section. I did not start a test.",
+      "lesson": "Use the semantic destination action directly. A conditional hidden target may return a visible parent fallback; describe the limitation and never start the workflow as a side effect.",
+      "outcome": "reply",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-02",
+      "stage": "initial-request",
+      "tags": [
+        "semantic navigation",
+        "provider settings",
+        "manage",
+        "cross workspace",
+        "scroll",
+        "navigate"
+      ],
+      "context": {
+        "currentView": "create",
+        "managedProjectSelected": false
+      },
+      "user": "Take me to Provider & cost controls in Manage.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "Provider & cost controls",
+              "scope": "Manage"
+            }
+          },
+          "result": {
+            "status": "success",
+            "message": "Provider & cost controls is unavailable until a project is selected. Studio navigated to the visible Linked project panel.",
+            "data": {
+              "label": "Linked project",
+              "view": "manage",
+              "navigationStatus": "fallback",
+              "expanded": false
+            }
+          }
+        }
+      ],
+      "finalReply": "I opened Manage and took you to Linked project. Provider & cost controls becomes available after you select a project; I did not select or change one for you.",
+      "lesson": "The host can switch workspace and use a safe visible fallback. Do not guess or auto-select a project to reach a hidden configuration panel.",
+      "outcome": "reply",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-03",
+      "stage": "initial-request",
+      "tags": [
+        "semantic navigation",
+        "expand details",
+        "operations",
+        "backups",
+        "release history",
+        "navigate"
+      ],
+      "context": {
+        "currentView": "manage",
+        "managedProjectSelected": true
+      },
+      "user": "Open Releases, backups & operations and take me to it.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "Releases, backups & operations",
+              "scope": "Manage",
+              "expand": true
+            }
+          },
+          "result": {
+            "status": "success",
+            "message": "The Releases, backups & operations panel was opened and brought into view.",
+            "data": {
+              "label": "Releases, backups & operations",
+              "view": "manage",
+              "navigationStatus": "located",
+              "expanded": true
+            }
+          }
+        }
+      ],
+      "finalReply": "Releases, backups & operations is open in Manage. I only expanded the local panel; I did not create, restore, deploy or delete anything.",
+      "lesson": "Set expand=true only when the user explicitly asks to open or reveal a collapsed panel. Expanding a details panel is not permission to activate its controls.",
+      "outcome": "reply",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-04",
+      "stage": "clarification",
+      "tags": [
+        "semantic navigation",
+        "ambiguous destination",
+        "clarification",
+        "settings",
+        "scope"
+      ],
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Take me to Settings.",
+      "steps": [],
+      "finalReply": "There are several settings areas. Do you mean Provider & cost controls, Observability configuration, or the Worker identity and deployment target?",
+      "lesson": "If a generic term matches multiple semantic destinations, ask the user to choose. Do not guess and do not issue a navigation action.",
+      "outcome": "cancelled",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-05",
+      "stage": "failure",
+      "tags": [
+        "semantic navigation",
+        "target not found",
+        "failure",
+        "no guessing",
+        "ui navigation"
+      ],
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Take me to the secret deployment console.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "secret deployment console"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "navigation_target_not_found",
+            "message": "No visible Studio section matches that target."
+          }
+        }
+      ],
+      "finalReply": "I could not find a Studio section called “secret deployment console”. I have not opened or executed anything. Tell me the visible heading or the area you mean.",
+      "lesson": "Do not invent UI locations or fall back to an unrelated section when the semantic resolver reports no match.",
+      "outcome": "error",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
     }
   ]
 }

@@ -4,9 +4,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
+import {fileURLToPath} from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createUiServer, configFromForm } from '../../lib/studio/ui-server.mjs';
 import { VERSION } from '../../lib/shared/args.mjs';
+import {generate} from '../../lib/projects/generate.mjs';
+import {readProject} from '../../lib/projects/projects.mjs';
+import {importQualification,runQualificationGate} from '../../lib/projects/qualification.mjs';
+import {liveCheckpointPath,writeLiveCheckpoint,liveConfigurationFingerprint,liveProviderConfigurationFingerprint,liveScheduleFingerprint} from '../../falco-qa/lib/live-checkpoint.mjs';
 
 const baseline = { name: 'falco-ui-test', business: 'UI Test Business', provider: 'anthropic', model:'claude-sonnet-5-5', origin: 'http://localhost:3000', faq: 'Opening hours: 9 to 5', instructions: 'Only answer documented facts.' };
 
@@ -43,6 +50,13 @@ test('Cloudflare Connections is a dedicated workspace with Wrangler diagnostics 
   assert.doesNotMatch(html, /__FALCO_STUDIO_VERSION__/);
   assert.match(html, /id="sidebarConnections"/);
   assert.match(html, /id="connectionsView" hidden/);
+  assert.match(html,/id="welcomeMessage"/);
+  assert.match(html,/id="manageWelcomeMessage"/);
+  assert.match(html,/id="saveWelcomeMessage"/);
+  assert.match(html,/id="qualityObservabilityPanel"/);
+  assert.match(html,/id="qualificationProductionBoolean"/);
+  for(const id of ['qualificationRunTechnical','qualificationRunProviders','qualificationRunRuntime','qualificationRunRegression','qualificationRunLive','qualificationRunStatus','qualificationRunOutput','qualificationLiveDialog','qualificationLiveForm','qualificationLiveCredentialFields','qualificationLiveWorkerConfirm','qualificationLiveRequestCap','qualificationLiveAuthorize'])assert.match(html,new RegExp(`id=\"${id}\"`),id);
+  assert.match(html,/id="authObservabilityValue"/);
   assert.match(html, /id="cfIdentity"/);
   assert.match(html, /id="connectionProfile"[^>]*maxlength="58"/);
   assert.match(html, /<span class="prefix-name">falco-<\/span>/);
@@ -50,8 +64,22 @@ test('Cloudflare Connections is a dedicated workspace with Wrangler diagnostics 
   const status = await (await fetch(env.url + '/api/connections/status')).json();
   assert.equal(status.wranglerReady,true);
   assert.equal(status.installedVersion,'4.166.0');
+  const appJs=await(await fetch(env.url+'/app.js')).text();
+  assert.match(appJs,/if\(switchMode\('manage'\)\)\{[\s\S]{0,180}loadManagedProject\(created.folder/);
+  const navigationModule=await fetch(env.url+'/copilot-navigation.js');
+  assert.equal(navigationModule.status,200);
+  assert.match(await navigationModule.text(),/createCopilotUiNavigator/);
+  assert.match(html,/data-falco-anchor=\"live-test-operations\"/);
+  assert.match(appJs,/project\.folder===folder&&project\.name===job\.name/);
   const stateModule = await (await fetch(env.url + '/connection-state.js')).text();
   assert.match(stateModule,/summarizeConnections/);
+});
+
+test('Create stores a bounded initial frontend welcome message',()=>{
+  const c=configFromForm({...baseline,welcomeMessage:'Welcome to our service.'});
+  assert.equal(c.welcomeMessage,'Welcome to our service.');
+  assert.equal(configFromForm({...baseline,welcomeMessage:undefined}).welcomeMessage,'Hello! How can I help you?');
+  assert.throws(()=>configFromForm({...baseline,welcomeMessage:'x'.repeat(501)}),/welcome message/i);
 });
 
 test('Falco creation always canonicalizes one mandatory falco- prefix', () => {
@@ -77,6 +105,53 @@ test('Studio exposes separate fallback provider controls in Create and Manage',a
     assert.match(html,new RegExp(`id="${id}"`),id);
   assert.match(html,/FALLBACK_API_KEY/);
   assert.match(html,/same-provider fallback may share/i);
+});
+
+test('Live AI UI uses actual fallback HTTP attempts rather than synthetic forced failures in its request-cap minimum',async()=>{
+  const source=await fs.readFile(new URL('../../ui/app.js',import.meta.url),'utf8');
+  assert.match(source,/function fallbackQualificationRequestCount\(project\)/);
+  assert.match(source,/return tiers\+\(rateLimitProbe\?1:0\)/);
+  assert.match(source,/function renderLiveQualificationMonitor\(run\)/);
+  assert.match(source,/provider_attempt_started/);
+  assert.match(source,/provider_transport_failed/);
+  assert.match(source,/provider_cooldown_skipped/);
+  assert.equal((source.match(/fallbackQualificationRequestCount\(/g)||[]).length,4,
+    'the qualification summary and authorization dialog must share the same fallback request-cap calculation');
+});
+
+test('Live AI scenario detail and event timeline display value-free exact-parameter mismatch fields',async()=>{
+  const source=await fs.readFile(new URL('../../ui/app.js',import.meta.url),'utf8');
+  assert.match(source,/const parameterMatchLines=match=>/);
+  assert.match(source,/missing fields: \$\{alternative\.missingFields\.join\(', '\)\}/);
+  assert.match(source,/unexpected fields: \$\{alternative\.unexpectedFields\.join\(', '\)\}/);
+  assert.match(source,/value mismatch: \$\{alternative\.mismatchedFields\.join\(', '\)\}/);
+  assert.match(source,/type mismatch: \$\{alternative\.typeMismatches\.join\(', '\)\}/);
+  assert.match(source,/lines\.push\(\.\.\.parameterMatchLines\(trace\.parameterMatch\)\)/);
+  assert.match(source,/details\.push\(\.\.\.parameterMatchLines\(trace\.parameterMatch\)\)/);
+});
+
+test('Live AI resume remains enabled when a valid checkpoint exists but no DPAPI credential profile was saved',async()=>{
+  const source=await fs.readFile(new URL('../../ui/app.js',import.meta.url),'utf8');
+  assert.match(source,/\$\('qualificationLiveResume'\)\.checked=preferResume&&resume\.available/);
+  assert.doesNotMatch(source,/qualificationLiveResume'\)\.disabled=preferResume&&resume\.available&&!savedProfile\.available/);
+  assert.match(source,/the verified checkpoint can still be resumed/);
+  assert.match(source,/Provider credentials were not saved; re-enter the same credentials to resume/);
+  assert.match(source,/A normally completed run has no pending scenarios/);
+});
+
+test('Studio Live AI dialog exposes a paced, resumable scheduler with pause/resume/cancel controls',async t=>{
+  const env=await withServer(t);const html=await(await fetch(env.url)).text();
+  for(const id of ['qualificationLiveScenarioDelay','qualificationLiveTurnDelay','qualificationLiveFallbackDelay','qualificationLiveAdaptiveQuota','qualificationLiveRetries','qualificationLiveResume',
+    'qualificationLiveResumeWrap','qualificationLiveResumeHelp','qualificationLiveRecovery','qualificationLiveRecoveryText','qualificationLiveResumeCheckpoint','qualificationLivePause','qualificationLiveResumeRun','qualificationLiveCancelRun','qualificationRunProgress','qualificationLiveMonitor','qualificationLivePhaseBadge','qualificationLiveScenarioList','qualificationLiveProviderTimeline','qualificationLiveEventOutput','qualificationLiveDownloadEvents'])
+    assert.match(html,new RegExp(`id="${id}"`),id);
+  assert.match(html,/Cooldown between scenarios/);
+  assert.match(html,/stop on daily, monthly or exhausted quota/i);
+  assert.match(html,/Resume saved completed PASS\/FAIL\/INCONCLUSIVE outcomes and the pending retry attempt/);
+  assert.match(html,/Resume from checkpoint/);
+  assert.match(html,/What Falco is doing/);
+  assert.match(html,/Structured diagnostic events/);
+  assert.match(html,/Provider activity/);
+  assert.match(html,/Sanitized local runtime and scheduler events/);
 });
 
 test('Create form never inherits CLOUDFLARE_ACCOUNT_ID and deployment requires an explicit account selection', () => {
@@ -665,4 +740,284 @@ test('Manage keeps remote-recovery and runtime/secret warnings visible after reo
   assert.match(source, /project\.recovery\?\.source === 'cloudflare'/);
   assert.match(source, /custom runtime source not fully verifiable/);
   assert.match(source, /primary API key required before update/);
+});
+
+
+test('Qualification credential status reveals only presence and blocks a Live AI run before spawning when keys are missing',async t=>{
+  const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+  let spawnCount=0;
+  const env=await withServer(t,{runner:{testRoot:repoRoot,spawn:()=>{spawnCount++;throw Error('must not spawn');}}});
+  const config=configFromForm({...baseline,name:'falco-live-credentials-missing',provider:'anthropic'} ,{root:env.tmp});
+  await generate(config);
+  const project=await readProject(env.tmp,'falco-live-credentials-missing');
+  const status=await fetch(`${env.url}/api/projects/${project.folder}/qualification/credentials`);
+  assert.equal(status.status,200);
+  const requirements=(await status.json()).requirements;
+  assert.deepEqual(requirements.primary,{binding:'ANTHROPIC_API_KEY',configured:false});
+  assert.deepEqual(requirements.fallback,[]);
+  assert.equal(JSON.stringify(requirements).includes('API key value'),false);
+  const started=await env.post(`/api/projects/${project.folder}/qualification/runs`,{
+    task:'live',revision:project.revision,confirmName:project.name,accountId:project.accountId,
+    authorizeLive:true,maxChatRequests:1,credentials:{}
+  });
+  assert.equal(started.code,400);
+  assert.match(started.body.error,/Missing required Live AI credentials: ANTHROPIC_API_KEY/);
+  assert.equal(spawnCount,0,'Missing credentials must be rejected before the test subprocess is created.');
+});
+
+test('Live AI resume validates the checkpoint, accepts re-entered credentials and honors the newly authorized cumulative cap',async t=>{
+  let captured=null,spawnCount=0;
+  const env=await withServer(t,{runner:{spawn:(_command,args,options)=>{
+    spawnCount++;captured={args:[...args],credential:options.env.ANTHROPIC_API_KEY,evaluator:options.env.FALCO_QA_EVALUATOR_CONFIG};
+    const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>true;
+    setTimeout(()=>{child.stdout.end();child.stderr.end();child.emit('close',0,null);},20);
+    return child;
+  }}});
+  await generate(configFromForm({...baseline,name:'falco-resume-form-test',provider:'anthropic'},{root:env.tmp}));
+  const project=await readProject(env.tmp,'falco-resume-form-test');
+  const suite={schemaVersion:1,repeats:1,workflows:[],live:[{id:'L1',prompt:'Hello',steps:[],replyIncludes:['hello']},{id:'L2',prompt:'Hello again',steps:[],replyIncludes:['hello']}],manual:[{id:'M1',prompt:'Hello',expected:'Greeting',preconditions:'Disposable test environment',cleanup:'None',actions:[],workflows:[],risk:'read-only'}]};
+  await importQualification(project,suite);
+  const q=await runQualificationGate(project,'technical',async()=>({status:'PASS'}));
+  const schedule={scenarioDelayMs:5000,turnDelayMs:1000,fallbackDelayMs:1000,adaptiveQuotaHandling:true,maxRetries:3,evaluator:{enabled:false}};
+  const file=liveCheckpointPath(env.tmp,project.folder);
+  const checkpoint={schemaVersion:2,worker:project.name,artifactHash:q.artifactHash,suiteHash:q.suiteHash,configHash:liveConfigurationFingerprint(project,schedule),providerConfigHash:liveProviderConfigurationFingerprint(project),scheduleHash:liveScheduleFingerprint(schedule),...schedule,calls:53,cases:[{id:'L1',repeat:1,status:'PASS',stepCount:0}],currentCase:'L2',phase:'interrupted',resumeEligible:true};
+  await writeLiveCheckpoint(file,checkpoint);
+  const route=`/api/projects/${project.folder}/qualification/runs`;
+  const body={task:'live',revision:project.revision,confirmName:project.name,accountId:project.accountId,authorizeLive:true,resumeLive:true,maxProviderRequests:180,scenarioDelayMs:90000,turnDelayMs:5000,fallbackDelayMs:0,adaptiveQuotaHandling:false,maxRateLimitRetries:1,credentials:{ANTHROPIC_API_KEY:'synthetic-reentered-key-123456'},evaluator:{enabled:false}};
+  const credentials=await(await fetch(`${env.url}/api/projects/${project.folder}/qualification/credentials`)).json();
+  assert.equal(credentials.resume.available,true);assert.equal(credentials.savedProfile.available,false);
+  const noAuth=await env.post(route,{...body,authorizeLive:false});assert.equal(noAuth.code,400);
+  const lowCap=await env.post(route,{...body,maxProviderRequests:53});assert.equal(lowCap.code,400);assert.match(lowCap.body.error,/above the 53 already consumed/);
+  await writeLiveCheckpoint(file,{...checkpoint,suiteHash:'a'.repeat(64)});
+  const stale=await env.post(route,body);assert.equal(stale.code,409);assert.match(stale.body.error,/TESTS.json suite/);
+  assert.equal(spawnCount,0,'Unauthorized, exhausted and stale checkpoint requests must not spawn a runner.');
+  await writeLiveCheckpoint(file,checkpoint);
+  const accepted=await env.post(route,body);assert.equal(accepted.code,202,JSON.stringify(accepted.body));
+  assert.equal(spawnCount,1);assert.deepEqual(captured.args.slice(-7),['180','5000','1000','1000','true','3','resume']);
+  assert.equal(captured.credential,'synthetic-reentered-key-123456');assert.equal(captured.evaluator,undefined);
+  let run=accepted.body.run;
+  for(let i=0;i<50&&run.status==='running';i++){await new Promise(r=>setTimeout(r,20));run=(await(await fetch(`${env.url}${route}/${run.id}`)).json()).run;}
+  assert.equal(run.status,'passed');
+  assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),checkpoint,'Mock resume must not rewrite the saved checkpoint.');
+});
+
+test('Live AI qualification receives only scoped credentials and redacts them from persisted output',async t=>{
+  const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+  const saved={};
+  for(const key of ['ANTHROPIC_API_KEY','FALLBACK_API_KEY','FALCO_FALLBACK_API_KEY','FALCO_PROVIDER_API_KEY','CLOUDFLARE_API_TOKEN','OPENAI_API_KEY','FALCO_LOCAL_TOKEN','NODE_OPTIONS']){
+    saved[key]=process.env[key];delete process.env[key];
+  }
+  process.env.CLOUDFLARE_API_TOKEN='unrelated-cloudflare-token-should-not-pass';
+  process.env.OPENAI_API_KEY='unrelated-openai-key-should-not-pass';
+  let captured=null,passedEnvRef=null;
+  const spawn=(command,args,options)=>{
+    passedEnvRef=options.env;captured={command,args:[...args],env:{...options.env}};
+    const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();
+    process.nextTick(()=>{
+      child.stdout.write(JSON.stringify({primary:options.env.ANTHROPIC_API_KEY,fallback:options.env.FALLBACK_API_KEY})+'\n');
+      child.stdout.end();child.stderr.end();child.emit('close',0,null);
+    });
+    return child;
+  };
+  try{
+    const env=await withServer(t,{runner:{testRoot:repoRoot,spawn}});
+    const config=configFromForm({...baseline,name:'falco-live-credentials-scope',provider:'anthropic',model:'claude-test',fallbackEnabled:true,fallbackProvider:'gemini',fallbackModel:'gemini-test'},{root:env.tmp});
+    await generate(config);
+    const project=await readProject(env.tmp,'falco-live-credentials-scope');
+    const primary='primary-live-key-123456789',fallback='fallback-live-key-987654321';
+    const started=await env.post(`/api/projects/${project.folder}/qualification/runs`,{
+      task:'live',revision:project.revision,confirmName:project.name,accountId:project.accountId,
+      authorizeLive:true,maxChatRequests:20,credentials:{ANTHROPIC_API_KEY:primary,FALLBACK_API_KEY:fallback}
+    });
+    assert.equal(started.code,202,JSON.stringify(started.body));
+    let run=started.body.run;
+    for(let attempt=0;attempt<100&&run.status==='running';attempt++){
+      await new Promise(resolve=>setTimeout(resolve,20));
+      run=(await(await fetch(`${env.url}/api/projects/${project.folder}/qualification/runs/${run.id}`)).json()).run;
+    }
+    assert.equal(run.status,'passed',run.output);
+    assert.ok(captured);
+    assert.equal(captured.env.ANTHROPIC_API_KEY,primary);
+    assert.equal(captured.env.FALLBACK_API_KEY,fallback);
+    for(const key of ['CLOUDFLARE_API_TOKEN','OPENAI_API_KEY','FALCO_LOCAL_TOKEN','NODE_OPTIONS','FALCO_PROVIDER_API_KEY','FALCO_FALLBACK_API_KEY'])assert.equal(captured.env[key],undefined,`${key} must not reach the live test child.`);
+    assert.ok(captured.args.every(arg=>!String(arg).includes(primary)&&!String(arg).includes(fallback)),'Credentials must never be passed as command arguments.');
+    const serialized=JSON.stringify(run);
+    assert.doesNotMatch(serialized,/primary-live-key-123456789|fallback-live-key-987654321/);
+    assert.match(run.output,/REDACTED/);
+    assert.equal(passedEnvRef.ANTHROPIC_API_KEY,'','Parent process credential environment is scrubbed after output redaction.');
+    assert.equal(passedEnvRef.FALLBACK_API_KEY,'','Fallback credential environment is scrubbed after output redaction.');
+    const report=await fs.readFile(path.join(env.tmp,'.falco-operations','qualification-runs',project.folder,`${run.id}.json`),'utf8');
+    assert.doesNotMatch(report,/primary-live-key-123456789|fallback-live-key-987654321/);
+  }finally{
+    for(const [key,value] of Object.entries(saved)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+  }
+});
+
+test('Studio Live AI run exposes pause, resume and cancel controls through the local authenticated API',async t=>{
+  let child=null,childEnv=null;
+  const env=await withServer(t,{runner:{spawn:(_command,_args,options)=>{
+    childEnv=options.env;child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>true;
+    setTimeout(()=>child.stdout.write(
+      'FALCO_LIVE_PROGRESS '+JSON.stringify({phase:'waiting',completedCases:1,totalCases:18,calls:2,maxRequests:40,scenarioDelayMs:60000,turnDelayMs:3000,fallbackDelayMs:1000,conversationTurns:1,workerChatRequests:1,providerHttpAttempts:1,nextRequestInMs:55000,provider:'gemini',model:'gemini-3.5-flash-lite'})+'\n'+
+      'FALCO_LIVE_EVENT '+JSON.stringify({type:'provider_attempt_started',source:'scheduler',caseId:'UC-STUDIO-NAVIGATE',provider:'gemini',model:'gemini-3.5-flash-lite',fallback:false,tier:0,attempt:1,calls:1,maxRequests:40,providerHttpAttempts:1,workerChatRequests:1,scenarioDelayMs:60000,turnDelayMs:3000,fallbackDelayMs:1000})+'\n'+
+      'FALCO_LIVE_EVENT '+JSON.stringify({type:'provider_chat_telemetry',source:'worker-runtime',provider:'gemini',model:'gemini-3.5-flash-lite',status:'success',inputTokens:10,outputTokens:4,apiKey:'must-not-persist'})+'\n'+
+      'FALCO_LIVE_EVENT '+JSON.stringify({type:'scenario_failed',source:'scenario',caseId:'LIVE-CANCEL-WORKER-LOAD',repeat:1,status:'FAIL',diagnosticCategory:'response_quality',diagnosticStage:'response_assertions',diagnosticMessage:'Reply cancellation assertion failed.',assertionFailures:['reply_cancellation_missing'],actionTrace:[{request:1,stage:'initial_user_message',proposedAction:{id:'studio.worker.load',params:{workerName:'falco-example',accountId:'0123456789abcdef0123456789abcdef'}},finalReply:false},{request:2,stage:'after_action_result',finalReply:true,replyLength:45,replyPreview:'Se rechazó la confirmación. No hubo cambios.'}]})+'\n'+
+      'FALCO_LIVE_EVENT '+JSON.stringify({type:'scenario_retry_scheduled',source:'scenario',caseId:'UC-RETRY-EXAMPLE',repeat:1,status:'running',scenarioAttempt:1,nextScenarioAttempt:2,maxScenarioAttempts:3,retryReason:'first_attempt_failed',attemptHistory:[{attempt:1,status:'FAIL',diagnosticCategory:'reasoning'}]})+'\n'+
+      'FALCO_LIVE_EVENT '+JSON.stringify({type:'scenario_passed',source:'scenario',caseId:'UC-RETRY-EXAMPLE',repeat:1,status:'PASS',scenarioAttempt:3,maxScenarioAttempts:3,flakyRecovered:true,attemptHistory:[{attempt:1,status:'FAIL'},{attempt:2,status:'PASS'},{attempt:3,status:'PASS'}]})+'\n'
+    ),10);
+    return child;
+  }}});
+  const config=configFromForm({...baseline,name:'falco-live-controls'},{root:env.tmp});await generate(config);
+  const project=await readProject(env.tmp,'falco-live-controls');
+  const saved=process.env.ANTHROPIC_API_KEY;process.env.ANTHROPIC_API_KEY='local-live-control-test-key-123456';
+  try{
+    const started=await env.post('/api/projects/falco-live-controls/qualification/runs',{
+      task:'live',revision:project.revision,confirmName:project.name,accountId:project.accountId,authorizeLive:true,
+      maxProviderRequests:40,scenarioDelayMs:60000,turnDelayMs:3000,fallbackDelayMs:1000,adaptiveQuotaHandling:true,maxRateLimitRetries:3,resumeLive:false,credentials:{}
+    });
+    assert.equal(started.code,202);
+    const id=started.body.run.id,controlFile=childEnv.FALCO_QA_CONTROL_FILE;
+    assert.ok(controlFile);
+    let initialRun;
+    for(let i=0;i<20;i++){
+      initialRun=(await(await fetch(`${env.url}/api/projects/falco-live-controls/qualification/runs/${id}`)).json()).run;
+      if(initialRun.progress)break;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    // Force the recent-event view to roll over while preserving earlier failed outcome and counters.
+    for(let i=0;i<300;i++)child.stdout.write('FALCO_LIVE_EVENT '+JSON.stringify({type:'scenario_wait_started',source:'scheduler',caseId:'CASE-LATER',waitMs:60000})+'\n');
+    const pause=await env.post(`/api/projects/falco-live-controls/qualification/runs/${id}/control`,{action:'pause'});
+    assert.equal(pause.code,200);assert.deepEqual(JSON.parse(await fs.readFile(controlFile,'utf8')),{paused:true,cancelled:false});
+    const resume=await env.post(`/api/projects/falco-live-controls/qualification/runs/${id}/control`,{action:'resume'});
+    assert.equal(resume.code,200);assert.deepEqual(JSON.parse(await fs.readFile(controlFile,'utf8')),{paused:false,cancelled:false});
+    const cancel=await env.post(`/api/projects/falco-live-controls/qualification/runs/${id}/control`,{action:'cancel'});
+    assert.equal(cancel.code,200);assert.deepEqual(JSON.parse(await fs.readFile(controlFile,'utf8')),{paused:false,cancelled:true});
+    child.stdout.end();child.stderr.end();child.emit('close',1,null);
+    let run;
+    for(let i=0;i<30;i++){
+      run=(await(await fetch(`${env.url}/api/projects/falco-live-controls/qualification/runs/${id}`)).json()).run;
+      if(run.status!=='running')break;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.equal(run.status,'cancelled');
+    assert.equal(run.controlFile,undefined);
+    assert.equal(run.liveEvents.length,250);assert.equal(run.liveEventsDropped,55);
+    assert.equal(run.liveJournal,undefined,'polling must not repeatedly send the entire journal');
+    assert.equal(run.liveScenarioLedger.length,2);assert.equal(run.liveScenarioLedger[0].type,'scenario_failed');
+    assert.equal(run.liveScenarioLedger[1].type,'scenario_passed');assert.equal(run.liveScenarioLedger[1].flakyRecovered,true);
+    assert.equal(run.liveScenarioLedger[0].actionTrace[0].proposedAction.params.accountId,'[REDACTED]');
+    assert.equal(run.liveScenarioLedger[0].actionTrace[1].replyPreview,'Se rechazó la confirmación. No hubo cambios.');
+    assert.equal(run.liveSummary.providerAttempts,1);assert.equal(run.liveSummary.inputTokens,10);
+    const report=(await(await fetch(`${env.url}/api/projects/falco-live-controls/qualification/runs/${id}/report`)).json());
+    assert.equal(report.events.length,305);assert.equal(report.olderEventsOmitted,0);assert.equal(report.events[0].type,'provider_attempt_started');assert.equal(report.scenarioLedger[0].type,'scenario_failed');
+    assert.equal(report.scenarioLedger[1].flakyRecovered,true);assert.equal(report.summary.scenariosRecovered,1);
+    assert.equal(report.summary.providerAttempts,1);assert.doesNotMatch(JSON.stringify(report),/must-not-persist/);
+    const persisted=JSON.parse(await fs.readFile(path.join(env.tmp,'.falco-operations','qualification-runs','falco-live-controls',`${id}.json`),'utf8'));
+    assert.equal(persisted.liveJournal.length,305);assert.equal(persisted.liveScenarioLedger.length,2);
+    assert.doesNotMatch(JSON.stringify(run),/must-not-persist/);
+    assert.doesNotMatch(run.output,/FALCO_LIVE_EVENT|FALCO_LIVE_PROGRESS/);
+    assert.equal(initialRun.progress?.phase,'waiting');
+    await assert.rejects(fs.access(controlFile),{code:'ENOENT'});
+  }finally{
+    if(saved===undefined)delete process.env.ANTHROPIC_API_KEY;else process.env.ANTHROPIC_API_KEY=saved;
+  }
+});
+
+test('Studio runs an allowlisted local provider suite and exposes sanitized results through the Qualification panel API', async t => {
+  const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+  const env=await withServer(t,{runner:{testRoot:repoRoot}});
+  const config=configFromForm({...baseline,name:'falco-runner-ui'},{root:env.tmp});
+  await generate(config);
+  const project=await readProject(env.tmp,'falco-runner-ui');
+  const started=await env.post('/api/projects/falco-runner-ui/qualification/runs',{
+    task:'providers',revision:project.revision,confirmName:project.name,accountId:project.accountId
+  });
+  assert.equal(started.code,202);
+  assert.equal(started.body.run.status,'running');
+  let run;
+  for(let attempt=0;attempt<100;attempt++){
+    const response=await fetch(`${env.url}/api/projects/falco-runner-ui/qualification/runs/${started.body.run.id}`);
+    const body=await response.json();run=body.run;
+    if(run.status!=='running')break;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  assert.equal(run.status,'passed',run.output);
+  assert.match(run.output,/Tests: 51 · Passed: 51 · Failed: 0/);
+  assert.match(run.output,/No failing tests\./);
+  assert.doesNotMatch(run.output,/# Subtest:|^ok \d+/m);
+  assert.equal(run.summary.passed,51);
+  assert.equal(run.summary.failed,0);
+  assert.equal(run.folder,'falco-runner-ui');
+  assert.ok(run.logFile);
+  const savedTap=await fs.readFile(path.join(env.tmp,run.logFile),'utf8');
+  assert.match(savedTap,/# pass 51/);
+  assert.match(savedTap,/# tests 51/);
+
+  const verboseStarted=await env.post('/api/projects/falco-runner-ui/qualification/runs',{
+    task:'providers',revision:project.revision,confirmName:project.name,accountId:project.accountId,verbose:true
+  });
+  assert.equal(verboseStarted.code,202);
+  let verboseRun;
+  for(let attempt=0;attempt<100;attempt++){
+    const response=await fetch(`${env.url}/api/projects/falco-runner-ui/qualification/runs/${verboseStarted.body.run.id}`);
+    verboseRun=(await response.json()).run;
+    if(verboseRun.status!=='running')break;
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  assert.equal(verboseRun.status,'passed',verboseRun.output);
+  assert.match(verboseRun.output,/# pass 51/);
+  assert.match(verboseRun.output,/# Subtest:/);
+});
+
+
+test('Test Lab experiment action and semantic evaluator controls remain readable at narrow widths',async t=>{
+  const env=await withServer(t);const html=await(await fetch(env.url)).text();
+  assert.match(html,/Compare Copilot intelligence/);
+  assert.match(html,/Measure whether retrieving 0, 1, 3 or 5 examples improves Copilot answers/);
+  assert.match(html,/lab-launch-actions/);
+  assert.match(html,/qualification-evaluator-toggle/);
+  const css=await(await fetch(env.url+'/styles.css')).text();
+  assert.match(css,/qualification-live-dialog \.field input:not\(\[type=\"checkbox\"\]\):not\(\[type=\"radio\"\]\)/);
+  assert.match(css,/qualification-evaluator-toggle input\[type=\"checkbox\"\]/);
+  assert.match(css,/lab-launch-card \{ display:grid; grid-template-columns:48px minmax\(0,1fr\) auto;/);
+  assert.match(css,/lab-launch-actions \{ display:flex/);
+});
+
+test('production qualification is a four-gate founder checklist with consistent import controls',async t=>{
+  const env=await withServer(t);
+  const html=await(await fetch(env.url)).text();
+  const app=await(await fetch(env.url+'/app.js')).text();
+  const css=await(await fetch(env.url+'/styles.css')).text();
+  const suite=JSON.parse(await fs.readFile(new URL('../../falco_configuration/TESTS.json',import.meta.url),'utf8'));
+  assert.match(html,/id="qualificationGateTechnicalStatus"/);
+  assert.match(html,/id="qualificationGateLiveStatus"/);
+  assert.match(html,/id="qualificationGateManualStatus"/);
+  assert.match(html,/id="qualificationGateApprovalStatus"/);
+  assert.match(html,/id="qualificationManualChecklist"/);
+  for(const removed of ['qualificationCase','qualificationObserved','qualificationEvidence','qualificationOperator','qualificationOutcome'])assert.doesNotMatch(html,new RegExp(`id="${removed}"`));
+  for(const id of ['actionsFile','manageActionsFile','createExamplesFile','manageExamplesFile','instructionsFile','faqFile','manageInstructionsFile','manageFaqFile'])assert.match(html,new RegExp(`class="btn outline compact upload-control" for="${id}"`));
+  assert.equal(suite.live.length,36);
+  assert.equal(suite.manual.length,8);
+  assert.match(app,/status:passed\?'PASS':'SKIPPED'/);
+  assert.match(app,/operator:'Studio operator'/);
+  assert.doesNotMatch(app,/qualificationMutation\('manual'/);
+  assert.match(css,/\.qualification-manual-row/);
+  assert.match(css,/\.upload-control\.btn/);
+});
+
+test('manual acceptance checklist expands each core check into operator instructions and pass criteria',async t=>{
+  const env=await withServer(t);
+  const app=await(await fetch(env.url+'/app.js')).text();
+  const css=await(await fetch(env.url+'/styles.css')).text();
+  assert.match(app,/qualification-manual-toggle/);
+  assert.match(app,/aria-expanded/);
+  assert.match(app,/aria-controls/);
+  assert.match(app,/\['What you’ll do',testCase\.prompt\]/);
+  assert.match(app,/\['Pass when',testCase\.expected\]/);
+  assert.match(app,/\['Before you start',testCase\.preconditions\]/);
+  assert.match(app,/\['Afterward',testCase\.cleanup\]/);
+  assert.match(app,/details\.hidden=expanded/);
+  assert.match(css,/\.qualification-manual-details/);
+  assert.match(css,/\.qualification-manual-toggle:focus-visible/);
+  assert.match(css,/\.qualification-manual-details\[hidden\]\{display:none\}/);
 });

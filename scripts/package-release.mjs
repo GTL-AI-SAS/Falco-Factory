@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const actionSync = await inspectCopilotManifestSync(root);
 if (!actionSync.valid) throw new Error('Refusing to package with Copilot action-contract drift:\n' + actionSync.errors.join('\n'));
 const excludes = new Set(['.git','node_modules','.generated','.wrangler','.falco-test-lab','.falco-operations','.falco-connections.json','dist','coverage','test-results','.DS_Store','Thumbs.db','.idea','.vscode']);
-const includes = new Set(['.github','assets','bin','copilot','docs','examples','falco-qa','frontend-kit-template','lib','scripts','templates','tests','ui']);
+const includes = new Set(['.github','assets','bin','copilot','docs','examples','falco-qa','frontend-kit-template','falco_configuration','lib','scripts','templates','tests','ui']);
 const rootFiles = new Set(['.gitignore','AGENTS.md','README.md','INSTALL.md','Falco Studio.exe','main.cmd','package.json']);
 const selected = new Map();
 let packageLockCurrent = false;

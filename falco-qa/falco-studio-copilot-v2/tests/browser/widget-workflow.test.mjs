@@ -10,6 +10,10 @@ try { ({ chromium } = await import('playwright')); } catch { /* Optional in host
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const workspaceRoot = path.resolve(packageRoot, '../..');
+const REQUEST_IDS = Object.freeze([
+  '11111111-1111-4111-a111-111111111111',
+  '22222222-2222-4222-a222-222222222222'
+]);
 async function findKitRoot() {
   for (const candidate of [path.join(workspaceRoot, 'frontend-kit-template'), workspaceRoot]) {
     if (await fs.access(path.join(candidate, 'core/falco-client.js')).then(() => true, () => false) &&
@@ -51,11 +55,13 @@ async function runScenario({ cancelConfiguration = false, doubleConfirm = false,
       const calls = []; window.__falcoCalls = calls; window.__falcoBodies = []; window.__falcoLifecycle = [];
       const first = { id: 'demo.navigate', params: { view: 'create' } };
       const second = { id: 'demo.configure', params: { workerName: 'falco-test-final-2', provider: 'gemini' } };
-      const requestIds = ['11111111-1111-4111-a111-111111111111', '22222222-2222-4222-a222-222222222222'];
+      const requestIds = ${JSON.stringify(REQUEST_IDS)};
       const fetchImpl = async (_url, init) => {
         const body = JSON.parse(init.body); window.__falcoBodies.push(body);
         if (!body.actionResult) return Response.json({ reply: 'Opening Create.', action: first, actionRequestId: requestIds[0], actionDefinition: actions[0] });
-        if (body.actionResult.status === 'cancelled') return Response.json({ reply: 'Configuration cancelled; no changes were made.' });
+        if (body.actionResult.status === 'cancelled') {
+          throw new Error('Cancelled actions must be resolved locally and must not trigger a model continuation.');
+        }
         if (body.actionResult.action.id === 'demo.navigate') return Response.json({ reply: 'Create is open. Configure the project.', action: second, actionRequestId: requestIds[1], actionDefinition: actions[1] });
         return Response.json({ reply: 'Worker configured successfully.' });
       };
@@ -63,11 +69,17 @@ async function runScenario({ cancelConfiguration = false, doubleConfirm = false,
         'demo.navigate': async params => { calls.push({ id: 'demo.navigate', params }); return { ok: true, data: { view: params.view }, message: 'Create opened.' }; },
         'demo.configure': async params => { calls.push({ id: 'demo.configure', params }); return { ok: true, data: { workerName: params.workerName, provider: params.provider }, message: 'Project configured.' }; }
       };
-      await mountFalcoWidget('#mount', { fetchImpl, actionHandlers, confirmationTimeoutMs:${expireConfirmation ? 50 : 120000}, onActionLifecycle:event=>window.__falcoLifecycle.push(event) });
+      await mountFalcoWidget('#mount', {
+        fetchImpl,
+        actionHandlers,
+        confirmationTimeoutMs:${expireConfirmation ? 1000 : 120000},
+        confirmationDeclinedMessage:'Configuration cancelled; no changes were made.',
+        onActionLifecycle:event=>window.__falcoLifecycle.push(event)
+      });
     </script></body></html>`);
 
     server = await createStaticServer({ root: tempRoot, port: 0, host: 'localhost' });
-    try { browser = await chromium.launch({ headless: true }); }
+    try { browser = await chromium.launch({ ...(process.env.FALCO_CHROMIUM ? { executablePath: process.env.FALCO_CHROMIUM } : {}), headless: true }); }
     catch (error) { return { skipped: `Playwright browser binary unavailable: ${error.message}` }; }
     const page = await browser.newPage();
     const pageErrors = [];
@@ -79,27 +91,38 @@ async function runScenario({ cancelConfiguration = false, doubleConfirm = false,
     await page.getByRole('group', { name: 'Confirm action' }).waitFor({ state: 'visible', timeout: 5000 });
     const beforeConfirmation = await page.evaluate(() => window.__falcoCalls.map(item => item.id));
     assert.deepEqual(beforeConfirmation, ['demo.navigate'], 'The first action must finish before the second action asks for confirmation.');
-    if (expireConfirmation) await page.waitForTimeout(120);
+    if (expireConfirmation) await page.waitForTimeout(1150);
     else if (cancelConfiguration) await page.getByRole('button', { name: 'Cancel' }).click();
     else if (doubleConfirm) await page.getByRole('button', { name: 'Confirm' }).dblclick();
     else await page.getByRole('button', { name: 'Confirm' }).click();
     const expectedCancelled=cancelConfiguration||expireConfirmation;
-    const expectedReply = expectedCancelled ? 'Configuration cancelled; no changes were made.' : 'Worker configured successfully.';
+    const expectedReply = expireConfirmation
+      ? 'La confirmación venció antes de ejecutarse. No se realizó ningún cambio.'
+      : cancelConfiguration
+        ? 'Configuration cancelled; no changes were made.'
+        : 'Worker configured successfully.';
     await page.getByText(expectedReply, { exact: true }).waitFor({ state: 'visible', timeout: 5000 });
+    if(expireConfirmation) {
+      await page.getByText('La confirmación venció; no se ejecutó la operación.', { exact: true }).waitFor({ state: 'visible', timeout: 1000 });
+    }
     const calls = await page.evaluate(() => window.__falcoCalls);
     const bodies = await page.evaluate(() => window.__falcoBodies);
     assert.deepEqual(calls.map(item => item.id), expectedCancelled ? ['demo.navigate'] : ['demo.navigate', 'demo.configure']);
-    // Each workflow has three model turns: initial proposal, navigation result,
-    // then the configured action's success/cancellation result. Cancelling must
-    // still report the cancellation to the model, without dispatching configure.
-    assert.equal(bodies.length, 3);
+    // The model sees the initial proposal and the successful navigation result.
+    // A declined/expired confirmation is resolved locally: it must not trigger
+    // another provider request merely to tell the model that the user cancelled.
+    assert.equal(bodies.length, expectedCancelled ? 2 : 3);
     assert.ok(bodies.every(body => body.actionProtocol === 3));
     assert.equal(bodies[1].actionResult.status, 'success');
     assert.equal(bodies[1].actionResult.action.id, 'demo.navigate');
-    assert.equal(bodies[2].actionResult.status, expectedCancelled ? 'cancelled' : 'success');
-    assert.equal(bodies[2].actionResult.action.id, 'demo.configure');
+    if (!expectedCancelled) {
+      assert.equal(bodies[2].actionResult.status, 'success');
+      assert.equal(bodies[2].actionResult.action.id, 'demo.configure');
+    } else {
+      assert.equal(bodies.some(body => body.actionResult?.status === 'cancelled'), false);
+    }
     const lifecycle=await page.evaluate(()=>window.__falcoLifecycle);
-    const second=lifecycle.filter(event=>event.requestId===requestIds[1]);
+    const second=lifecycle.filter(event=>event.requestId===REQUEST_IDS[1]);
     assert.ok(second.some(event=>event.stage==='action_proposed'));
     assert.ok(second.some(event=>event.stage==='confirmation_displayed'));
     assert.ok(second.some(event=>event.stage==='context_validated'));

@@ -29,7 +29,7 @@ test('workflow stops immediately when an action result is error, cancelled or un
     });
     assert.equal(result.status, 'stopped');
     assert.equal(result.steps, 1);
-    assert.equal(calls, 1);
+    assert.equal(calls, status === 'cancelled' ? 0 : 1);
   }
 });
 

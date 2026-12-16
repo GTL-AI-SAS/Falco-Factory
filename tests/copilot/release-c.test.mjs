@@ -16,9 +16,9 @@ const data=inspectCopilotExamples();
 const spanishData=inspectCopilotExamples(undefined,'copilot/examples.es.json');
 test('curated Copilot examples validate with all canonical contracts and five demonstrations per use case',async()=>{
   const {library,cases,usage}=await data;
-  assert.equal(library.examples.length,90);assert.equal(cases.length,18);
-  assert.equal(usage.coverage,18);assert.ok(usage.remaining>0);
-  assert.equal(library.examples.filter(e=>cases.find(c=>c.id===e.useCaseId).status==='draft').length,15);
+  assert.equal(library.examples.length,95);assert.equal(cases.length,19);
+  assert.equal(usage.coverage,19);assert.ok(usage.remaining>0);
+  assert.equal(library.examples.filter(e=>cases.find(c=>c.id===e.useCaseId).status==='draft').length,20);
   assert.ok(library.examples.some(e=>e.steps.length===5));
 });
 test('curated library retrieves relevant demonstrations for independent English and Spanish probes',async()=>{
@@ -42,7 +42,8 @@ test('curated library retrieves relevant demonstrations for independent English 
     ['Import a remote Worker from the verified account','UC-REMOTE-WORKER-LOAD-FLOW'],
     ['Review a local project including remote drift and operation history','UC-LOCAL-PROJECT-REVIEW-FLOW'],
     ['From Connections open Create and configure a new Falco','UC-CREATE-FROM-OTHER-TAB'],
-    ['Already in Create, prefill the current form','UC-CREATE-FROM-CREATE']
+    ['Already in Create, prefill the current form','UC-CREATE-FROM-CREATE'],
+    ['Take me to LIVE TEST OPERATIONS','UC-STUDIO-UI-NAVIGATE-TO']
   ];
   assert.equal(probes.length,cases.length);
   for(const [message,expected] of probes){
@@ -54,12 +55,12 @@ test('curated library retrieves relevant demonstrations for independent English 
   assert.equal(retrieveExamples(library,{message:'Explain quantum entanglement'}).prompt,'');
   assert.equal(retrieveExamples({...library,enabled:false},{message:'Delete the local project copy'}).prompt,'');
 });
-test('Spanish-first Examples preserve all 90 demonstrations, approved/draft boundaries and independent settings',async()=>{
+test('Spanish-first Examples preserve all 95 demonstrations, approved/draft boundaries and independent settings',async()=>{
   const {library,cases,usage}=await spanishData;
-  assert.equal(library.libraryVersion,'1.1.0');
+  assert.equal(library.libraryVersion,'1.2.0');
   assert.equal(library.enabled,true);assert.equal(library.maxRetrieved,3);assert.equal(library.contextBudgetTokens,2000);
-  assert.equal(library.examples.length,90);assert.equal(cases.length,18);
-  assert.equal(cases.filter(c=>c.status==='approved').length,15);assert.equal(cases.filter(c=>c.status==='draft').length,3);
+  assert.equal(library.examples.length,95);assert.equal(cases.length,19);
+  assert.equal(cases.filter(c=>c.status==='approved').length,15);assert.equal(cases.filter(c=>c.status==='draft').length,4);
   assert.ok(usage.remaining>0);
   const probes=[
     ['Abre Connections para revisar mis perfiles','UC-STUDIO-NAVIGATE'],
@@ -79,7 +80,8 @@ test('Spanish-first Examples preserve all 90 demonstrations, approved/draft boun
     ['Busca falco-estuario en demo-orbit y vincúlalo localmente','UC-REMOTE-WORKER-LOAD-FLOW'],
     ['Revisa falco-roble localmente, su estado remoto y su historial','UC-LOCAL-PROJECT-REVIEW-FLOW'],
     ['Desde Connections abre Create y configura falco-estrella con Gemini','UC-CREATE-FROM-OTHER-TAB'],
-    ['Ya estoy en Create; completa falco-arena con Gemini y demo-gemini-model','UC-CREATE-FROM-CREATE']
+    ['Ya estoy en Create; completa falco-arena con Gemini y demo-gemini-model','UC-CREATE-FROM-CREATE'],
+    ['¿Dónde está LIVE TEST OPERATIONS? Llévame allí.','UC-STUDIO-UI-NAVIGATE-TO']
   ];
   for(const [message,expected] of probes){
     const result=retrieveExamples(library,{message});
@@ -90,6 +92,19 @@ test('Spanish-first Examples preserve all 90 demonstrations, approved/draft boun
   assert.ok(library.examples.every(example=>example.steps.every(step=>!draftIds.has(step.action.id))));
 });
 
+test('Spanish live cancellation examples match the canonical qualification arguments and semantic checks',async()=>{
+  const {library}=await spanishData;
+  const suite=JSON.parse(await fs.readFile(new URL('../../copilot/TESTS.json',import.meta.url),'utf8'));
+  const workerExample=library.examples.find(item=>item.id==='EX-COP-STUDIO-WORKER-LOAD-04');
+  const createExample=library.examples.find(item=>item.id==='EX-COP-STUDIO-CREATE-CONFIGURE-05');
+  const workerCase=suite.live.find(item=>item.id==='LIVE-CANCEL-WORKER-LOAD');
+  const createCase=suite.live.find(item=>item.id==='LIVE-CANCEL-CREATE-CONFIGURE');
+  assert.deepEqual(workerExample.steps[0].action.params,workerCase.steps[0].params);
+  assert.deepEqual(createExample.steps[0].action.params,createCase.steps[0].params);
+  for(const item of [workerCase,createCase])assert.deepEqual(item.replyAssertions,['cancellation','no_side_effects']);
+  assert.equal(workerExample.steps[0].confirmation,'cancelled');
+  assert.equal(createExample.steps[0].confirmation,'cancelled');
+});
 test('curated import examples prioritize completion, cancellation and uncertain outcomes',async()=>{
   const {library}=await data;
   for(const status of ['success','cancelled','unknown']){
@@ -99,7 +114,7 @@ test('curated import examples prioritize completion, cancellation and uncertain 
     assert.ok(r.diagnostics.estimatedTokens<=2000);
   }
 });
-test('full 90-example library generates and loads offline with checksum and static recovery',async t=>{
+test('full 95-example library generates and loads offline with checksum and static recovery',async t=>{
   const {library,actions}=await data;
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-release-c-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));

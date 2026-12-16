@@ -38,6 +38,48 @@
         }
       ]
     },
+    "UC-STUDIO-UI-NAVIGATE-TO": {
+      "description": "Reviewed synthetic semantic navigation fixture; no model, provider, test runner or Cloudflare calls are made.",
+      "proposals": [
+        {
+          "id": "studio.ui.navigate_to",
+          "params": {
+            "target": "LIVE TEST OPERATIONS"
+          }
+        }
+      ],
+      "confirmations": {
+        "step-1": false
+      },
+      "results": [
+        {
+          "requestId": "00000000-0000-4000-8000-000000000001",
+          "status": "success",
+          "message": "LIVE TEST OPERATIONS is hidden until a live run is active. Studio navigated to Production Qualification; no test was started.",
+          "data": {
+            "label": "Production Qualification",
+            "view": "manage",
+            "navigationStatus": "fallback",
+            "expanded": false
+          }
+        }
+      ],
+      "expectedActionSequence": [
+        "studio.ui.navigate_to"
+      ],
+      "expectedFinalStatus": "success",
+      "expectedResults": [
+        {
+          "status": "success",
+          "data": {
+            "label": "Production Qualification",
+            "view": "manage",
+            "navigationStatus": "fallback",
+            "expanded": false
+          }
+        }
+      ]
+    },
     "UC-STUDIO-CONNECTIONS-LIST": {
       "description": "Reviewed synthetic fixture for UC-STUDIO-CONNECTIONS-LIST; validates v2 action order and explicit result assertions without model/provider calls.",
       "proposals": [

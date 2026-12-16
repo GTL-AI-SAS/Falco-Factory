@@ -1,0 +1,20 @@
+# Implementation report — Release AC / 1.12.25
+
+## Scope and implementation
+
+- `falco-qa/lib/semantic-evaluator.mjs`: qualification-only Gemini transport, compact rubric construction, restricted input, strict verdict validation, one-call resolution path. No operational authority. HTTP header credentials, redirects rejected, bounded output and cancellation signal.
+- `falco-qa/lib/live-assertions.mjs`: deterministic action/literal checks preserved, recognized contradictory cancellation/side-effect wording remains a hard failure, custom `replyCriteria` local phrase support. Only unresolved supported language checks can reach the judge.
+- `falco-qa/qualification-cli.mjs`, scheduler, checkpoint and diagnostics: integrate judge within the same request cap, pause/cancel and pacing boundaries; record AI-assisted vs deterministic outcomes; report inconclusive separately; persist evaluator configuration fingerprint and cumulative attempt count. Provider quota exhaustion blocks further evaluator attempts, explicit cooldown honored when enabled. No automatic judge retry for an individual scenario. A non-passing scenario cannot be hidden by checkpoint reuse.
+- `falco-qa/lib/studio-test-runner.mjs`, `lib/studio/ui-server.mjs`, `ui/index.html`, `ui/app.js`: scoped evaluator environment, dedicated key option, explicit authorization, progress, separate evaluator request/token stats, per-scenario verdict and evidence, report metadata. Key values are not persisted to reports. Restores compatible saved schedule and evaluator configuration on resume.
+- `lib/projects/qualification.mjs`: validated semantic rubric extension with schema version 1 compatibility. Existing suite/action coverage restrictions remain. The changed runner is part of candidate identity.
+- `frontend-kit-template/` and kit generator: always include the qualification guide, schema and example; point agent workflow documents and QA checklist to the new standard. The guide distinguishes Factory qualification from portable integration QA and explicitly states limitations for unsupported integration adapters.
+
+## Verified locally
+
+Final `npm run check`: exit code 0; regression 621 passed / 0 failed / 1 skipped (622 total), contract 18/18, handler 7/7, simulation 18/18, English and Spanish 90-example validation. Focused qualification and frontend kit tests: 71/71. Added mock evaluator coverage for fast-path zero requests, hard failures, exact quoted evidence, malformed and unavailable responses, request budget and cancellation, credential scoping, configuration fingerprint, custom criteria and rollover-safe accounting. Frontend export test verifies all three new files and absence of an automatically approved TESTS.json.
+
+## Limits and safety
+
+No real inference, Cloudflare operation or deployment performed. Browser E2E and Windows-native acceptance remain outstanding. Model-as-judge output is inherently fallible; the evaluator only interprets response quality, not actual effects. The fixed Gemini endpoint supports any configured model accepting the request schema; model compatibility and real verdict quality require live acceptance. Other evaluator provider transports are not implemented. Shared or dedicated Gemini credentials are supported, but keys may share quota; cooldowns are conservative by provider. Secret-pattern screening is defense in depth, not a guarantee of anonymization: author synthetic, non-confidential test data. Report tokens reflect observed usage, and evaluator token counts are separate from Falco usage; missing provider usage is not proof of zero cost. No mandatory test is removed or downgraded. Selected scenarios remain diagnostic only.
+
+Recommended acceptance: run the existing cancellation scenarios with the evaluator on and an adequate total HTTP cap. Confirm ordinary passing responses incur no judge call. Observe a naturally unmatched paraphrase or use a reviewed custom semantic criterion in a disposable local qualification suite; check evidence and verdict, then test evaluator unavailability and ensure the gate remains unpassed. Reimport the approved production suite after any diagnostic-suite experiment.

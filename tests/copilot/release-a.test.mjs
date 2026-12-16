@@ -13,7 +13,7 @@ import {normalizeActions} from '../../frontend-kit-template/actions/action-contr
 import {askActionProvider} from '../../templates/worker/src/client-actions.mjs';
 import {createStudioCopilotHandlers} from '../../ui/copilot-actions.js';
 import {collectLiveScenarioRecords, parseTestSummary} from '../../falco-qa/lib/cli.mjs';
-import {safeScenarioFailure} from '../../falco-qa/lib/live-client.mjs';
+import {recordLiveScenario,safeScenarioFailure} from '../../falco-qa/lib/live-client.mjs';
 import {generate} from '../../lib/projects/generate.mjs';
 import {normalizeConfig} from '../../lib/shared/args.mjs';
 import {readProject} from '../../lib/projects/projects.mjs';
@@ -140,16 +140,46 @@ test('scenario collector reports missing, duplicate and malformed records and ne
   assert.equal(safeScenarioFailure({message:'Provider timeout',source:'provider',code:'provider_timeout'},'workflow').category,'infrastructure');
 });
 
+test('live scenario trace writer creates its parent directory and appends a private JSONL record',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'falco-live-trace-writer-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const traceFile=path.join(directory,'nested','trace.jsonl');
+  const previous=process.env.FALCO_QA_TRACE_FILE;
+  process.env.FALCO_QA_TRACE_FILE=traceFile;
+  try{
+    await recordLiveScenario({useCaseId:'UC-TRACE-WRITER',status:'passed',actionTrace:[]});
+    const content=await fs.readFile(traceFile,'utf8');
+    assert.deepEqual(JSON.parse(content),{useCaseId:'UC-TRACE-WRITER',status:'passed',actionTrace:[]});
+    if(process.platform!=='win32')assert.equal((await fs.stat(traceFile)).mode&0o777,0o600);
+  }finally{
+    if(previous===undefined)delete process.env.FALCO_QA_TRACE_FILE;
+    else process.env.FALCO_QA_TRACE_FILE=previous;
+  }
+});
+
 test('actual 18-scenario live runner records passed, reasoning-failed, response-quality-failed, infrastructure-failed and skipped outcomes with mocked network',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'falco-release-a-trace-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const traceFile=path.join(directory,'trace.jsonl');
+  // Create the trace up front so a child-process setup failure is reported as
+  // a missing/incomplete trace with its stdout/stderr, not a misleading ENOENT.
+  await fs.writeFile(traceFile,'',{flag:'wx',mode:0o600});
   const env={...process.env,FALCO_QA_LIVE_AUTHORIZED:'1',FALCO_QA_WORKER:'falco-studio-copilot',FALCO_QA_ENDPOINT:'https://release-a-test.invalid/chat',FALCO_QA_ACTION_PROTOCOL:'3',FALCO_QA_MAX_REQUESTS:'60',FALCO_QA_MIN_REQUEST_INTERVAL_MS:'0',FALCO_QA_TRACE_FILE:traceFile,FALCO_QA_USAGE_FILE:path.join(directory,'usage.json')};
   delete env.NODE_TEST_CONTEXT;
-  const child=spawnSync(process.execPath,['--import',fileURLToPath(new URL('../fixtures/release-a-mock-live.mjs',import.meta.url)),'--test','--test-reporter=tap',fileURLToPath(new URL('../../falco-qa/falco-studio-copilot-v2/tests/live/use-cases.live.test.mjs',import.meta.url))],{env,encoding:'utf8',timeout:20000,maxBuffer:2**20});
+  // Node's --import option expects an ESM module specifier. A raw Windows
+  // absolute path (C:\...) is parsed as a URL with the unsupported `c:` scheme.
+  // Keep the test entry point as a filesystem path, but pass the preload as a
+  // canonical file:// URL so the child process behaves identically on Windows
+  // and POSIX hosts.
+  const mockLivePreloadUrl=new URL('../fixtures/release-a-mock-live.mjs',import.meta.url).href;
+  assert.match(mockLivePreloadUrl,/^file:/,'The mocked-network preload must be passed as a file URL.');
+  const liveSuitePath=fileURLToPath(new URL('../../falco-qa/falco-studio-copilot-v2/tests/live/use-cases.live.test.mjs',import.meta.url));
+  const child=spawnSync(process.execPath,['--import',mockLivePreloadUrl,'--test','--test-reporter=tap',liveSuitePath],{env,encoding:'utf8',timeout:20000,maxBuffer:2**20});
   assert.equal(child.status,1,child.stderr); // intentionally mixed results, never a production run
-  const ids=JSON.parse(await fs.readFile(new URL('../../falco-qa/falco-studio-copilot-v2/use-cases.json',import.meta.url),'utf8')).useCases.map(item=>item.id);
-  const diagnostics=collectLiveScenarioRecords(ids,await fs.readFile(traceFile,'utf8'));
-  assert.equal(diagnostics.complete,true);assert.equal(diagnostics.recordedTraceCount,18);
+  const ids=JSON.parse(await fs.readFile(new URL('../../falco-qa/falco-studio-copilot-v2/use-cases.json',import.meta.url),'utf8')).useCases
+    .filter(item=>item.status!=='deprecated'&&item.testLevels?.includes('live')).map(item=>item.id);
+  const trace=await fs.readFile(traceFile,'utf8');
+  const diagnostics=collectLiveScenarioRecords(ids,trace);
+  assert.equal(diagnostics.complete,true,`Live runner did not record all scenarios.\nstdout:\n${child.stdout}\nstderr:\n${child.stderr}`);
+  assert.equal(diagnostics.recordedTraceCount,18);
   const byId=new Map(diagnostics.actionTraces.map(item=>[item.useCaseId,item]));
   assert.equal(byId.get('UC-STUDIO-WORKERS-DISCOVER').category,'response_quality');
   assert.ok(byId.get('UC-STUDIO-WORKERS-DISCOVER').actionTrace.length>0);

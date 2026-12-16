@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "baseline": "Falco Factory 1.12.37 / Release AO",
+  "purpose": "Preserve existing candidate fingerprints for the reviewed presentation-only qualification UX update. Test-suite definitions are bound independently by suiteHash; manual-only revisions may preserve automated evidence only when workflows and live scenarios are identical. A later edit to listed UI/qualification source files must update compatibleHash intentionally or it will hash as a new candidate.",
+  "files": {
+    "ui/app.js": {
+      "baselineHash": "7684fd46146862e22a291d846d81cde759910077256776ef564f1fc12db70268",
+      "compatibleHash": "8ea884cffa7ee108748b0c3142252cb21dfac19b2616c76dedf7afda18ce9625"
+    },
+    "ui/index.html": {
+      "baselineHash": "a077e09109771399b551d3778684d45610749899517b8472c1355649b0a04c12",
+      "compatibleHash": "baf88be913c4ccdea0070b272ed4ddaf96a530c8bf824e621baffaa4891757bc"
+    },
+    "ui/styles.css": {
+      "baselineHash": "5f210889b9575d46193f364bae513da1334fd1e7e993db8e23da30016194ec16",
+      "compatibleHash": "334c623cfa9f5c585922a27951673181d91e477b8efb487f9cc156ee6f9a0777"
+    },
+    "lib/projects/qualification.mjs": {
+      "baselineHash": "d0942783dcd5a91b2acc2b0a6ffc5ed5c67a6e39faae01c26c0c8996913c880e",
+      "compatibleHash": "2cf8893f4e0fed5279a57c0fccd67ba03978998a2913eed6c80bd045c751dcbe"
+    }
+  },
+  "testSuites": {
+    "copilot/TESTS.json": {
+      "baselineHash": "ebc2042aeb481c6844ef23c87023013e347c325629bf49ae2e960b998c3f6fd0",
+      "mode": "suiteHash-bound"
+    },
+    "falco-qa/falco-studio-copilot-v2/TESTS.json": {
+      "baselineHash": "ebc2042aeb481c6844ef23c87023013e347c325629bf49ae2e960b998c3f6fd0",
+      "mode": "suiteHash-bound"
+    }
+  }
+}

@@ -11,6 +11,8 @@ import {normalizeActions} from '../../templates/worker/src/action-contract.mjs';
 import {normalizeExamples, exampleSource, assertExampleBudget} from '../../templates/worker/src/examples.mjs';
 import {runSimulatedWorkflow, summarizeProviderDiagnostics} from './live-client.mjs';
 import {evaluateUseCase} from './evaluate-use-case.mjs';
+import {inspectProviderRateLimit} from '../../templates/worker/src/providers/shared.mjs';
+import {normalizeRuntimeLogEvent} from './live-diagnostics.mjs';
 
 const QA = 'falco-qa/falco-studio-copilot-v2';
 const keys = {gemini:'GEMINI_API_KEY',openai:'OPENAI_API_KEY',anthropic:'ANTHROPIC_API_KEY'};
@@ -97,8 +99,8 @@ export async function loadExperiment(root,{folder,reference=false,provider,model
 
 // Import only known Factory template modules. Generated content is serialized as
 // JSON string literals; no project source, Cloudflare SDK, secrets, or network listener.
-export async function createLocalArm(root,data,arm,budget,apiKey) {
-  const library=normalizeExamples({...data.library,enabled:arm!==0,maxRetrieved:Math.max(1,arm),contextBudgetTokens:budget},data.actions);
+export async function createLocalArm(root,data,arm,budget,apiKey,{exactLibrary=false,fallbackConfig=null,providerRequestScheduler=null,fallbackAllowsRateLimit=()=>false,fallbackDelayMs=1_000,adaptiveQuotaHandling=true,providerTimeouts=null,onDiagnostic=()=>{}}={}) {
+  const library=normalizeExamples(exactLibrary?data.library:{...data.library,enabled:arm!==0,maxRetrieved:Math.max(1,arm),contextBudgetTokens:budget},data.actions);
   assertExampleBudget(data.knowledgeMode,{instructions:data.instructions,faq:data.faq,actions:data.actions},library);
   const temp=await fs.mkdtemp(path.join(os.tmpdir(),'falco-experiment-'));
   try{
@@ -109,25 +111,115 @@ export async function createLocalArm(root,data,arm,budget,apiKey) {
     const knowledge={version:1,instructions:data.instructions,faq:data.faq};
     await fs.writeFile(path.join(temp,'src/business-context.mjs'),`export const businessInstructions = ${JSON.stringify(data.knowledgeMode==='kv'?'':data.instructions)};\nexport const faqText = ${JSON.stringify(data.knowledgeMode==='kv'?'':data.faq)};\n`,{mode:0o600});
     const worker=(await import(pathToFileURL(path.join(temp,'src/index.mjs')).href)).default;
+    const fallbackEntries=Array.isArray(fallbackConfig?.chain)?fallbackConfig.chain:[];
+    const fallbackEnabled=fallbackConfig?.enabled===true;
+    const fallbackEnv=fallbackEnabled
+      ? fallbackEntries.length
+        ? {FALCO_FALLBACK_ENABLED:'true',FALCO_FALLBACK_CHAIN_JSON:JSON.stringify(fallbackEntries),...Object.fromEntries(fallbackEntries.map(entry=>[entry.secretBinding,fallbackConfig.credentials?.[entry.secretBinding]??'']))}
+        : {FALCO_FALLBACK_ENABLED:'true',FALCO_FALLBACK_PROVIDER:fallbackConfig.provider,FALCO_FALLBACK_MODEL:fallbackConfig.model,
+          FALCO_FALLBACK_ON_RATE_LIMIT:String(fallbackConfig.onRateLimit===true),FALLBACK_API_KEY:fallbackConfig.credentials?.FALLBACK_API_KEY??''}
+      : {FALCO_FALLBACK_ENABLED:'false'};
+    const localTimeoutEnv={FALCO_LOCAL_QA_FALLBACK_DELAY_MS:String(fallbackDelayMs),
+      ...(providerTimeouts&&typeof providerTimeouts==='object'?{
+        FALCO_LOCAL_QA:'true',
+        FALCO_LOCAL_QA_PRIMARY_TIMEOUT_MS:String(providerTimeouts.primaryTimeoutMs??30_000),
+        FALCO_LOCAL_QA_FALLBACK_TIMEOUT_MS:String(providerTimeouts.fallbackTimeoutMs??15_000),
+        FALCO_LOCAL_QA_TOTAL_DEADLINE_MS:String(providerTimeouts.totalDeadlineMs??90_000)
+      }:{})};
     const env={BUSINESS_NAME:data.business,PROVIDER:data.provider,MODEL:data.model,KNOWLEDGE_MODE:data.knowledgeMode,
-      CLIENT_ACTIONS_JSON:JSON.stringify(data.actions),FALCO_EXAMPLES_SHA:hash(library),FALCO_FALLBACK_ENABLED:'false',FALCO_TELEMETRY:'true',
-      [keys[data.provider]]:apiKey,CHAT_RATE_LIMITER:{limit:async()=>({success:true})},...(data.knowledgeMode==='kv'?{FALCO_KNOWLEDGE:{get:async()=>structuredClone(knowledge)}}:{})};
+      CLIENT_ACTIONS_JSON:JSON.stringify(data.actions),FALCO_EXAMPLES_SHA:hash(library),...fallbackEnv,FALCO_TELEMETRY:'true',
+      ...localTimeoutEnv,[keys[data.provider]]:apiKey,CHAT_RATE_LIMITER:{limit:async()=>({success:true})},...(data.knowledgeMode==='kv'?{FALCO_KNOWLEDGE:{get:async()=>structuredClone(knowledge)}}:{})};
     const health=await worker.fetch(new Request('https://local-experiment.invalid/health'),env,{});
     if(!health.ok)throw Error('Local runtime health preflight failed.');
-    return {async chat(payload,signal){
+    return {async chat(payload,signal,{forceProviderFailures=[],caseId='unknown'}={}){
       // Dedicated sequential CLI process only; capture existing safe runtime
       // telemetry rather than opening a public experiment override or diagnostics route.
       if(telemetryCaptureActive)throw Error('Local experiment runtime is sequential; overlapping capture refused.');
       telemetryCaptureActive=true;
-      const log=console.log,upstreamFetch=globalThis.fetch;let telemetry;
-      const allowedHost={gemini:'generativelanguage.googleapis.com',openai:'api.openai.com',anthropic:'api.anthropic.com'}[data.provider];
+      const originalConsole={log:console.log,warn:console.warn,error:console.error};
+      const upstreamFetch=globalThis.fetch;let telemetry;
+      const emitDiagnostic=event=>{try{onDiagnostic(event);}catch{/* Diagnostics must never alter provider behavior. */}};
+      const hostByProvider={gemini:'generativelanguage.googleapis.com',openai:'api.openai.com',anthropic:'api.anthropic.com'};
+      const allowedHosts=new Set([data.provider,...(fallbackEnabled?(fallbackEntries.length?fallbackEntries.map(entry=>entry.provider):[fallbackConfig.provider]):[])].map(provider=>hostByProvider[provider]).filter(Boolean));
+      const failureQueue=Array.isArray(forceProviderFailures)?forceProviderFailures.map(item=>({...item})):[];
       try{
-        globalThis.fetch=(url,options)=>{const target=new URL(url);if(target.protocol!=='https:'||target.hostname!==allowedHost||target.port||target.username||target.password||options?.method!=='POST')throw Error('Local experiment outbound destination refused.');return upstreamFetch(url,{...options,redirect:'error'});};
-        console.log=(...args)=>{try{const event=JSON.parse(args[0]);if(event.event==='falco_chat'){telemetry=event;return;}}catch{}log(...args);};
-        const response=await worker.fetch(new Request('https://local-experiment.invalid/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(28000)]):AbortSignal.timeout(28000)}),env,{});
+        const captureRuntimeLog=(args)=>{
+          if(typeof args?.[0]!=='string')return false;
+          try{const parsed=JSON.parse(args[0]);if(parsed.event==='falco_chat')telemetry=parsed;const event=normalizeRuntimeLogEvent(parsed);if(event){emitDiagnostic({...event,caseId:event.caseId??caseId});return true;}}catch{}
+          return false;
+        };
+        for(const level of ['log','warn','error']){
+          console[level]=(...args)=>{if(captureRuntimeLog(args))return;originalConsole[level](...args);};
+        }
+        globalThis.fetch=async (url,options)=>{
+          const target=new URL(url);
+          if(target.protocol!=='https:'||!allowedHosts.has(target.hostname)||target.port||target.username||target.password||options?.method!=='POST')throw Error('Local experiment outbound destination refused.');
+          const provider=Object.entries(hostByProvider).find(([,host])=>host===target.hostname)?.[0];
+          let model='';
+          try{const body=typeof options?.body==='string'?JSON.parse(options.body):options?.body;model=typeof body?.model==='string'?body.model:'';}catch{}
+          if(!model){const match=target.pathname.match(/\/models\/([^/:]+):/);if(match)model=decodeURIComponent(match[1]);}
+          const failure=failureQueue.findIndex(item=>item.provider===provider&&item.model===model);
+          // Forced failures are local simulations used to exercise the runtime's
+          // fallback policy. They do not contact a provider, consume quota or
+          // count against the real HTTP request budget/pacing interval.
+          if(failure>=0){
+            const [forced]=failureQueue.splice(failure,1);
+            return Promise.resolve(new Response(JSON.stringify({error:'synthetic_provider_failure'}),{status:forced.status??503,headers:{'Content-Type':'application/json'}}));
+          }
+          const fallbackIndex=fallbackEntries.findIndex(entry=>entry.provider===provider&&entry.model===model);
+          const tier=provider===data.provider&&model===data.model?0:fallbackIndex>=0?fallbackIndex+1:1;
+          const fallback=tier>0;
+          if(fallback&&adaptiveQuotaHandling){
+            const cooldownUntil=providerRequestScheduler?.getProviderCooldown?.(provider)??0;
+            const remainingMs=Math.max(0,cooldownUntil-Date.now());
+            if(remainingMs>0){
+              const retryAfterSeconds=Math.max(1,Math.min(3600,Math.ceil(remainingMs/1000)));
+              emitDiagnostic({type:'provider_cooldown_skipped',source:'scheduler',caseId,provider,model,fallback:true,tier,
+                quotaType:'unknown',retryAfterSeconds,waitMs:remainingMs,
+                message:'Fallback tier skipped because this provider is still inside its Retry-After cooldown.'});
+              return new Response(JSON.stringify({error:{type:'rate_limit_error',status:'RESOURCE_EXHAUSTED'}}),{
+                status:429,headers:{'Content-Type':'application/json','Retry-After':String(retryAfterSeconds)}
+              });
+            }
+          }
+          const request=async requestSignal=>{
+            const requestStartedAt=Date.now();
+            try{
+              const response=await upstreamFetch(url,{...options,signal:requestSignal??options?.signal,redirect:'error'});
+              if(response.status===429){
+                const metadata=await inspectProviderRateLimit(response);
+                const durationMs=Date.now()-requestStartedAt;
+                emitDiagnostic({type:'provider_response_received',source:'provider-transport',caseId,provider,model,fallback,tier,
+                  durationMs,httpStatus:429,upstreamStatus:429,status:'failure',errorCode:'provider_rate_limited',quotaType:metadata.quotaType,
+                  retryAfterSeconds:metadata.retryAfterSeconds});
+                return {httpStatus:503,body:{error:'provider_rate_limited',providerStatus:429,quotaType:metadata.quotaType},
+                  retryAfterSeconds:metadata.retryAfterSeconds,durationMs,response};
+              }
+              emitDiagnostic({type:'provider_response_received',source:'provider-transport',caseId,provider,model,fallback,tier,
+                durationMs:Date.now()-requestStartedAt,httpStatus:response.status,upstreamStatus:response.status,
+                status:response.ok?'success':'failure',...(response.status>=400?{errorCode:'provider_upstream_error'}:{})});
+              return {httpStatus:response.status,body:{error:response.status===200?'ok':'provider_upstream_error'},response};
+            }catch(error){
+              const timeout=error?.name==='TimeoutError'||error?.name==='AbortError';
+              const transportCode=error?.cause?.code??error?.code;
+              const safeTransportCode=typeof transportCode==='string'&&/^(?:ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UND_ERR_SOCKET)$/i.test(transportCode)?transportCode:null;
+              emitDiagnostic({type:'provider_transport_failed',source:'provider-transport',caseId,provider,model,fallback,tier,
+                durationMs:Date.now()-requestStartedAt,errorCode:timeout?'provider_timeout':'provider_unavailable',
+                ...(safeTransportCode?{transportCode:safeTransportCode}:{})});
+              throw error;
+            }
+          };
+          if(!providerRequestScheduler)return request(options?.signal).then(result=>result.response);
+          return providerRequestScheduler.request(request,{caseId,provider,model,fallback,tier,passThroughErrors:true,
+            returnOnTerminalRateLimit:true,signal:options?.signal}).then(result=>result.response);
+        };
+        const response=await worker.fetch(new Request('https://local-experiment.invalid/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(providerTimeouts?95_000:28_000)]):AbortSignal.timeout(providerTimeouts?95_000:28_000)}),env,{});
         const body=await response.json();
-        return {httpStatus:response.status,body,telemetry:telemetry?.requestId===response.headers.get('X-Falco-Request-Id')?telemetry:null};
-      }finally{console.log=log;globalThis.fetch=upstreamFetch;telemetryCaptureActive=false;}
+        const rawRetry=response.headers.get('Retry-After')??body?.retryAfterSeconds;
+        const retryAfterSeconds=Number.isFinite(Number(rawRetry))&&Number(rawRetry)>0?Math.min(3600,Math.ceil(Number(rawRetry))):null;
+        return {httpStatus:response.status,body,retryAfterSeconds,quotaType:['short_window','daily','monthly','exhausted','unknown'].includes(body?.quotaType)?body.quotaType:null,
+          telemetry:telemetry?.requestId===response.headers.get('X-Falco-Request-Id')?telemetry:null};
+      }finally{for(const level of ['log','warn','error'])console[level]=originalConsole[level];globalThis.fetch=upstreamFetch;telemetryCaptureActive=false;}
     },close:()=>fs.rm(temp,{recursive:true,force:true})};
   }catch(e){await fs.rm(temp,{recursive:true,force:true});throw e;}
 }

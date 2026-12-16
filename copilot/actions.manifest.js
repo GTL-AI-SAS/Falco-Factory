@@ -1,9 +1,9 @@
-// Canonical 14-action contract matching the user-approved Copilot Actions file.
+// Canonical 15-action contract: original Studio actions plus local semantic UI navigation.
 // Metadata only: Studio validates this contract before any registered handler executes.
 export const falcoActions = [
   {
     "id": "studio.navigate",
-    "description": "Abrir Crear, Gestionar o Conexiones en Studio.",
+    "description": "Cambiar vista Create/Manage/Connections.",
     "parameters": {
       "view": {
         "type": "string",
@@ -20,8 +20,35 @@ export const falcoActions = [
     ]
   },
   {
+    "id": "studio.ui.navigate_to",
+    "description": "Localizar y desplazar Studio a una sección.",
+    "parameters": {
+      "target": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+      },
+      "scope": {
+        "type": "string",
+        "maxLength": 80,
+        "required": false
+      },
+      "expand": {
+        "type": "boolean",
+        "required": false
+      }
+    },
+    "requiresConfirmation": false,
+    "resultFields": [
+      "label",
+      "view",
+      "navigationStatus",
+      "expanded"
+    ]
+  },
+  {
     "id": "studio.connections.list",
-    "description": "Listar perfiles Wrangler sin revelar credenciales.",
+    "description": "Listar perfiles Wrangler.",
     "parameters": {},
     "requiresConfirmation": false,
     "resultFields": [
@@ -32,7 +59,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.connections.verify",
-    "description": "Comprobar conexión y permiso de lectura en una cuenta.",
+    "description": "Verificar acceso a Workers.",
     "parameters": {
       "authProfile": {
         "type": "string",
@@ -56,7 +83,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.projects.list",
-    "description": "Listar los proyectos Falco guardados localmente.",
+    "description": "Listar proyectos.",
     "parameters": {},
     "requiresConfirmation": false,
     "resultFields": [
@@ -66,7 +93,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.project.inspect",
-    "description": "Consultar metadatos de un proyecto local.",
+    "description": "Leer metadatos locales.",
     "parameters": {
       "folder": {
         "type": "string",
@@ -85,7 +112,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.workers.discover",
-    "description": "Buscar Workers falco-* dentro de una cuenta Cloudflare concreta.",
+    "description": "Buscar Workers falco-*.",
     "parameters": {
       "authProfile": {
         "type": "string",
@@ -109,7 +136,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.worker.inspect",
-    "description": "Consultar salud, versión, endpoint y tipos de bindings de un Worker remoto; nunca sus secretos.",
+    "description": "Inspeccionar Worker sin secretos.",
     "parameters": {
       "authProfile": {
         "type": "string",
@@ -140,7 +167,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.worker.load",
-    "description": "Vincular localmente un Worker remoto verificado; no modifica Cloudflare.",
+    "description": "Vincular localmente; no modifica Cloudflare.",
     "parameters": {
       "authProfile": {
         "type": "string",
@@ -169,7 +196,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.project.remote_state",
-    "description": "Comparar el estado remoto con la referencia local.",
+    "description": "Comparar estado remoto/local.",
     "parameters": {
       "folder": {
         "type": "string",
@@ -187,7 +214,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.project.operations",
-    "description": "Consultar el resumen del historial local de operaciones de un Worker.",
+    "description": "Consultar historial local.",
     "parameters": {
       "workerName": {
         "type": "string",
@@ -205,7 +232,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.create.configure",
-    "description": "Completar campos del formulario Crear; no genera archivos ni despliega.",
+    "description": "Completar formulario Crear; no genera ni despliega.",
     "parameters": {
       "workerName": {
         "type": "string",
@@ -245,7 +272,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.project.run_current",
-    "description": "Generar localmente, desplegar o publicar cambios del proyecto abierto, según el modo.",
+    "description": "Generar, desplegar o actualizar proyecto.",
     "parameters": {
       "workerName": {
         "type": "string",
@@ -271,7 +298,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.project.delete_local",
-    "description": "Eliminar solo la copia local del proyecto; conserva el Worker remoto.",
+    "description": "Eliminar copia local; conserva Worker remoto.",
     "parameters": {
       "workerName": {
         "type": "string",
@@ -294,7 +321,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.test_lab.start",
-    "description": "Iniciar una vista previa aislada de Test Lab; puede consumir cuota del proveedor.",
+    "description": "Iniciar Preview aislada; puede usar cuota.",
     "parameters": {
       "folder": {
         "type": "string",

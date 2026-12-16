@@ -153,3 +153,8 @@ Discovery is ready for human review only when:
 - JSON files conform to the supplied schemas.
 - No application code or production configuration was changed during discovery.
 - The human review gate has been requested and no candidate has been self-approved.
+
+
+## Factory qualification delivery (mandatory)
+
+Create and deliver a reviewed `TESTS.json` for this Falco using [QUALIFICATION_TESTS_GUIDE.md](QUALIFICATION_TESTS_GUIDE.md), `QUALIFICATION_TESTS.schema.json` and `TESTS.example.json`. This is separate from the portable QA suite. Derive tests from approved use cases and the exact action manifest; include positive, cancellation, negative and manual evidence cases. Do not ship the example as approved evidence or invent capabilities.

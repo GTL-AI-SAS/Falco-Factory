@@ -11,10 +11,44 @@ const FALLBACK_SECRET_BINDINGS = Object.freeze([
   'FALCO_FALLBACK_3_API_KEY',
 ]);
 const MODEL_ID = /^[\w.:-]{2,100}$/;
-const TOTAL_DEADLINE_MS = 27_000;
-const PRIMARY_TIMEOUT_MS = 12_000;
-const FALLBACK_TIMEOUT_MS = 5_000;
+const DEFAULT_TOTAL_DEADLINE_MS = 27_000;
+const DEFAULT_PRIMARY_TIMEOUT_MS = 12_000;
+const DEFAULT_FALLBACK_TIMEOUT_MS = 5_000;
+
+function timeoutProfile(env = {}) {
+  const read = (key, fallback, min, max) => {
+    const value = Number(env[key]);
+    return Number.isSafeInteger(value) && value >= min && value <= max ? value : fallback;
+  };
+  // Local fallback pacing is separate from provider inference time. The longer
+  // inference budgets are enabled only for Studio Live qualification.
+  const fallbackDelayMs=read('FALCO_LOCAL_QA_FALLBACK_DELAY_MS',0,0,5_000);
+  if (env.FALCO_LOCAL_QA !== 'true') return {
+    totalDeadlineMs:DEFAULT_TOTAL_DEADLINE_MS,
+    primaryTimeoutMs:DEFAULT_PRIMARY_TIMEOUT_MS,
+    fallbackTimeoutMs:DEFAULT_FALLBACK_TIMEOUT_MS,
+    fallbackDelayMs
+  };
+  // Deployed Workers never receive the local marker and retain the
+  // production-safe 27s / 12s / 5s defaults.
+  const primaryTimeoutMs = read('FALCO_LOCAL_QA_PRIMARY_TIMEOUT_MS',30_000,1_000,60_000);
+  const fallbackTimeoutMs = read('FALCO_LOCAL_QA_FALLBACK_TIMEOUT_MS',15_000,1_000,30_000);
+  const minimumTotal = primaryTimeoutMs + fallbackTimeoutMs;
+  const totalDeadlineMs = read('FALCO_LOCAL_QA_TOTAL_DEADLINE_MS',90_000,minimumTotal,180_000);
+  return {totalDeadlineMs,primaryTimeoutMs,fallbackTimeoutMs,fallbackDelayMs};
+}
 const PROVIDERS = new Set(Object.keys(PROVIDER_KEYS));
+
+function waitWithSignal(ms, signal) {
+  if (ms <= 0) return Promise.resolve();
+  if (signal?.aborted) return Promise.reject(new ProviderError('provider_cancelled',499));
+  return new Promise((resolve,reject) => {
+    const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort',abort); };
+    const timer = setTimeout(() => { cleanup(); resolve(); },ms);
+    const abort = () => { cleanup(); reject(new ProviderError('provider_cancelled',499)); };
+    signal?.addEventListener('abort',abort,{once:true});
+  });
+}
 
 function validSecret(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 1024 && !/[\r\n\0]/.test(value);
@@ -125,7 +159,8 @@ export function isFallbackEligible(error, { onRateLimit = false } = {}) {
 export async function runWithFallback({ env, context, run, signal, beforeFallback, now = () => Date.now() } = {}) {
   if (typeof run !== 'function') throw new TypeError('A provider execution function is required.');
   const startedAt = now();
-  const deadline = startedAt + TOTAL_DEADLINE_MS;
+  const timeouts = timeoutProfile(env);
+  const deadline = startedAt + timeouts.totalDeadlineMs;
   const config = normalizeChain(env);
   const attempts = [];
   const metadata = {
@@ -139,7 +174,7 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
   async function execute(provider, model, apiKey, fallback, tier) {
     if (signal?.aborted) throw new ProviderError('provider_cancelled', 499);
     const remaining = deadline - now();
-    const timeoutMs = Math.min(fallback ? FALLBACK_TIMEOUT_MS : PRIMARY_TIMEOUT_MS, remaining);
+    const timeoutMs = Math.min(fallback ? timeouts.fallbackTimeoutMs : timeouts.primaryTimeoutMs, remaining);
     if (timeoutMs < 1) throw new ProviderError('provider_timeout', 504);
     const attemptStarted = now();
     const attemptEnv = fallback
@@ -175,6 +210,7 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
         ...(context?.proposalRepairState?.attempted===true?{repairAttempted:true,
           ...(context.proposalRepairState.validation?{repairValidation:context.proposalRepairState.validation}:{})}:{}),
         ...(error instanceof ProviderError&&error.retryAfter?{retryAfterSeconds:error.retryAfter}:{}),
+        ...(error instanceof ProviderError&&error.quotaType?{quotaType:error.quotaType}:{}),
         durationMs:Math.max(0,now()-attemptStarted), ...metadata,
         ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output}}:{}) });
       throw error;
@@ -225,6 +261,13 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
           if (lastError && typeof lastError === 'object') lastError.fallbackDiagnostics = diagnostics;
           throw lastError;
         }
+      }
+      if (timeouts.fallbackDelayMs > 0) {
+        console.log(JSON.stringify({event:'falco_fallback_delay',status:'started',requestId:metadata.requestId,
+          caseId:context?.caseId,provider:entry.provider,model:entry.model,tier:index+1,waitMs:timeouts.fallbackDelayMs}));
+        await waitWithSignal(timeouts.fallbackDelayMs,signal);
+        console.log(JSON.stringify({event:'falco_fallback_delay',status:'completed',requestId:metadata.requestId,
+          caseId:context?.caseId,provider:entry.provider,model:entry.model,tier:index+1,waitMs:timeouts.fallbackDelayMs}));
       }
       fallbackAttempted = true;
       try {

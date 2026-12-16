@@ -72,6 +72,17 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
     select.value = [...select.options].some(item => item.value === previous) ? previous : '';
     updateTarget();
   }
+
+  async function selectCreateTarget(authProfile,accountId){
+    const profile=authProfile||'';
+    if(!/^[a-f0-9]{32}$/i.test(accountId||''))throw new Error('A valid exact Cloudflare account ID is required.');
+    await refresh({verifyAll:true,accountCatalog:true});
+    const select=$('createDeploymentTarget');
+    const match=[...select.options].find(item=>(item.dataset.authProfile??'')===profile&&(item.dataset.accountId||'').toLowerCase()===accountId.toLowerCase());
+    if(!match)throw new Error(`Account ${mask(accountId)} is not available and verified for connection ${label(profile)}. Check the connection and Workers read permission; no default account was substituted.`);
+    select.value=match.value;updateTarget();return {authProfile:profile,accountId:match.dataset.accountId,verified:true};
+  }
+
   function populateSelectors() {
     for (const id of selectors) {
       const select = $(id), chosen = select.value;
@@ -125,8 +136,11 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
         const accountName = document.createElement('strong'); accountName.textContent = account.name + (connection.defaultAccountId?.toLowerCase() === account.id.toLowerCase() ? ' · Default' : '');
         const accountId = document.createElement('code'); accountId.textContent = account.id;
         const permission = document.createElement('small'); permission.textContent = readVerified(status, account.id) ? 'Workers read verified' : 'Workers read not verified';
+        const observabilityStatus=status?.permissions?.observabilityQuery?.status||connection.lastVerifiedObservabilityQuery||'not_tested';
+        const observability = document.createElement('small'); observability.textContent = observabilityStatus === 'passed' ? 'Observability query verified' : observabilityStatus === 'denied' ? 'Observability query permission missing' : 'Observability query not verified';
+        observability.className=observabilityStatus==='passed'?'auth-good':observabilityStatus==='denied'?'auth-bad':'auth-warn';
         permission.className = readVerified(status, account.id) ? 'auth-good' : 'auth-warn';
-        main.append(accountName, accountId, permission);
+        main.append(accountName, accountId, permission, observability);
         item.append(main, action('Copy ID', async () => { await navigator.clipboard.writeText(account.id); notice('Account ID copied.'); }, 'btn ghost compact'));
         accountList.append(item);
       }
@@ -150,7 +164,7 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
       card.append(accountSelect);
       const actions = document.createElement('div'); actions.className = 'connection-actions';
       actions.append(
-        action('Verify', async () => { await verify(profile, accountSelect.value); notice(`Verification completed for ${connection.name}.`); }, 'btn outline compact'),
+        action('Verify', async () => { const result=await verify(profile, accountSelect.value); const read=result.permissions?.workersRead?.status || 'not_checked'; const success=result.connected===true && result.factoryCompatible===true && read==='passed'; notice(`${success?'Verified':'Verification incomplete'} · ${connection.name} · account ${mask(result.selectedAccount || accountSelect.value)} · Workers read: ${read} · Observability query: ${result.permissions?.observabilityQuery?.status || 'not_tested'} · Deploy write: ${result.permissions?.deployWrite?.status || 'not_tested'} · KV write: ${result.permissions?.kvWrite?.status || 'not_tested'}`); sounds?.play(success?'success':'warning'); }, 'btn outline compact'),
         action('Save default account', async () => {
           if (!accountSelect.value) throw new Error('Choose an account first.');
           await api('/api/connections/save', { method: 'POST', data: { authProfile: profile, name: connection.name, defaultAccountId: accountSelect.value } });
@@ -232,7 +246,7 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
         const { operation } = await api('/api/connections/operation');
         $('connectionProgressText').textContent = operation?.message || 'Waiting for Cloudflare authorization…';
         if (operation?.status !== 'working') {
-          if (operation?.status === 'connected') cache.delete(operation.authProfile);
+          if (operation?.authProfile !== undefined) cache.delete(operation.authProfile);
           await refresh({ verifyAll: true });
           notice(operation?.message || 'Authentication finished.');
           sounds?.play(operation?.status === 'connected' ? 'success' : operation?.status === 'cancelled' ? 'warning' : 'error');
@@ -310,7 +324,7 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
     $('projectConnectionStatus').textContent = 'Connection and account verified. Local assignment saved; no deployment was made.';
     await onAssigned(result.project); await refresh();
   });
-  return { refresh, open: openManager, label, updateTarget,
+  return { refresh, open: openManager, label, updateTarget, selectCreateTarget,
     async loadProject(project) {
       const profile = project.authProfile || '';
       if (![...$('managedAuthProfile').options].some(o => o.value === profile)) $('managedAuthProfile').append(option(profile, profile + ' (unavailable)'));

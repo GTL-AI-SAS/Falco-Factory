@@ -34,6 +34,39 @@ test('only transient provider failures qualify; rate limits require explicit pol
   assert.equal(isFallbackEligible(new Error('network failure')),false);
 });
 
+
+test('local Live QA can use a longer inference timeout without changing deployed Worker defaults',async()=>{
+  const productionCalls=[];
+  await runWithFallback({env:fallbackEnv({FALCO_LOCAL_QA_PRIMARY_TIMEOUT_MS:'30000',FALCO_LOCAL_QA_FALLBACK_TIMEOUT_MS:'15000',FALCO_LOCAL_QA_TOTAL_DEADLINE_MS:'90000'}),
+    context:{message:'production default'},run:async context=>{productionCalls.push(context.timeoutMs);return 'ok';}});
+  assert.deepEqual(productionCalls,[12000]);
+
+  const localCalls=[];
+  const localEnv=fallbackEnv({FALCO_LOCAL_QA:'true',FALCO_LOCAL_QA_PRIMARY_TIMEOUT_MS:'30000',
+    FALCO_LOCAL_QA_FALLBACK_TIMEOUT_MS:'15000',FALCO_LOCAL_QA_TOTAL_DEADLINE_MS:'90000',FALCO_LOCAL_QA_FALLBACK_DELAY_MS:'0'});
+  const result=await runWithFallback({env:localEnv,context:{message:'local QA'},run:async context=>{
+    localCalls.push({provider:context.env.PROVIDER,timeoutMs:context.timeoutMs});
+    if(context.env.PROVIDER==='gemini')throw new ProviderError('provider_timeout',504);
+    return 'recovered';
+  }});
+  assert.deepEqual(localCalls,[{provider:'gemini',timeoutMs:30000},{provider:'openai',timeoutMs:15000}]);
+  assert.equal(result.value,'recovered');
+});
+
+test('local Live QA fallback pacing occurs before the provider timeout begins',async()=>{
+  const calls=[];const started=Date.now();
+  const env=fallbackEnv({FALCO_LOCAL_QA:'true',FALCO_LOCAL_QA_PRIMARY_TIMEOUT_MS:'30000',
+    FALCO_LOCAL_QA_FALLBACK_TIMEOUT_MS:'15000',FALCO_LOCAL_QA_TOTAL_DEADLINE_MS:'90000',FALCO_LOCAL_QA_FALLBACK_DELAY_MS:'25'});
+  const result=await runWithFallback({env,context:{message:'fallback pacing'},run:async context=>{
+    calls.push({provider:context.env.PROVIDER,timeoutMs:context.timeoutMs});
+    if(context.env.PROVIDER==='gemini')throw new ProviderError('provider_timeout',504);
+    return 'fallback ok';
+  }});
+  assert.equal(result.value,'fallback ok');
+  assert.equal(calls[1].timeoutMs,15000);
+  assert.ok(Date.now()-started>=20);
+});
+
 test('primary success never calls fallback',async()=>{
   const calls=[];
   const outcome=await runWithFallback({env:fallbackEnv(),context:{message:'hello'},run:async context=>{calls.push(context);return 'primary result';}});

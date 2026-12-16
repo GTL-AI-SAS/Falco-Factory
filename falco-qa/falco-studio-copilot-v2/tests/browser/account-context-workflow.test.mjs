@@ -14,12 +14,24 @@ const actions = normalizeActions(falcoActions);
 const actionDefinition = id => actions.find(item => item.id === id);
 const ACCOUNT = 'a'.repeat(32);
 
+async function waitForTelemetrySettled(requests,statuses) {
+  const deadline=Date.now()+5000;
+  while(Date.now()<deadline && (requests.length===0 || statuses.length<requests.length)) {
+    await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  assert.ok(requests.length>0,'Expected at least one local lifecycle telemetry request.');
+  assert.equal(statuses.length,requests.length,'Every local lifecycle telemetry request must receive a response.');
+  assert.ok(statuses.every(status=>status===202),'Every lifecycle telemetry write must be accepted by Studio.');
+}
+
 async function runScenario() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-copilot-account-context-qa-'));
   const chatBodies = [];
   const cloudWorkerCalls = [];
   const pageErrors = [];
   const writes = [];
+  const telemetryRequests = [];
+  const telemetryStatuses = [];
   let browser;
   let app;
   try {
@@ -62,7 +74,19 @@ async function runScenario() {
     page.on('pageerror',error=>pageErrors.push(error.message));
     page.on('request',request=>{
       const url=new URL(request.url());
-      if(request.method()==='POST' && url.pathname.startsWith('/api/') && !['/api/copilot/chat','/api/studio/session'].includes(url.pathname)) writes.push(`${request.method()} ${url.pathname}`);
+      if(request.method()==='POST' && url.pathname==='/api/copilot/telemetry') {
+        let payload={};
+        try { payload=JSON.parse(request.postData() || '{}'); } catch {}
+        telemetryRequests.push(payload);
+        return;
+      }
+      if(request.method()==='POST' && url.pathname.startsWith('/api/') && !['/api/copilot/chat','/api/studio/session'].includes(url.pathname)) {
+        writes.push(`${request.method()} ${url.pathname}`);
+      }
+    });
+    page.on('response',response=>{
+      const url=new URL(response.url());
+      if(response.request().method()==='POST' && url.pathname==='/api/copilot/telemetry') telemetryStatuses.push(response.status());
     });
 
     await page.goto(base);
@@ -89,13 +113,28 @@ async function runScenario() {
     assert.equal(chatBodies[0].actionResult,undefined);
     assert.equal(chatBodies[1].actionResult.action.id,'studio.workers.discover');
     assert.deepEqual(chatBodies[1].actionResult.action.params,{},'The model should omit optional accountId/authProfile and rely on the selected Studio target.');
-    assert.match(chatBodies[0].message,/Selected Cloudflare target: account a{32}/);
+    assert.match(
+      chatBodies[0].message,
+      /(?:Selected Cloudflare target: account|Destino de Cloudflare seleccionado: cuenta) a{32}/i,
+      'The selected account context must be present regardless of the Studio UI language.'
+    );
     assert.equal(chatBodies[1].actionResult.status,'success');
     assert.equal(chatBodies[1].actionResult.data.accountId,ACCOUNT);
     assert.equal(chatBodies[1].actionResult.data.workerCount,1);
     assert.match(chatBodies[1].actionResult.data.workerNames,/falco-example/);
     assert.ok(cloudWorkerCalls.some(call=>call.accountId===ACCOUNT),'The local handler must call the real Studio API route with the selected account.');
-    assert.deepEqual(writes,[],'Read-only discovery must not trigger unrelated POST operations.');
+    await waitForTelemetrySettled(telemetryRequests,telemetryStatuses);
+    assert.deepEqual(writes,[],'Read-only discovery must not trigger operational POST requests; local lifecycle telemetry is checked separately.');
+    for(const event of telemetryRequests) {
+      assert.match(event.requestId,/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      assert.match(event.actionId,/^studio\./);
+      assert.doesNotMatch(JSON.stringify(event),/apiKey|password|secret|authorization|accessToken|refreshToken/i,'Telemetry payloads must not contain credentials.');
+    }
+    const telemetryFile=path.join(root,'.falco-operations','copilot-lifecycle.json');
+    const telemetryEvents=JSON.parse(await fs.readFile(telemetryFile,'utf8'));
+    assert.ok(Array.isArray(telemetryEvents) && telemetryEvents.length===telemetryRequests.length,'Every accepted telemetry event must be persisted to local Studio operation history.');
+    assert.ok(telemetryEvents.some(event=>event.stage==='action_proposed'),'Persisted telemetry should include the Copilot action proposal.');
+    assert.ok(telemetryEvents.some(event=>event.stage==='workflow_completed'),'Persisted telemetry should include the workflow final state.');
     assert.deepEqual(pageErrors,[]);
     await page.close();
     return {skipped:null};

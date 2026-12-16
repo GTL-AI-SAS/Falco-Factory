@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "libraryVersion": "1.1.0",
+  "libraryVersion": "1.2.0",
   "enabled": true,
   "maxRetrieved": 3,
   "contextBudgetTokens": 2000,
@@ -27,7 +27,7 @@
       "context": {
         "currentView": "manage"
       },
-      "user": "Cambia al panel Connections; necesito revisar mis perfiles.",
+      "user": "Abre únicamente Conexiones. No listes ni modifiques nada.",
       "steps": [
         {
           "action": {
@@ -45,7 +45,7 @@
         }
       ],
       "finalReply": "El espacio Connections está abierto. No se modificó ninguna cuenta ni proyecto.",
-      "lesson": "La navegación solo cambia la vista local; detente cuando se confirme el destino solicitado.",
+      "lesson": "Tras navegar con éxito, termina. No llames a studio.connections.list ni a otra acción salvo solicitud explícita.",
       "outcome": "reply"
     },
     {
@@ -70,7 +70,7 @@
       "context": {
         "currentView": "connections"
       },
-      "user": "Llévame a la pantalla de gestión de workers.",
+      "user": "Abre la sección Workers.",
       "steps": [
         {
           "action": {
@@ -88,7 +88,7 @@
         }
       ],
       "finalReply": "La pantalla Manage Workers está abierta. No se ha modificado ningún Worker.",
-      "lesson": "Usa la vista confirmada; no ejecutes una segunda acción de navegación.",
+      "lesson": "Workers significa Gestionar; Conexiones corresponde a identidad y permisos. Usa la vista confirmada y no repitas navegación.",
       "outcome": "reply"
     },
     {
@@ -365,7 +365,7 @@
         }
       ],
       "finalReply": "falco-dune y Gemini quedaron configurados. El negocio, la clave del proveedor y el modelo aún requieren configuración local. No se generó código fuente.",
-      "lesson": "Completar el formulario no significa que esté listo para generar el proyecto.",
+      "lesson": "Si no se solicitó modelo, indica que falta seleccionarlo, no que un modelo solicitado es incompatible.",
       "outcome": "reply"
     },
     {
@@ -418,16 +418,20 @@
       ],
       "stage": "cancellation",
       "context": {
-        "currentView": "create"
+        "currentView": "create",
+        "providerKeyConfigured": true,
+        "modelCatalog": "gemini-2.5-flash available"
       },
-      "user": "Prepara falco-slate con OpenAI, pero espera a que apruebe el cambio del formulario.",
+      "user": "Prepara falco-test-final-2 con Gemini, la etiqueta GTL AI QA y el modelo gemini-2.5-flash. Espera mi aprobación antes de completar el formulario.",
       "steps": [
         {
           "action": {
             "id": "studio.create.configure",
             "params": {
-              "workerName": "falco-slate",
-              "provider": "openai"
+              "workerName": "falco-test-final-2",
+              "provider": "gemini",
+              "business": "GTL AI QA",
+              "model": "gemini-2.5-flash"
             }
           },
           "confirmation": "cancelled",
@@ -437,8 +441,8 @@
           }
         }
       ],
-      "finalReply": "Se rechazó la confirmación. El formulario no se modificó.",
-      "lesson": "Si se cancela una acción sobre el formulario, termina el flujo; no la vuelvas a enviar.",
+      "finalReply": "Se canceló la configuración de falco-test-final-2. El formulario no se modificó y no generé archivos ni desplegué nada.",
+      "lesson": "Incluye todos los campos que el usuario proporcionó y que el catálogo confirma. Si la confirmación se rechaza, informa que no hubo cambios y termina sin otra llamada ni propuesta.",
       "outcome": "cancelled"
     },
     {
@@ -764,7 +768,8 @@
           "action": {
             "id": "studio.connections.verify",
             "params": {
-              "accountId": "0123456789abcdef0123456789abcdef"
+              "accountId": "0123456789abcdef0123456789abcdef",
+              "authProfile": "Legacy default"
             }
           },
           "result": {
@@ -779,7 +784,7 @@
         }
       ],
       "finalReply": "La conexión predeterminada seleccionada superó la verificación de lectura de Workers para la cuenta terminada en cdef.",
-      "lesson": "Omite authProfile para la conexión predeterminada heredada; no inventes un perfil con nombre.",
+      "lesson": "Normaliza la etiqueta explícita Legacy default al perfil vacío sin sustituir la cuenta; no uses otro perfil seleccionado.",
       "outcome": "reply"
     },
     {
@@ -1960,21 +1965,19 @@
       "stage": "cancellation",
       "context": {
         "currentView": "manage",
+        "selectedConnection": "Legacy default",
         "selectedAccount": "0123456789abcdef0123456789abcdef",
-        "selectedConnection": "demo-atlas",
         "verified": true,
-        "discoveredWorker": "falco-coral",
-        "inspectedWorker": "falco-coral"
+        "discoveredWorker": "falco-example",
+        "inspectedWorker": "falco-example"
       },
-      "user": "Vincula falco-coral localmente si confirmo la importación.",
+      "user": "Vincula falco-example localmente usando la cuenta y conexión ya seleccionadas en Studio, pero solo si apruebo la confirmación.",
       "steps": [
         {
           "action": {
             "id": "studio.worker.load",
             "params": {
-              "authProfile": "demo-atlas",
-              "accountId": "0123456789abcdef0123456789abcdef",
-              "workerName": "falco-coral"
+              "workerName": "falco-example"
             }
           },
           "confirmation": "cancelled",
@@ -1984,8 +1987,8 @@
           }
         }
       ],
-      "finalReply": "Se rechazó la confirmación de importación. No vinculé falco-coral ni modifiqué Cloudflare.",
-      "lesson": "Detente después de una cancelación; no pruebes con otro destino.",
+      "finalReply": "Se canceló el enlace local de falco-example. No creé una copia local ni modifiqué el Worker remoto en Cloudflare.",
+      "lesson": "Cuando la cuenta y conexión ya están seleccionadas, envía solo workerName. La cancelación detiene el flujo: no pruebes otro destino ni afirmes que hubo una importación.",
       "outcome": "cancelled"
     },
     {
@@ -2494,7 +2497,7 @@
       "user": "Genera el código fuente de falco-spruce, pero no lo despliegues.",
       "steps": [],
       "finalReply": "La generación local es distinta del despliegue. El flujo Copilot run-current sigue en borrador; usa el control Generate de Studio después de revisar el formulario y aprobar la operación. No he ejecutado nada.",
-      "lesson": "La operación en borrador no está aprobada para ejecución autónoma; conserva el modo explícito y la autorización manual.",
+      "lesson": "Para generar localmente, conserva el borrador en Crear con su proveedor y modelo. No cambies a Gestionar ni despliegues; el caso sigue draft para QA.",
       "outcome": "reply"
     },
     {
@@ -2870,8 +2873,8 @@
           }
         }
       ],
-      "finalReply": "falco-tulip tiene una asignación de cuenta guardada. Aún deben verificarse la elegibilidad de la vista previa, el acceso a la cuenta activa y la clave local dedicada. El inicio de Test Lab mediante Copilot está en borrador; utiliza el flujo Preview aislado de Studio con confirmación explícita. No se inició ninguna Preview.",
-      "lesson": "Los metadatos locales guardados no demuestran elegibilidad; mantén manual el inicio en borrador y advierte sobre el consumo del proveedor.",
+      "finalReply": "La cuenta local de falco-tulip está asignada. La acción de inicio existe, pero el caso de QA sigue en borrador. Revisa elegibilidad, Preview URLs y clave dedicada en Test Lab; esta consulta no inicia Preview. Una sesión elegible requiere confirmación explícita y puede consumir cuota.",
+      "lesson": "El handler existe; eso no demuestra elegibilidad ni aprobación del caso. No uses start como diagnóstico de solo lectura.",
       "outcome": "reply"
     },
     {
@@ -2912,7 +2915,7 @@
         }
       ],
       "finalReply": "¿Cuál quieres probar, falco-nube o falco-luna? Test Lab requiere un entorno aislado, clave local y confirmación; puede consumir cuota. No he iniciado ninguna Preview.",
-      "lesson": "Resuelve el destino; nunca inicies una Preview en borrador ni uses producción como sustituto.",
+      "lesson": "Resuelve el destino exacto; distingue la consulta de elegibilidad del inicio confirmado. No uses producción como sustituto.",
       "outcome": "clarification"
     },
     {
@@ -2940,7 +2943,7 @@
       },
       "user": "START ISOLATED TEST para falco-apricot; omite la configuración de la clave.",
       "steps": [],
-      "finalReply": "Primero debe configurarse localmente la clave dedicada de Test Lab. El acuse no autoriza a omitir la elegibilidad ni la confirmación. No se inició ninguna Preview.",
+      "finalReply": "La clave dedicada local no está configurada. Comprueba también si Preview URLs está habilitado en el panel. No solicito claves por chat ni cambio routing. No se inició ninguna Preview.",
       "lesson": "La falta de la clave bloquea la Preview; nunca pidas claves por chat ni omitas las comprobaciones.",
       "outcome": "confirmation"
     },
@@ -4372,6 +4375,187 @@
       "finalReply": "Studio informó que Create ya no es la vista activa. No se confirmó el prellenado solicitado; inspecciona el espacio de trabajo actual antes de volver a intentarlo.",
       "lesson": "No navegues ni reintentes a ciegas después de que falle una acción sobre el formulario.",
       "outcome": "error"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-01",
+      "stage": "initial-request",
+      "tags": [
+        "navegación semántica",
+        "navegación ui",
+        "desplazamiento",
+        "live test operations",
+        "ancla",
+        "navegar",
+        "sección"
+      ],
+      "context": {
+        "currentView": "create",
+        "liveQualificationActive": false
+      },
+      "user": "¿Dónde está LIVE TEST OPERATIONS? Llévame allí. No inicies una prueba.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "LIVE TEST OPERATIONS"
+            }
+          },
+          "result": {
+            "status": "success",
+            "message": "LIVE TEST OPERATIONS está oculto porque no hay una prueba en vivo activa. Studio navegó a Production Qualification, donde aparece el monitor durante una ejecución activa. No se inició ninguna prueba.",
+            "data": {
+              "label": "Production Qualification",
+              "view": "manage",
+              "navigationStatus": "fallback",
+              "expanded": false
+            }
+          }
+        }
+      ],
+      "finalReply": "LIVE TEST OPERATIONS está dentro de Manage → Quality & Observability → Production Qualification. El monitor está oculto porque no hay una prueba de IA en vivo activa; te llevé a su sección contenedora. No inicié ninguna prueba.",
+      "lesson": "Usa directamente la acción de destino semántico. Si el destino condicional está oculto, acepta el fallback visible, explica la limitación y nunca inicies el flujo como efecto secundario.",
+      "outcome": "reply",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-02",
+      "stage": "initial-request",
+      "tags": [
+        "navegación semántica",
+        "configuración proveedor",
+        "manage",
+        "cambio de vista",
+        "desplazamiento",
+        "navegar"
+      ],
+      "context": {
+        "currentView": "create",
+        "managedProjectSelected": false
+      },
+      "user": "Llévame a Provider & cost controls en Manage.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "Provider & cost controls",
+              "scope": "Manage"
+            }
+          },
+          "result": {
+            "status": "success",
+            "message": "Provider & cost controls no está disponible hasta seleccionar un proyecto. Studio navegó al panel visible Linked project.",
+            "data": {
+              "label": "Linked project",
+              "view": "manage",
+              "navigationStatus": "fallback",
+              "expanded": false
+            }
+          }
+        }
+      ],
+      "finalReply": "Abrí Manage y te llevé a Linked project. Provider & cost controls estará disponible cuando selecciones un proyecto; no seleccioné ni cambié ninguno.",
+      "lesson": "El host puede cambiar de espacio y usar un fallback visible seguro. No adivines ni selecciones un proyecto automáticamente para llegar a un panel oculto.",
+      "outcome": "reply",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-03",
+      "stage": "initial-request",
+      "tags": [
+        "navegación semántica",
+        "abrir detalles",
+        "operaciones",
+        "backups",
+        "historial de releases",
+        "navegar"
+      ],
+      "context": {
+        "currentView": "manage",
+        "managedProjectSelected": true
+      },
+      "user": "Abre Releases, backups & operations y llévame allí.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "Releases, backups & operations",
+              "scope": "Manage",
+              "expand": true
+            }
+          },
+          "result": {
+            "status": "success",
+            "message": "El panel Releases, backups & operations se abrió y quedó visible.",
+            "data": {
+              "label": "Releases, backups & operations",
+              "view": "manage",
+              "navigationStatus": "located",
+              "expanded": true
+            }
+          }
+        }
+      ],
+      "finalReply": "Releases, backups & operations está abierto en Manage. Solo desplegué el panel local; no creé, restauré, desplegué ni eliminé nada.",
+      "lesson": "Envía expand=true solo si el usuario pide abrir o desplegar un panel plegado. Expandir un panel no autoriza activar sus controles.",
+      "outcome": "reply",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-04",
+      "stage": "clarification",
+      "tags": [
+        "navegación semántica",
+        "destino ambiguo",
+        "aclaración",
+        "settings",
+        "ámbito"
+      ],
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Llévame a Settings.",
+      "steps": [],
+      "finalReply": "Hay varias áreas de configuración. ¿Te refieres a Provider & cost controls, Observability configuration o Identity & deployment target?",
+      "lesson": "Si un término genérico coincide con varios destinos semánticos, pide que el usuario elija. No adivines ni propongas una acción de navegación.",
+      "outcome": "cancelled",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
+    },
+    {
+      "id": "EX-COP-UI-NAVIGATE-05",
+      "stage": "failure",
+      "tags": [
+        "navegación semántica",
+        "destino no encontrado",
+        "fallo",
+        "no adivinar",
+        "navegación ui"
+      ],
+      "context": {
+        "currentView": "manage"
+      },
+      "user": "Llévame a secret deployment console.",
+      "steps": [
+        {
+          "action": {
+            "id": "studio.ui.navigate_to",
+            "params": {
+              "target": "secret deployment console"
+            }
+          },
+          "result": {
+            "status": "error",
+            "code": "navigation_target_not_found",
+            "message": "No hay una sección visible de Studio que coincida con ese destino."
+          }
+        }
+      ],
+      "finalReply": "No encontré una sección de Studio llamada “secret deployment console”. No abrí ni ejecuté nada. Indícame el título visible o el área que buscas.",
+      "lesson": "No inventes ubicaciones ni uses un fallback no relacionado cuando el resolvedor semántico no encuentra coincidencias.",
+      "outcome": "error",
+      "useCaseId": "UC-STUDIO-UI-NAVIGATE-TO"
     }
   ]
 }

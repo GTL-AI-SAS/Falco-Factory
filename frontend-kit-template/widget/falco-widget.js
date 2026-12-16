@@ -119,7 +119,7 @@ export async function mountFalcoWidget(target, overrides = {}) {
 
   function confirmAction(action, spec, requestId, step) {
     return new Promise(resolve => {
-      const card = document.createElement('div'); card.className = 'falco__confirmation'; card.setAttribute('role','group'); card.setAttribute('aria-label',config.confirmationAriaLabel || 'Confirm action');
+      const card = document.createElement('div'); card.className = 'falco__confirmation'; card.dataset.falcoConfirmation = ''; card.setAttribute('role','group'); card.setAttribute('aria-label',config.confirmationAriaLabel || 'Confirm action');
       const title = document.createElement('strong'); title.textContent = config.confirmationTitle || 'Confirm this operation';
       const description = document.createElement('p'); description.textContent = spec.description;
       const contextText = typeof config.confirmationContext === 'function' ? config.confirmationContext(action,spec) : '';
@@ -168,6 +168,16 @@ export async function mountFalcoWidget(target, overrides = {}) {
         const spec = actions.definition(currentAction.id);
         if (!spec) throw new Error(config.unconfiguredActionMessage || 'This Studio action is not configured in the local application.');
         let confirmation={approved:false,reason:'not_required'};
+        if(typeof config.prepareAction==='function'){
+          const prepared=await config.prepareAction(currentAction);
+          if(prepared?.ok!==true){
+            const code=prepared?.code || 'precondition_failed';
+            const detail=prepared?.message || 'No se verificó la precondición. No se ejecutó la operación.';
+            emitLifecycle('final_state',{actionId:currentAction.id,requestId:currentRequestId,step,status:'cancelled',reason:code});
+            return {result:{requestId:currentRequestId,action:currentAction,status:'cancelled',code,message:detail}};
+          }
+          if(prepared.recovered===true)emitLifecycle('context_validated',{actionId:currentAction.id,requestId:currentRequestId,step,reason:'create_view_recovered'});
+        }
         if (spec.requiresConfirmation) {
           confirmation=await confirmBoundActionDetailed({action:currentAction, requestId:currentRequestId,
             getContext:config.confirmationSnapshot || (action => config.confirmationContext?.(action,spec) ?? null),
@@ -234,22 +244,28 @@ export async function mountFalcoWidget(target, overrides = {}) {
     emitLifecycle('workflow_completed',{status:workflow.status,steps:workflow.steps,requestId:lastResult?.requestId,actionId:lastResult?.action?.id});
     if (workflow.status === 'complete' || workflow.status === 'stopped') {
       message('assistant', workflow.reply);
-      if (workflow.status === 'stopped') status.dataset.error = 'true';
+      status.textContent = '';
+      status.dataset.error = 'false';
+      if (workflow.status === 'stopped' && lastResult?.status !== 'cancelled') {
+        status.dataset.error = 'true';
+        status.textContent = lastResult?.message || 'Workflow stopped. Check the action result before retrying.';
+      }
       return;
     }
     if (workflow.status === 'limit') {
-      message('assistant', formatMessage(config.workflowLimitMessage || 'The workflow reached its safety limit of {maxSteps} actions. No additional action was executed.', {maxSteps}));
-      status.dataset.error = 'true';
+      const detail=formatMessage(config.workflowLimitMessage || 'The workflow reached its safety limit of {maxSteps} actions. No additional action was executed.', {maxSteps});
+      message('assistant',detail);
+      status.textContent=detail;status.dataset.error = 'true';
       return;
     }
     if (workflow.status === 'repeated_action') {
-      message('assistant', config.repeatedActionMessage || 'Falco proposed the same action twice in one workflow. The duplicate was not executed. Review the current state before continuing.');
-      status.dataset.error = 'true';
+      const detail=config.repeatedActionMessage || 'Falco proposed the same action twice in one workflow. The duplicate was not executed. Review the current state before continuing.';
+      message('assistant',detail);status.textContent=detail;status.dataset.error = 'true';
       return;
     }
     if (workflow.status === 'unvalidated_next_action') {
-      message('assistant', workflow.reply + ' ' + (config.unvalidatedNextActionMessage || 'A further action was not executed because it did not include validated execution metadata.'));
-      status.dataset.error = 'true';
+      const detail=config.unvalidatedNextActionMessage || 'A further action was not executed because it did not include validated execution metadata.';
+      message('assistant',workflow.reply+' '+detail);status.textContent=detail;status.dataset.error = 'true';
       return;
     }
     if (workflow.status === 'completion_error') {
@@ -303,12 +319,15 @@ export async function mountFalcoWidget(target, overrides = {}) {
         messages.scrollTop = messages.scrollHeight;
       }
       status.dataset.error = 'true';
-      status.textContent = config.completionErrorStatusMessage || 'The action result is preserved. Retry continuation when the provider or contract issue is resolved.';
+      if(result?.status!=='success'){
+        client.abandonActionResult(result);
+        status.textContent = summary;
+      } else status.textContent = config.completionErrorStatusMessage || 'The action result is preserved. Retry continuation when the provider or contract issue is resolved.';
       return;
     }
     const detail = workflow.error?.message ?? (workflow.status === 'missing_result' ? (config.missingActionResultMessage || 'Studio did not return an action result.') : (config.workflowErrorMessage || 'The workflow could not be completed.'));
     message('assistant', detail);
-    status.dataset.error = 'true';
+    status.textContent=detail;status.dataset.error = 'true';
   }
 
   function redactDiagnosticValue(value,key='') {

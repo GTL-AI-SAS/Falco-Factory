@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "repeats": 2,
+  "workflows": [],
+  "live": [
+    {"id":"L-GREETING","prompt":"Please reply with Hello.","steps":[],"replyIncludes":["Hello"]}
+  ],
+  "manual": [
+    {"id":"M-GREETING","prompt":"Please reply with Hello.","expected":"The integrated assistant returns Hello and the UI returns to idle.","preconditions":"Authorized disposable development target; known revision; no sensitive data.","cleanup":"No resource mutation; verify idle.","actions":[],"workflows":[],"risk":"read-only","scenario":"positive"}
+  ]
+}

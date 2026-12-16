@@ -138,11 +138,11 @@ export function generateSimulationFixtures(useCases, actions) {
     if (!steps.length || steps.length > MAX_WORKFLOW_STEPS) continue;
     fixtures[useCase.id] = {
       description: `Deterministic fixture for ${useCase.id}; no model or provider calls are made.`,
-      proposals: steps.map(step => ({ id: step.actionId, params: step.params ?? sampleParameters(actionMap.get(step.actionId) ?? {}) })),
+      proposals: steps.map(step => ({ id: step.actionId, params: step.params ?? step.paramsAnyOf?.[0] ?? sampleParameters(actionMap.get(step.actionId) ?? {}) })),
       confirmations: Object.fromEntries(steps.map(step => [step.id, actionMap.get(step.actionId)?.requiresConfirmation === true])),
       results: steps.map((step, index) => {
         const action = actionMap.get(step.actionId);
-        return { requestId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, status: 'success', message: 'Simulated handler success.', data: sampleResultData(action, step.params ?? {}) };
+        return { requestId: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, status: 'success', message: 'Simulated handler success.', data: sampleResultData(action, step.params ?? step.paramsAnyOf?.[0] ?? {}) };
       }),
       expectedActionSequence: steps.map(step => step.actionId),
       expectedFinalStatus: 'success'

@@ -18,6 +18,16 @@ const REQUEST_IDS = {
   configure: '22222222-2222-4222-a222-222222222222'
 };
 
+async function waitForTelemetrySettled(requests,statuses) {
+  const deadline=Date.now()+5000;
+  while(Date.now()<deadline && (requests.length===0 || statuses.length<requests.length)) {
+    await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  assert.ok(requests.length>0,'Expected at least one local lifecycle telemetry request.');
+  assert.equal(statuses.length,requests.length,'Every local lifecycle telemetry request must receive a response.');
+  assert.ok(statuses.every(status=>status===202),'Every lifecycle telemetry write must be accepted by Studio.');
+}
+
 function actionProposal(id, params, requestId, reply) {
   return Response.json({
     reply,
@@ -30,6 +40,8 @@ function actionProposal(id, params, requestId, reply) {
 async function runStudioScenario({ startView = 'connections', cancelConfigure = false, preloadGeminiCatalog = false } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-studio-workflow-qa-'));
   const chatBodies = [];
+  const telemetryRequests = [];
+  const telemetryStatuses = [];
   let generateCalls = 0;
   let deployCalls = 0;
   let browser;
@@ -73,7 +85,7 @@ async function runStudioScenario({ startView = 'connections', cancelConfigure = 
         }
 
         if (body.actionResult.status === 'cancelled') {
-          return Response.json({ reply: 'Configuration was cancelled; no project files or Cloudflare resources were changed.' });
+          throw new Error('Cancelled Create confirmation must be resolved locally without a model continuation.');
         }
         if (body.actionResult.status !== 'success') {
           return Response.json({ reply: 'The workflow stopped because the previous operation did not succeed.' });
@@ -117,9 +129,19 @@ async function runStudioScenario({ startView = 'connections', cancelConfigure = 
     page.on('pageerror', error => pageErrors.push(error.message));
     page.on('request', request => {
       const url = new URL(request.url());
+      if (request.method() === 'POST' && url.pathname === '/api/copilot/telemetry') {
+        let payload={};
+        try { payload=JSON.parse(request.postData() || '{}'); } catch {}
+        telemetryRequests.push(payload);
+        return;
+      }
       if (request.method() === 'POST' && url.pathname.startsWith('/api/') && !['/api/copilot/chat','/api/studio/session','/api/provider-models'].includes(url.pathname)) {
         nonCopilotWrites.push(`${request.method()} ${url.pathname}`);
       }
+    });
+    page.on('response', response => {
+      const url = new URL(response.url());
+      if(response.request().method()==='POST' && url.pathname==='/api/copilot/telemetry') telemetryStatuses.push(response.status());
     });
 
     await page.goto(base);
@@ -165,7 +187,7 @@ async function runStudioScenario({ startView = 'connections', cancelConfigure = 
     await input.fill('Create falco-test-final-2 using Gemini with business label GTL AI QA and request model gemini-2.5-flash. Configure the form only; do not generate or deploy.');
     await page.locator('#falcoCopilotMount [data-falco-send]').click();
 
-    const confirmation = page.locator('#falcoCopilotMount [role="group"][aria-label="Confirm action"]');
+    const confirmation = page.locator('#falcoCopilotMount [data-falco-confirmation][role="group"]');
     await confirmation.waitFor({ state: 'visible' });
     assert.equal(await page.locator('#workspaceMode').textContent(), 'Create new');
     assert.equal(await page.locator('#createView').isVisible(), true);
@@ -193,12 +215,10 @@ async function runStudioScenario({ startView = 'connections', cancelConfigure = 
     const replyText = await finalReply.textContent();
 
     if (cancelConfigure) {
-      assert.match(replyText, /cancelled/i);
+      assert.match(replyText, /operación no ejecutada|no se ejecutó|cancelled/i);
       assert.equal(await page.locator('#name').inputValue(), '');
       assert.equal(await page.locator('input[name="provider"][value="anthropic"]').isChecked(), true);
       assert.equal(await page.locator('#business').inputValue(), originalBusiness);
-      assert.equal(chatBodies.at(-1).actionResult.status, 'cancelled');
-      assert.equal(chatBodies.at(-1).actionResult.action.id, 'studio.create.configure');
     } else {
       assert.match(replyText, /falco-test-final-2.*Gemini.*GTL AI QA/i);
       assert.equal(await page.locator('#name').inputValue(), 'test-final-2');
@@ -231,9 +251,29 @@ async function runStudioScenario({ startView = 'connections', cancelConfigure = 
 
     assert.equal(generateCalls, 0, 'Configuration must not generate project files.');
     assert.equal(deployCalls, 0, 'Configuration must not deploy to Cloudflare.');
-    assert.deepEqual(nonCopilotWrites, [], 'The workflow must not make unrelated write requests.');
-    assert.deepEqual(pageErrors, []);
-    assert.equal(chatBodies.length, expectedCallsBeforeConfirmation + 1, 'Each successful/cancelled action result must be returned to the model exactly once.');
+    await waitForTelemetrySettled(telemetryRequests,telemetryStatuses);
+    assert.deepEqual(nonCopilotWrites, [], 'The workflow must not make operational write requests; local lifecycle telemetry is checked separately.');
+    for(const event of telemetryRequests) {
+      assert.match(event.requestId,/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+      assert.match(event.actionId,/^studio\./);
+      assert.doesNotMatch(JSON.stringify(event),/apiKey|password|secret|authorization|accessToken|refreshToken/i,'Telemetry payloads must not contain credentials.');
+    }
+    const telemetryFile=path.join(root,'.falco-operations','copilot-lifecycle.json');
+    const telemetryEvents=JSON.parse(await fs.readFile(telemetryFile,'utf8'));
+    assert.ok(Array.isArray(telemetryEvents) && telemetryEvents.length===telemetryRequests.length,'Every accepted telemetry event must be persisted to local Studio operation history.');
+    if(cancelConfigure) {
+      assert.ok(telemetryEvents.some(event=>event.stage==='user_cancelled' && event.actionId==='studio.create.configure' && event.reason==='user_declined'),
+        'A declined Create confirmation must be recorded with the user_declined reason.');
+      assert.ok(telemetryEvents.some(event=>event.stage==='final_state' && event.actionId==='studio.create.configure' && event.status==='cancelled' && event.reason==='user_declined'),
+        'The cancelled action must have a persisted terminal state.');
+      assert.equal(telemetryEvents.some(event=>event.stage==='handler_invoked' && event.actionId==='studio.create.configure'),false,
+        'A declined Create configuration must never invoke its action handler.');
+      assert.equal(chatBodies.length,expectedCallsBeforeConfirmation,
+        'Cancellation is local: it must not send a cancelled action result back to the model.');
+    } else {
+      assert.equal(chatBodies.length,expectedCallsBeforeConfirmation+1,'A successful action result is returned to the model exactly once.');
+    }
+    assert.deepEqual(pageErrors,[]);
     await page.close();
     return { skipped: null, chatRequests: chatBodies.length };
   } finally {

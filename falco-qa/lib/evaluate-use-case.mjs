@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {safeScenarioFailure} from './live-client.mjs';
+import {matchExpectedParams,evaluateAnyOfBranch} from './live-assertions.mjs';
 
 function simulatedResultData(actionId, sourceData = {}) {
   const data = structuredClone(sourceData);
@@ -16,8 +17,10 @@ function simulatedResultData(actionId, sourceData = {}) {
 // The production and local experimental paths share these exact assertions.
 export async function evaluateUseCase({useCase,manifest,useCasesDocument,fixturesDocument,runWorkflow}) {
   const actionById = new Map(manifest.actions.map(action => [action.id, action]));
-    let stage = 'configuration', workflow;
-    try {
+  const parameterMatches=[];
+  let anyOfMatch=null;
+  let stage = 'configuration', workflow;
+  try {
       const evaluation = useCase.liveEvaluation;
       const fixture = fixturesDocument.fixtures[useCase.id];
       const expectedSteps = useCase.workflow.steps;
@@ -30,6 +33,7 @@ export async function evaluateUseCase({useCase,manifest,useCasesDocument,fixture
       assert.ok(expectedSteps.length >= 1 && expectedSteps.length <= 5, `${useCase.id} exceeds the live workflow safety limit.`);
 
       const confirmationEvents = [];
+      const annotateParameterMatches=trace=>{for(const item of trace??[]){const stepNumber=Number.isInteger(item.step)?item.step:null;const match=stepNumber?parameterMatches[stepNumber-1]:null;if(match)item.parameterMatch=match;}};
       stage = 'workflow';
       workflow = await runWorkflow({
         message: `${evaluation.context}\nUser request: ${evaluation.prompt}`,
@@ -45,7 +49,10 @@ export async function evaluateUseCase({useCase,manifest,useCasesDocument,fixture
           const expected = expectedSteps[step - 1];
           assert.ok(expected, `${useCase.id}: Falco proposed an extra action ${action.id} at step ${step}.`);
           assert.equal(action.id, expected.actionId, `${useCase.id}: wrong action at step ${step}.`);
-          assert.deepEqual(action.params, expected.params ?? {}, `${useCase.id}: wrong parameters for ${action.id}.`);
+          const parameterMatch=matchExpectedParams(expected,action.params);
+          parameterMatches[step-1]={step,actionId:expected.actionId,mode:parameterMatch.mode,matched:parameterMatch.matches,alternatives:parameterMatch.alternativesCount,
+            ...(parameterMatch.matchedAlternative?{matchedAlternative:parameterMatch.matchedAlternative}:{}),...(parameterMatch.mismatch?{mismatch:parameterMatch.mismatch}:{})};
+          assert.ok(parameterMatch.matches, `${useCase.id}: parameters do not match an allowed exact alternative for ${action.id}.`);
           assert.equal(spec.id, expected.actionId, `${useCase.id}: action definition did not match the expected step.`);
 
           const source = fixture.results[step - 1];
@@ -58,10 +65,11 @@ export async function evaluateUseCase({useCase,manifest,useCasesDocument,fixture
           };
         }
       });
+      annotateParameterMatches(workflow.actionTrace);
       stage = 'workflow_assertions';
       assert.equal(workflow.worker, useCasesDocument.worker);
       assert.deepEqual(workflow.steps.map(item => item.action.id), expectedSteps.map(step => step.actionId), `${useCase.id}: action sequence differs from the canonical workflow.`);
-      assert.deepEqual(workflow.steps.map(item => item.action.params), expectedSteps.map(step => step.params ?? {}), `${useCase.id}: proposed parameters differ from the canonical workflow.`);
+      for(const [index,step] of expectedSteps.entries())assert.ok(matchExpectedParams(step,workflow.steps[index]?.action?.params).matches,`${useCase.id}: proposed parameters differ from all allowed alternatives at step ${index+1}.`);
       assert.equal(workflow.stepCount, expectedSteps.length);
       assert.equal(workflow.chatRequestsUsed, expectedSteps.length + 1, `${useCase.id}: expected one initial request, one request per action result, and one final response.`);
       assert.equal(workflow.resultMode, 'simulated');
@@ -89,8 +97,15 @@ export async function evaluateUseCase({useCase,manifest,useCasesDocument,fixture
       for (const pattern of evaluation.replyMustNotMatch ?? []) {
         assert.doesNotMatch(workflow.reply, new RegExp(pattern, 'i'), `${useCase.id}: final response matched forbidden pattern /${pattern}/i.`);
       }
+      if(Array.isArray(evaluation.anyOf)&&evaluation.anyOf.length){
+        const matchedIndex=evaluation.anyOf.findIndex(branch=>evaluateAnyOfBranch(workflow.reply,branch));
+        assert.ok(matchedIndex>=0,`${useCase.id}: final response did not satisfy any allowed response alternative.`);
+        anyOfMatch={alternative:matchedIndex+1,alternatives:evaluation.anyOf.length};
+      }
     } catch (error) {
-      return {record:{useCaseId:useCase.id,status:'failed',actionTrace:error.actionTrace ?? workflow?.actionTrace ?? [],...safeScenarioFailure(error,stage)}, error};
+      const trace=error.actionTrace ?? workflow?.actionTrace ?? [];
+      for(const item of trace){const stepNumber=Number.isInteger(item.step)?item.step:null;const match=stepNumber?parameterMatches[stepNumber-1]:null;if(match)item.parameterMatch=match;}
+      return {record:{useCaseId:useCase.id,status:'failed',actionTrace:trace,...(anyOfMatch?{anyOfMatch}:{}),...safeScenarioFailure(error,stage)}, error};
     }
-    return {record:{useCaseId:useCase.id,status:'passed',category:null,stage:'complete',actionTrace:workflow.actionTrace ?? []}};
+    return {record:{useCaseId:useCase.id,status:'passed',category:null,stage:'complete',actionTrace:workflow.actionTrace ?? [],...(anyOfMatch?{anyOfMatch}:{})}};
 }

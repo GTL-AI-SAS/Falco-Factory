@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { normalizeConfig } from '../../lib/shared/args.mjs';
+import { fileURLToPath } from 'node:url';
+import { normalizeConfig, VERSION } from '../../lib/shared/args.mjs';
 import { generate } from '../../lib/projects/generate.mjs';
 import { readProject, listVersions, readVersion } from '../../lib/projects/projects.mjs';
 import { embeddedKnowledge, readDeployedProject, refreshProject, recoverRemoteProject } from '../../lib/projects/project-refresh.mjs';
@@ -24,7 +25,9 @@ const actions = [{ id: 'workspace.open_view', description: 'Open a workspace vie
 const knowledge = { faq: 'Current workspace policy: café ☕, "quoted" prices.\nOpen Fridays.', instructions: 'Answer in Spanish.\nNever invent prices.' };
 const session = { accountId, token: 'private-test-token' };
 async function localRuntimeSha() {
-  const base = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+  // URL.pathname keeps the leading slash before a Windows drive letter
+  // (for example /C:/repo), which path.resolve can turn into C:\C:\repo.
+  const base = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const files = new Map();
   for (const file of runtimeFiles) files.set(file, normalizeSource(await fs.readFile(path.join(base, 'templates/worker', file), 'utf8')));
   return runtimeManifestFingerprint(runtimeManifest(files));
@@ -49,7 +52,7 @@ function deployed(options = {}) {
     { name: 'CHAT_RATE_LIMITER', type: 'ratelimit', namespace_id: '7654321', simple: { limit: 37, period: 60 } },
     ...(options.bindings ?? [])
   ] };
-  const source = options.source ?? `// bundled Factory context\nconst RUNTIME_VERSION = '1.13.0';\nvar businessInstructions = ${JSON.stringify(knowledge.instructions)};\nvar faqText = ${JSON.stringify(knowledge.faq)};\n${options.extraSource ?? ''}`;
+  const source = options.source ?? `// bundled Factory context\nconst RUNTIME_VERSION = '1.14.0';\nvar businessInstructions = ${JSON.stringify(knowledge.instructions)};\nvar faqText = ${JSON.stringify(knowledge.faq)};\n${options.extraSource ?? ''}`;
   const requests = [];
   const dependencies = {
     sessionProvider: async () => session,
@@ -167,7 +170,7 @@ test('load replaces stale settings, actions and embedded knowledge together and 
   assert.deepEqual(loaded.actions, actions);
   assert.deepEqual(loaded.origins, ['https://live.example']);
   const refreshedConfig = JSON.parse(await fs.readFile(path.join(project.output, 'wrangler.json'), 'utf8'));
-  assert.equal(refreshedConfig.vars.FALCO_RUNTIME_VERSION, '1.13.0');
+  assert.equal(refreshedConfig.vars.FALCO_RUNTIME_VERSION, '1.14.0');
   assert.equal(refreshedConfig.vars.FALCO_RUNTIME_MANIFEST_SHA, await localRuntimeSha());
   assert.equal(loaded.faq, knowledge.faq);
   assert.equal(loaded.instructions, knowledge.instructions);
@@ -220,14 +223,14 @@ test('generated projects publish a non-secret runtime fingerprint for future rem
   const manifest=JSON.parse(await fs.readFile(path.join(project.output,'.falco-runtime.json'),'utf8'));
   assert.equal(config.vars.FALCO_RUNTIME_VERSION,manifest.version);
   assert.equal(config.vars.FALCO_RUNTIME_MANIFEST_SHA,runtimeManifestFingerprint(manifest));
-  assert.equal(config.vars.FALCO_FACTORY_VERSION,'1.12.7');
+  assert.equal(config.vars.FALCO_FACTORY_VERSION,VERSION);
 });
 
 test('remote recovery verifies a current runtime fingerprint and refuses a same-version custom runtime',async t=>{
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-runtime-fingerprint-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const fingerprint=await localRuntimeSha();
-  const live=deployed({vars:{FALCO_FACTORY_VERSION:'1.12.5',FALCO_RUNTIME_VERSION:'1.13.0',FALCO_RUNTIME_MANIFEST_SHA:fingerprint}});
+  const live=deployed({vars:{FALCO_FACTORY_VERSION:'1.12.5',FALCO_RUNTIME_VERSION:'1.14.0',FALCO_RUNTIME_MANIFEST_SHA:fingerprint}});
   const recovered=await recoverRemoteProject(root,{accountId,name},{reader:live.reader});
   assert.equal(recovered.sourceIntegrity,'manifest-matched');
   const config=JSON.parse(await fs.readFile(path.join(root,'.generated',name,'wrangler.json'),'utf8'));
@@ -235,7 +238,7 @@ test('remote recovery verifies a current runtime fingerprint and refuses a same-
 
   const otherRoot=await fs.mkdtemp(path.join(os.tmpdir(),'falco-runtime-mismatch-'));
   t.after(()=>fs.rm(otherRoot,{recursive:true,force:true}));
-  const custom=deployed({vars:{FALCO_RUNTIME_VERSION:'1.13.0',FALCO_RUNTIME_MANIFEST_SHA:'f'.repeat(64)}});
+  const custom=deployed({vars:{FALCO_RUNTIME_VERSION:'1.14.0',FALCO_RUNTIME_MANIFEST_SHA:'f'.repeat(64)}});
   await assert.rejects(recoverRemoteProject(otherRoot,{accountId,name},{reader:custom.reader}),/differs from the official Factory template/);
   assert.deepEqual(await fs.readdir(otherRoot),[]);
 });
@@ -247,12 +250,12 @@ test('recover a missing local project from Cloudflare and establish a clean remo
   const recovered = await recoverRemoteProject(root, { accountId, name, authProfile: 'fox-main' }, { reader: live.reader });
   assert.equal(recovered.status, 'loaded');
   assert.equal(recovered.source, 'remote-reconstructed');
-  assert.equal(recovered.runtimeVersion, '1.13.0');
+  assert.equal(recovered.runtimeVersion, '1.14.0');
   assert.equal(recovered.runtimeUpgradeRequired, false);
   assert.equal(recovered.sourceIntegrity, 'legacy-unverified');
   assert.equal(recovered.providerSecretConfigured, true);
   const recoveredConfig = JSON.parse(await fs.readFile(path.join(root,'.generated',name,'wrangler.json'),'utf8'));
-  assert.equal(recoveredConfig.vars.FALCO_RUNTIME_VERSION,'1.13.0');
+  assert.equal(recoveredConfig.vars.FALCO_RUNTIME_VERSION,'1.14.0');
   assert.equal(recoveredConfig.vars.FALCO_RUNTIME_MANIFEST_SHA,await localRuntimeSha());
   const project = await readProject(root, name);
   assert.equal(project.business, 'Live business');
@@ -380,17 +383,17 @@ test('older recognized runtime is reconstructed with an explicit upgrade warning
   const old=deployed({source:oldSource,vars:{FALCO_FACTORY_VERSION:'1.10.1',FALCO_RUNTIME_VERSION:'1.10.1',FALCO_RUNTIME_MANIFEST_SHA:'a'.repeat(64)}});
   const recovered=await recoverRemoteProject(root,{accountId,name},{reader:old.reader});
   assert.equal(recovered.runtimeVersion,'1.10.1');
-  assert.equal(recovered.localRuntimeVersion,'1.13.0');
+  assert.equal(recovered.localRuntimeVersion,'1.14.0');
   assert.equal(recovered.runtimeUpgradeRequired,true);
   assert.equal(recovered.sourceIntegrity,'versioned-legacy');
   const project=await readProject(root,name);
   assert.equal(project.recovery.remoteRuntimeVersion,'1.10.1');
   const config=JSON.parse(await fs.readFile(path.join(project.output,'wrangler.json'),'utf8'));
-  assert.equal(config.vars.FALCO_RUNTIME_VERSION,'1.13.0');
+  assert.equal(config.vars.FALCO_RUNTIME_VERSION,'1.14.0');
 
   const otherRoot=await fs.mkdtemp(path.join(os.tmpdir(),'falco-runtime-newer-'));
   t.after(()=>fs.rm(otherRoot,{recursive:true,force:true}));
-  const newer=deployed({source:oldSource.replace('1.10.1','1.14.0'),vars:{FALCO_RUNTIME_VERSION:'1.14.0'}});
+  const newer=deployed({source:oldSource.replace('1.10.1','1.15.0'),vars:{FALCO_RUNTIME_VERSION:'1.15.0'}});
   await assert.rejects(recoverRemoteProject(otherRoot,{accountId,name},{reader:newer.reader}),/newer than this Factory/);
   assert.deepEqual(await fs.readdir(otherRoot),[]);
 });

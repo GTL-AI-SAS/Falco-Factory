@@ -1,4 +1,5 @@
 import { MAX_WORKFLOW_STEPS } from './manifest.mjs';
+import {matchExpectedParams} from './live-assertions.mjs';
 
 async function loadActionContract() {
   const candidates = [
@@ -37,6 +38,7 @@ export async function simulateWorkflow({ useCase, actions, fixture, maxSteps = M
     const step = workflowSteps[index];
     const proposal = fixture.proposals[index];
     if (step.actionId !== expected[index] || proposal?.id !== expected[index]) throw new Error(`${useCase.id}: unexpected action sequence at step ${index + 1}.`);
+    if (!matchExpectedParams(step, proposal?.params ?? {}).matches) throw new Error(`${useCase.id}/${step.id}: simulation proposal does not match an allowed exact parameter alternative.`);
     const action = contract.validateAction({ id: proposal.id, params: proposal.params ?? {} }, normalized);
     if (!action) throw new Error(`${useCase.id}/${step.id}: simulated action proposal is invalid.`);
     const definition = normalized.find(item => item.id === action.id);

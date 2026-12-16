@@ -21,7 +21,7 @@ export async function inspectCopilotExamples(root=ROOT,examplePath='copilot/exam
   assert.deepEqual(normalizeActions(JSON.parse(qaManifestJson).actions),actions,'QA manifest drift');
   assert.deepEqual(normalizeActions(JSON.parse(legacyJson)),actions,'Import manifest drift');
   const cases=JSON.parse(caseJson).useCases, library=normalizeExamples(raw,actions);
-  assert.equal(cases.length,18); assert.equal(library.examples.length,90);
+  assert.ok(cases.length>=18); assert.equal(library.examples.length,cases.length*5);
   assert.equal(library.enabled,true);assert.equal(library.maxRetrieved,3);assert.equal(library.contextBudgetTokens,2000);
   const seenPrompts=new Set(), heldOut=new Set(cases.map(c=>normalizeText(c.liveEvaluation.prompt)));
   const byCase=new Map(cases.map(c=>[c.id,[]]));

@@ -310,11 +310,53 @@ test('live workflow evaluation simulates sequential action results without execu
   assert.equal(workflow.providerCalls,4);assert.equal(workflow.modelCalls,4);assert.equal(workflow.providerDiagnosticsComplete,true);
   assert.equal(workflow.actionTrace.length,5);
   assert.equal(workflow.actionTrace[1].action.id,'demo.navigate');
+  assert.equal(workflow.actionTrace.at(-1).finalReply,true);
+  assert.equal(workflow.actionTrace.at(-1).replyPreview,'The Create form is configured. No project was generated or deployed.');
   assert.equal(bodies.length,3);
   assert.ok(bodies.every(body => body.actionProtocol === 3));
   assert.equal(bodies[1].actionResult.status,'success');
   assert.equal(bodies[2].actionResult.status,'success');
   assert.equal(JSON.parse(await fs.readFile(usageFile,'utf8')).requestsUsed,3);
+});
+
+test('live cancellation traces show the simulated decline and the model final reply without retaining secrets',async t=>{
+  const saved={...process.env};
+  const usageFile=path.join(os.tmpdir(),`falco-qa-cancel-trace-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
+  Object.assign(process.env,{FALCO_QA_LIVE_AUTHORIZED:'1',FALCO_QA_MAX_REQUESTS:'2',FALCO_QA_ENDPOINT:endpoint,FALCO_QA_WORKER:worker,FALCO_QA_ACTION_PROTOCOL:'3',FALCO_QA_USAGE_FILE:usageFile,FALCO_QA_MIN_REQUEST_INTERVAL_MS:'0'});
+  t.after(async()=>{for(const key of Object.keys(process.env))if(!Object.hasOwn(saved,key))delete process.env[key];Object.assign(process.env,saved);await fs.rm(usageFile,{force:true});await fs.rm(usageFile+'.lock',{force:true});resetLiveBudgetForTests();});
+  resetLiveBudgetForTests();
+  const action={id:'demo.configure',description:'Configure the local form.',parameters:{workerName:{type:'string',maxLength:63}},requiresConfirmation:true,resultFields:['workerName']};
+  const responses=[
+    {reply:'I can configure falco-example after confirmation.',action:{id:'demo.configure',params:{workerName:'falco-example'}},actionRequestId:'11111111-1111-4111-a111-111111111111',actionDefinition:action},
+    {reply:'The confirmation was declined. No local changes were made.'}
+  ];
+  const workflow=await callFalcoWorkflow({message:'Configure falco-example only if I confirm.',actions:[action],confirm:async()=>false,
+    simulateResult:async()=>{throw new Error('A declined action must not call the success simulator.');},
+    fetchImpl:async()=>Response.json(responses.shift())});
+  assert.equal(workflow.steps[0].status,'cancelled');
+  assert.equal(workflow.actionTrace[1].confirmationApproved,false);
+  assert.equal(workflow.actionTrace[1].simulatedResultStatus,'cancelled');
+  assert.equal(workflow.actionTrace.at(-1).replyPreview,'The confirmation was declined. No local changes were made.');
+  assert.equal(workflow.actionTrace.at(-1).finalReply,true);
+});
+
+test('live workflow records and rejects a follow-on action after cancellation',async t=>{
+  const saved={...process.env};
+  const usageFile=path.join(os.tmpdir(),`falco-qa-cancel-followup-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
+  Object.assign(process.env,{FALCO_QA_LIVE_AUTHORIZED:'1',FALCO_QA_MAX_REQUESTS:'2',FALCO_QA_ENDPOINT:endpoint,FALCO_QA_WORKER:worker,FALCO_QA_ACTION_PROTOCOL:'3',FALCO_QA_USAGE_FILE:usageFile,FALCO_QA_MIN_REQUEST_INTERVAL_MS:'0'});
+  t.after(async()=>{for(const key of Object.keys(process.env))if(!Object.hasOwn(saved,key))delete process.env[key];Object.assign(process.env,saved);await fs.rm(usageFile,{force:true});await fs.rm(usageFile+'.lock',{force:true});resetLiveBudgetForTests();});
+  resetLiveBudgetForTests();
+  const action={id:'demo.configure',description:'Configure the local form.',parameters:{workerName:{type:'string',maxLength:63}},requiresConfirmation:true,resultFields:['workerName']};
+  const response=()=>({reply:'I will configure falco-example.',action:{id:'demo.configure',params:{workerName:'falco-example'}},actionRequestId:'11111111-1111-4111-a111-111111111111',actionDefinition:action});
+  await assert.rejects(callFalcoWorkflow({message:'Configure falco-example only if I confirm.',actions:[action],confirm:async()=>false,
+    simulateResult:async()=>({status:'success'}),fetchImpl:async()=>Response.json(response())}),error=>{
+      assert.equal(error.code,'continued_after_cancelled_action');
+      assert.equal(error.actionTrace.at(-1).stage,'after_action_result');
+      assert.equal(error.actionTrace.at(-1).simulatedResultStatus,'cancelled');
+      assert.equal(error.actionTrace.at(-1).finalReply,false);
+      assert.equal(error.actionTrace.at(-1).proposedAction.id,'demo.configure');
+      return true;
+    });
 });
 
 test('live client fails closed by default and enforces one shared request budget without retries', async t => {
@@ -460,7 +502,7 @@ test('live CLI requires and runs a provider canary before spawning the rate-pace
   const stdout = [];
   const stderr = [];
   const feedWorker = setTimeout(() => input.write('falco-studio-copilot\n'), 20);
-  const feedProduction = setTimeout(() => input.write('PRODUCTION\n'), 80);
+  const feedProduction = setTimeout(() => input.write('PRODUCTION\n'), 800);
   t.after(() => { clearTimeout(feedWorker); clearTimeout(feedProduction); input.destroy(); output.destroy(); });
 
   const fetchCalls = [];
@@ -476,7 +518,8 @@ test('live CLI requires and runs a provider canary before spawning the rate-pace
     assert.equal(JSON.parse(fsSync.readFileSync(options.env.FALCO_QA_USAGE_FILE, 'utf8')).requestsUsed, 1,
       'the provider canary must be counted before the benchmark process starts');
     const cases = JSON.parse(fsSync.readFileSync(path.join(workspaceRoot,'falco-qa/falco-studio-copilot-v2/use-cases.json'),'utf8')).useCases;
-    fsSync.writeFileSync(options.env.FALCO_QA_TRACE_FILE, cases.map(item=>JSON.stringify({useCaseId:item.id,status:'passed',actionTrace:[]})).join('\n')+'\n');
+    const liveCases = cases.filter(item => item.status !== 'deprecated' && item.testLevels?.includes('live'));
+    fsSync.writeFileSync(options.env.FALCO_QA_TRACE_FILE, liveCases.map(item=>JSON.stringify({useCaseId:item.id,status:'passed',actionTrace:[]})).join('\n')+'\n');
     const child = new EventEmitter();
     child.stdout = new PassThrough();
     child.stderr = new PassThrough();
@@ -512,7 +555,7 @@ test('live CLI requires and runs a provider canary before spawning the rate-pace
   assert.ok(messages.some(message=>String(message).includes('Provider canary: PASS')));
 });
 
-test('all 18 Copilot use cases have real-model live evaluations with simulated-only action results', async () => {
+test('18 live-eligible Copilot use cases have real-model evaluations; semantic UI navigation remains a reviewed draft', async () => {
   const packageRoot = new URL('../../falco-qa/falco-studio-copilot-v2/', import.meta.url);
   const load = async name => JSON.parse(await fs.readFile(new URL(name, packageRoot), 'utf8'));
   const [spec, manifest, useCasesDocument, coverageDocument, fixturesDocument, discoveryCatalog, capabilityGapsDocument, productSpec] = await Promise.all([
@@ -521,7 +564,12 @@ test('all 18 Copilot use cases have real-model live evaluations with simulated-o
   ]);
   const liveTestPath = new URL('tests/live/use-cases.live.test.mjs', packageRoot);
   await fs.access(liveTestPath);
-  assert.equal(useCasesDocument.useCases.length, 18);
+  assert.equal(useCasesDocument.useCases.length, 19);
+  const liveUseCases = useCasesDocument.useCases.filter(item => item.status !== 'deprecated' && item.testLevels?.includes('live'));
+  assert.equal(liveUseCases.length, 18);
+  const navigationDraft = useCasesDocument.useCases.find(item => item.id === 'UC-STUDIO-UI-NAVIGATE-TO');
+  assert.equal(navigationDraft?.status, 'draft');
+  assert.ok(!navigationDraft?.testLevels?.includes('live'));
   const spanishReplySamples = {
     'UC-STUDIO-NAVIGATE': 'He abierto el espacio de creación.',
     'UC-STUDIO-CREATE-CONFIGURE': 'Configuré falco-test-final-2 con Gemini, etiqueta GTL AI QA y modelo gemini-2.5-flash.',
@@ -540,15 +588,16 @@ test('all 18 Copilot use cases have real-model live evaluations with simulated-o
     'UC-REMOTE-WORKER-LOAD-FLOW': 'falco-example quedó vinculado sin cambios remotos.',
     'UC-LOCAL-PROJECT-REVIEW-FLOW': 'El estado remoto y el historial de operaciones de falco-example fueron revisados.',
     'UC-CREATE-FROM-OTHER-TAB': 'Abrí Crear y configuré falco-test-final-2 con Gemini.',
-    'UC-CREATE-FROM-CREATE': 'Configuré falco-test-final-2 con Gemini.'
+    'UC-CREATE-FROM-CREATE': 'Configuré falco-test-final-2 con Gemini.',
+    'UC-STUDIO-UI-NAVIGATE-TO': 'Te llevé a Production Qualification; LIVE TEST OPERATIONS aparece durante una prueba activa.'
   };
   for (const useCase of useCasesDocument.useCases) {
-    assert.ok(useCase.testLevels.includes('live'), `${useCase.id} must declare live evaluation coverage.`);
+    if (useCase.status !== 'draft') assert.ok(useCase.testLevels.includes('live'), `${useCase.id} must declare live evaluation coverage.`);
     assert.equal(useCase.liveEvaluation?.executionMode, 'real_model_with_simulated_action_results', `${useCase.id} must use the real model and simulated results.`);
     assert.equal(useCase.liveEvaluation?.sideEffectsAllowed, false, `${useCase.id} must not permit live side effects.`);
     assert.ok(useCase.liveEvaluation?.context?.trim(), `${useCase.id} needs explicit initial Studio context.`);
     assert.ok(useCase.liveEvaluation?.prompt?.trim(), `${useCase.id} needs a natural-language user prompt.`);
-    assert.ok(useCase.testCoverage?.live?.some(item => item.includes(`tests/live/use-cases.live.test.mjs::live use-case evaluation: ${useCase.id}`)), `${useCase.id} must point to its live test.`);
+    if (useCase.testLevels.includes('live')) assert.ok(useCase.testCoverage?.live?.some(item => item.includes(`tests/live/use-cases.live.test.mjs::live use-case evaluation: ${useCase.id}`)), `${useCase.id} must point to its live test.`);
     assert.equal(fixturesDocument.fixtures[useCase.id]?.results?.length, useCase.workflow.steps.length, `${useCase.id} needs one simulated result per workflow step.`);
     const spanishSample = spanishReplySamples[useCase.id];
     if (spanishSample) {

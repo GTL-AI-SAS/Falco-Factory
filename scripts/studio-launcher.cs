@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("FALCO Factory Studio")]
 [assembly: AssemblyCompany("GTL AI")]
 [assembly: AssemblyDescription("Opens the Falco Studio launcher in this folder")]
-[assembly: AssemblyVersion("1.8.0.0")]
-[assembly: AssemblyFileVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.12.11.0")]
+[assembly: AssemblyFileVersion("1.12.11.0")]
 
 internal static class StudioLauncher
 {

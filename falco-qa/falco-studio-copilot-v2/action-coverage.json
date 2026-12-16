@@ -11,6 +11,13 @@
       ]
     },
     {
+      "actionId": "studio.ui.navigate_to",
+      "status": "draft",
+      "useCaseIds": [
+        "UC-STUDIO-UI-NAVIGATE-TO"
+      ]
+    },
+    {
       "actionId": "studio.connections.list",
       "status": "covered",
       "useCaseIds": [

@@ -1,4 +1,6 @@
+import {isDeepStrictEqual} from 'node:util';
 import { documentFingerprint, manifestFingerprint, WORKER_NAME_PATTERN } from './manifest.mjs';
+import {matchExpectedParams} from './live-assertions.mjs';
 
 async function loadActionContract() {
   const candidates = [
@@ -227,10 +229,17 @@ export async function validateQaPackage({ spec, manifest, useCasesDocument, cove
       if (!isObject(step) || typeof step.id !== 'string' || !step.id.trim()) { errors.push(`${useCase.id}: every workflow step needs an ID.`); continue; }
       if (stepIds.has(step.id)) errors.push(`${useCase.id}: duplicate workflow step ${step.id}.`);
       stepIds.add(step.id);
-      if (Object.keys(step).some(key => !['id', 'actionId', 'params', 'purpose', 'expectedResult'].includes(key))) errors.push(`${useCase.id}/${step.id}: unsupported workflow step field.`);
+      if (Object.keys(step).some(key => !['id', 'actionId', 'params', 'paramsAnyOf', 'purpose', 'expectedResult'].includes(key))) errors.push(`${useCase.id}/${step.id}: unsupported workflow step field.`);
       if (!actionIds.has(step.actionId)) { errors.push(`${useCase.id}/${step.id}: references unknown action ${String(step.actionId)}.`); continue; }
-      const valid = contract.validateAction({ id: step.actionId, params: step.params ?? {} }, actions);
-      if (!valid) errors.push(`${useCase.id}/${step.id}: parameters do not satisfy action ${step.actionId}.`);
+      const hasParams=isObject(step.params),hasAlternatives=Array.isArray(step.paramsAnyOf);
+      if(hasParams===hasAlternatives){errors.push(`${useCase.id}/${step.id}: define exactly one of params or paramsAnyOf.`);continue;}
+      const alternatives=hasAlternatives?step.paramsAnyOf:[step.params];
+      if(hasAlternatives&&(alternatives.length<2||alternatives.length>8))errors.push(`${useCase.id}/${step.id}: paramsAnyOf must contain 2–8 exact alternatives.`);
+      const signatures=[];
+      for(const params of alternatives){
+        if(!isObject(params)||!contract.validateAction({id:step.actionId,params},actions))errors.push(`${useCase.id}/${step.id}: parameters do not satisfy action ${step.actionId}.`);
+        if(signatures.some(previous=>isDeepStrictEqual(previous,params)))errors.push(`${useCase.id}/${step.id}: paramsAnyOf contains duplicate alternatives.`);signatures.push(params);
+      }
     }
     if (!Array.isArray(useCase.testLevels) || useCase.testLevels.some(level => !allowedLevels.has(level))) errors.push(`${useCase.id}: testLevels contains an unsupported level.`);
     if (useCase.testLevels?.includes('live')) {
@@ -238,6 +247,13 @@ export async function validateQaPackage({ spec, manifest, useCasesDocument, cove
       if (!isObject(evaluation) || typeof evaluation.context !== 'string' || !evaluation.context.trim() || typeof evaluation.prompt !== 'string' || !evaluation.prompt.trim()) errors.push(`${useCase.id}: live evaluation requires explicit initial context and a natural-language prompt.`);
       if (evaluation?.executionMode !== 'real_model_with_simulated_action_results' || evaluation?.sideEffectsAllowed !== false) errors.push(`${useCase.id}: live evaluation must use the real model with simulated results and forbid side effects.`);
       if (['replyMustMatch', 'replyMustNotMatch'].some(key => evaluation?.[key] !== undefined && (!Array.isArray(evaluation[key]) || evaluation[key].some(item => typeof item !== 'string' || !item.trim())))) errors.push(`${useCase.id}: live reply assertions must be arrays of non-empty regex strings.`);
+      if(evaluation?.anyOf!==undefined){
+        if(!Array.isArray(evaluation.anyOf)||evaluation.anyOf.length<2||evaluation.anyOf.length>8)errors.push(`${useCase.id}: liveEvaluation.anyOf must contain 2–8 alternative assertion groups.`);
+        else for(const [branchIndex,branch] of evaluation.anyOf.entries()){
+          if(!isObject(branch)||Object.keys(branch).some(key=>!['replyMustMatch','replyMustNotMatch'].includes(key))||!Array.isArray(branch.replyMustMatch)||!branch.replyMustMatch.length||branch.replyMustMatch.length>10||branch.replyMustMatch.some(pattern=>typeof pattern!=='string'||!pattern.trim()||pattern.length>300)||!Array.isArray(branch.replyMustNotMatch??[])||(branch.replyMustNotMatch??[]).length>10||(branch.replyMustNotMatch??[]).some(pattern=>typeof pattern!=='string'||!pattern.trim()||pattern.length>300))errors.push(`${useCase.id}: liveEvaluation.anyOf[${branchIndex}] needs positive replyMustMatch patterns and optional replyMustNotMatch patterns.`);
+          else for(const pattern of [...branch.replyMustMatch,...(branch.replyMustNotMatch??[])])try{new RegExp(pattern,'i');}catch{errors.push(`${useCase.id}: liveEvaluation.anyOf[${branchIndex}] contains an invalid regex.`);}
+        }
+      }
     }
     if (useCase.status === 'approved') {
       if (Array.isArray(useCase.openQuestions) && useCase.openQuestions.length) errors.push(`${useCase.id}: approved use cases cannot retain open questions.`);
@@ -293,6 +309,11 @@ export async function validateQaPackage({ spec, manifest, useCasesDocument, cove
       errors.push(`${useCaseId}: malformed simulation fixture.`); continue;
     }
     if (fixture.proposals.length !== fixture.expectedActionSequence.length || fixture.results.length !== fixture.proposals.length) errors.push(`${useCaseId}: proposals, results and expectedActionSequence must have equal lengths.`);
+    const fixtureUseCase=useCases.find(item=>item.id===useCaseId);
+    for(const [index,proposal] of fixture.proposals.entries()){
+      const step=fixtureUseCase?.workflow?.steps?.[index];
+      if(!step||proposal?.id!==step.actionId||!matchExpectedParams(step,proposal?.params??{}).matches)errors.push(`${useCaseId}: fixture proposal ${index+1} does not match an allowed action/parameter alternative.`);
+    }
     if (fixture.expectedResults !== undefined && (!Array.isArray(fixture.expectedResults) || fixture.expectedResults.length !== fixture.expectedActionSequence.length)) errors.push(`${useCaseId}: expectedResults must contain one assertion object per workflow step.`);
     if (Array.isArray(fixture.expectedResults)) {
       const useCase = useCases.find(item => item.id === useCaseId);

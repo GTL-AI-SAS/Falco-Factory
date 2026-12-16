@@ -128,6 +128,11 @@ export async function runSequentialActionWorkflow({
       onStep({ phase: 'result', step: steps + 1, action: currentAction, requestId:currentRequestId, result: currentResult });
     }
 
+    if (currentResult.status === 'cancelled') {
+      await abandon(currentResult);
+      return {status:'stopped',reply:currentResult.message || 'Action cancelled; no action was executed.',steps:steps+1,results};
+    }
+
     let response;
     try {
       response = await complete(currentResult, steps);

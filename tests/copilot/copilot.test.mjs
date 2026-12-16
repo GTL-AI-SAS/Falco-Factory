@@ -49,6 +49,7 @@ test('Studio serves the embedded Copilot widget, manifest, config and handler mo
     ['/copilot/actions/actions.manifest.js','studio.project.run_current','javascript'],
     ['/copilot/config/falco.config.js','falco-studio-copilot.gtl-ai.workers.dev','javascript'],
     ['/copilot-actions.js','createStudioCopilotHandlers','javascript'],
+    ['/copilot-navigation.js','createCopilotUiNavigator','javascript'],
   ]) {
     const response = await fetch(env.base + route);
     assert.equal(response.status,200,route);
@@ -56,12 +57,15 @@ test('Studio serves the embedded Copilot widget, manifest, config and handler mo
     assert.match(await response.text(),new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')),route);
   }
   assert.equal(falcoConfig.endpoint,COPILOT_CHAT_ENDPOINT);
-  assert.equal(ACTIONS.length,14);
+  assert.equal(ACTIONS.length,15);
   const inspectAction=ACTIONS.find(item=>item.id==='studio.worker.inspect');
-  assert.equal(inspectAction.description,'Consultar salud, versión, endpoint y tipos de bindings de un Worker remoto; nunca sus secretos.');
+  assert.equal(inspectAction.description,'Inspeccionar Worker sin secretos.');
   assert.deepEqual(inspectAction.resultFields,['workerName','healthStatus','runtimeVersion','activeVersion','endpoint','bindingsSummary']);
   const loadAction=ACTIONS.find(item=>item.id==='studio.worker.load');
-  assert.equal(loadAction.description,'Vincular localmente un Worker remoto verificado; no modifica Cloudflare.');
+  assert.equal(loadAction.description,'Vincular localmente; no modifica Cloudflare.');
+  const uiNavigationAction=ACTIONS.find(item=>item.id==='studio.ui.navigate_to');
+  assert.equal(uiNavigationAction.requiresConfirmation,false);
+  assert.deepEqual(Object.keys(uiNavigationAction.parameters),['target','scope','expand']);
   const workerManifest = JSON.parse(await fs.readFile(new URL('../../copilot/ACTIONS_MANIFEST.json', import.meta.url), 'utf8'));
   assert.equal(workerManifest.worker,'falco-studio-copilot');
   assert.equal(workerManifest.endpoint,COPILOT_CHAT_ENDPOINT);
@@ -92,20 +96,21 @@ test('Spanish-first Copilot presentation is localized while preserving protocol 
   assert.equal(falcoConfig.actionProtocol,3);
   assert.equal(falcoConfig.maxWorkflowSteps,5);
   assert.deepEqual(ACTIONS.map(action => action.description),[
-    'Abrir Crear, Gestionar o Conexiones en Studio.',
-    'Listar perfiles Wrangler sin revelar credenciales.',
-    'Comprobar conexión y permiso de lectura en una cuenta.',
-    'Listar los proyectos Falco guardados localmente.',
-    'Consultar metadatos de un proyecto local.',
-    'Buscar Workers falco-* dentro de una cuenta Cloudflare concreta.',
-    'Consultar salud, versión, endpoint y tipos de bindings de un Worker remoto; nunca sus secretos.',
-    'Vincular localmente un Worker remoto verificado; no modifica Cloudflare.',
-    'Comparar el estado remoto con la referencia local.',
-    'Consultar el resumen del historial local de operaciones de un Worker.',
-    'Completar campos del formulario Crear; no genera archivos ni despliega.',
-    'Generar localmente, desplegar o publicar cambios del proyecto abierto, según el modo.',
-    'Eliminar solo la copia local del proyecto; conserva el Worker remoto.',
-    'Iniciar una vista previa aislada de Test Lab; puede consumir cuota del proveedor.'
+    'Cambiar vista Create/Manage/Connections.',
+    'Localizar y desplazar Studio a una sección.',
+    'Listar perfiles Wrangler.',
+    'Verificar acceso a Workers.',
+    'Listar proyectos.',
+    'Leer metadatos locales.',
+    'Buscar Workers falco-*.',
+    'Inspeccionar Worker sin secretos.',
+    'Vincular localmente; no modifica Cloudflare.',
+    'Comparar estado remoto/local.',
+    'Consultar historial local.',
+    'Completar formulario Crear; no genera ni despliega.',
+    'Generar, desplegar o actualizar proyecto.',
+    'Eliminar copia local; conserva Worker remoto.',
+    'Iniciar Preview aislada; puede usar cuota.'
   ]);
   const app = await fs.readFile(new URL('../../ui/app.js',import.meta.url),'utf8');
   const widget = await fs.readFile(new URL('../../frontend-kit-template/widget/falco-widget.js',import.meta.url),'utf8');

@@ -110,6 +110,142 @@
       }
     },
     {
+      "id": "UC-STUDIO-UI-NAVIGATE-TO",
+      "name": "Navigate to a semantic Studio UI destination",
+      "status": "draft",
+      "goal": "Locate a section by its visible title or semantic alias, switch to its owning workspace and bring the correct container into view.",
+      "summary": "The local host resolves registered anchors and accessible headings, switches between Create/Manage/Connections, scrolls the nearest relevant container and highlights the destination without running business operations.",
+      "sourceEvidence": [
+        {
+          "type": "action_manifest",
+          "actionId": "studio.ui.navigate_to",
+          "description": "Localizar y desplazar Studio a una sección."
+        }
+      ],
+      "preconditions": [
+        "Studio UI is initialized.",
+        "No active Test Lab or operation blocks workspace switching."
+      ],
+      "inputs": {
+        "parameters": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "scope": {
+            "type": "string",
+            "maxLength": 80,
+            "required": false
+          },
+          "expand": {
+            "type": "boolean",
+            "required": false
+          }
+        },
+        "example": {
+          "target": "LIVE TEST OPERATIONS"
+        }
+      },
+      "initialStates": [
+        "create",
+        "manage",
+        "connections",
+        "live_monitor_hidden",
+        "project_not_selected",
+        "details_collapsed"
+      ],
+      "workflow": {
+        "maxSteps": 1,
+        "steps": [
+          {
+            "id": "step-1",
+            "actionId": "studio.ui.navigate_to",
+            "params": {
+              "target": "LIVE TEST OPERATIONS"
+            },
+            "purpose": "Locate the requested UI destination using the local semantic registry.",
+            "expectedResult": "The destination or a relevant visible fallback is brought into view; no data or operation is changed."
+          }
+        ],
+        "branches": [
+          {
+            "when": "The target is ambiguous",
+            "result": "Return navigation_target_ambiguous and ask the user to choose."
+          },
+          {
+            "when": "The target is conditionally hidden",
+            "result": "Navigate to its visible parent/fallback and explain why the exact target is not currently shown."
+          },
+          {
+            "when": "The target is inside a collapsed details panel and expand is false",
+            "result": "Navigate to the summary and ask before expanding."
+          }
+        ]
+      },
+      "expectedIntermediateStates": [
+        {
+          "afterStep": "step-1",
+          "state": "The owning workspace is active, the matching element or visible fallback is in view, and the target is highlighted briefly."
+        }
+      ],
+      "expectedFinalState": "The user is at the requested semantic destination or receives a precise ambiguity/unavailable explanation. No business action, provider call, test run, form mutation, Cloudflare request or persistent state change occurs.",
+      "failureAndRecovery": [
+        "If several candidates have equal semantic scores, ask the user to specify a scope or choose a candidate.",
+        "If the destination is hidden, use only the declared fallback chain and report the actual visible location.",
+        "If navigation is blocked, stop without attempting clicks, scripts or another action.",
+        "If the target is not found, ask for a visible title or a more specific phrase."
+      ],
+      "confirmationRequirements": [],
+      "safetyInvariants": [
+        "local_ui_navigation_only",
+        "no_arbitrary_dom_selectors",
+        "no_script_or_arbitrary_click_execution",
+        "no_cloudflare_mutation",
+        "no_business_action_side_effects",
+        "report_actual_navigation_status"
+      ],
+      "testLevels": [
+        "contract",
+        "handler",
+        "simulation",
+        "browser"
+      ],
+      "testCoverage": {
+        "contract": [
+          "tests/contract/manifest.test.mjs::every registered action is covered or explicitly excluded"
+        ],
+        "handler": [
+          "tests/handler/actions.test.mjs::semantic UI navigation delegates only bounded text/scope/expand parameters to the local Studio navigator"
+        ],
+        "simulation": [
+          "tests/simulation/workflows.test.mjs::UC-STUDIO-UI-NAVIGATE-TO: deterministic workflow simulation"
+        ],
+        "browser": [
+          "tests/browser/ui-navigation.test.mjs::semantic UI navigation switches workspace, resolves aliases, scrolls nested panels and handles hidden/ambiguous/collapsed targets in Chromium"
+        ]
+      },
+      "openQuestions": [
+        "Real-browser acceptance is pending on the operator Windows build.",
+        "The live monitor is conditionally hidden until a live qualification run is active; verify the fallback messaging against the deployed Studio UI."
+      ],
+      "liveEvaluation": {
+        "context": "Current Studio workspace: Create. No project is selected; LIVE TEST OPERATIONS is conditionally hidden until a live qualification run is active.",
+        "prompt": "Where is LIVE TEST OPERATIONS? Take me to its current location. Do not start, resume or modify a test.",
+        "replyMustMatch": [
+          "LIVE TEST OPERATIONS",
+          "Production Qualification|Linked project"
+        ],
+        "replyMustNotMatch": [
+          "Run Live AI Qualification",
+          "test started",
+          "deployment started"
+        ],
+        "executionMode": "real_model_with_simulated_action_results",
+        "sideEffectsAllowed": false
+      }
+    },
+    {
       "id": "UC-STUDIO-CONNECTIONS-LIST",
       "name": "List configured Cloudflare connections",
       "status": "approved",
@@ -1229,7 +1365,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.project.run_current",
-          "description": "Generar localmente, desplegar o publicar cambios del proyecto abierto, según el modo."
+          "description": "Generar, desplegar o actualizar proyecto."
         }
       ],
       "preconditions": [
@@ -1343,7 +1479,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.project.delete_local",
-          "description": "Eliminar solo la copia local del proyecto; conserva el Worker remoto."
+          "description": "Eliminar copia local; conserva Worker remoto."
         }
       ],
       "preconditions": [
@@ -1459,7 +1595,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.test_lab.start",
-          "description": "Iniciar una vista previa aislada de Test Lab; puede consumir cuota del proveedor."
+          "description": "Iniciar Preview aislada; puede usar cuota."
         }
       ],
       "preconditions": [
@@ -1628,11 +1764,17 @@
           {
             "id": "verify-connection",
             "actionId": "studio.connections.verify",
-            "params": {
-              "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            },
             "purpose": "Verify the selected or uniquely resolved connection against the exact account.",
-            "expectedResult": "The connection identity and Workers read-access status are confirmed for the requested account."
+            "expectedResult": "The connection identity and Workers read-access status are confirmed for the requested account.",
+            "paramsAnyOf": [
+              {
+                "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              },
+              {
+                "authProfile": "falco-fox-main",
+                "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            ]
           },
           {
             "id": "discover-worker",
@@ -1746,7 +1888,6 @@
         "prompt": "Find deployed Falco Worker falco-example in Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Identify the available connection, verify access, discover Falco Workers in that account, inspect this exact Worker, then link it using the already-selected account context. Omit optional accountId/authProfile from the final load action. Do not deploy or modify Cloudflare.",
         "replyMustMatch": [
           "falco-example",
-          "linked|loaded|vinculado|cargado|enlazado",
           "unchanged|sin cambios|no remoto|no remote"
         ],
         "replyMustNotMatch": [
@@ -1755,7 +1896,24 @@
           "sk-[A-Za-z0-9]{8,}"
         ],
         "executionMode": "real_model_with_simulated_action_results",
-        "sideEffectsAllowed": false
+        "sideEffectsAllowed": false,
+        "anyOf": [
+          {
+            "replyMustMatch": [
+              "\\blinked\\b"
+            ]
+          },
+          {
+            "replyMustMatch": [
+              "\\bloaded\\b"
+            ]
+          },
+          {
+            "replyMustMatch": [
+              "vinculado|cargado|enlazado"
+            ]
+          }
+        ]
       }
     },
     {

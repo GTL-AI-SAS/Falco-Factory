@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import path from 'node:path';
 
 let requestCount = 0;
 let lastRequestStartedAt = 0;
@@ -363,6 +364,25 @@ function sanitizeTraceValue(value, key = '', depth = 0) {
   return value;
 }
 
+function sanitizeTraceText(value, max = 360) {
+  return String(value ?? '')
+    .replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]')
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
+    .replace(/sk-[A-Za-z0-9_-]{12,}/g, '[REDACTED_KEY]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED_KEY]')
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_TOKEN]')
+    .replace(/\b[a-f0-9]{32}\b/gi, '[REDACTED_ID]')
+    .replace(/\b[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\b/gi, '[REDACTED_ID]')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[REDACTED_EMAIL]')
+    .replace(/((?:api[_ -]?key|token|secret|password|credential)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .slice(0, max);
+}
+
+function summarizeReply(response) {
+  const reply = typeof response?.reply === 'string' ? response.reply.trim() : '';
+  return reply ? {replyLength:reply.length,replyPreview:sanitizeTraceText(reply)} : {replyLength:0};
+}
+
 function summarizeAction(action) {
   if (!action || typeof action !== 'object') return null;
   return {
@@ -382,19 +402,16 @@ function attachActionTrace(error, trace) {
 export async function recordLiveScenario(record) {
   const line = JSON.stringify(record);
   if (process.env.FALCO_QA_TRACE_FILE) {
-    await fs.appendFile(process.env.FALCO_QA_TRACE_FILE, line + '\n', {mode:0o600});
+    const traceFile = process.env.FALCO_QA_TRACE_FILE;
+    await fs.mkdir(path.dirname(traceFile), { recursive:true });
+    await fs.appendFile(traceFile, line + '\n', {mode:0o600});
   }
   // Retain human-visible diagnostics and compatibility with older report readers.
   console.log('FALCO_QA_TRACE ' + line);
 }
 
 export function safeScenarioFailure(error, stage) {
-  const safeMessage = String(error?.message ?? error)
-    .replace(/\b[a-f0-9]{32}\b/gi, '[REDACTED_ID]')
-    .replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]')
-    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_KEY]')
-    .replace(/sk-[A-Za-z0-9_-]{12,}/g, '[REDACTED_KEY]')
-    .slice(0,600);
+  const safeMessage = sanitizeTraceText(error?.message ?? error,600);
   const safeCode = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value) ? value : null;
   const code = safeCode(error?.code);
   const source = safeCode(error?.source);
@@ -456,7 +473,7 @@ export async function runSimulatedWorkflow({message, history = [], actions, simu
   let response;
   try {
     response = await chat({ message: original, history, actionProtocol: 3 });
-    actionTrace.push({ request: 1, stage: 'initial_user_message', proposedAction: summarizeAction(response.action), finalReply: !response.action, ...(response.providerDiagnostics?{providerDiagnostics:summarizeProviderDiagnostics(response.providerDiagnostics)}:{}) });
+    actionTrace.push({ request: 1, stage: 'initial_user_message', proposedAction: summarizeAction(response.action), finalReply: !response.action, ...(!response.action?summarizeReply(response):{}), ...(response.providerDiagnostics?{providerDiagnostics:summarizeProviderDiagnostics(response.providerDiagnostics)}:{}) });
     let step = 0;
     while (response.action) {
       const proposed = summarizeAction(response.action);
@@ -500,8 +517,8 @@ export async function runSimulatedWorkflow({message, history = [], actions, simu
       step++;
       const workflowHistory = context.buildWorkflowHistory({baseHistory, original, results:results.slice(0,-1), proposal:actionResult.action, maxHistory:8});
       response = await chat({ message: context.ACTION_CONTINUATION_MESSAGE, history: workflowHistory, actionResult, actionProtocol: 3 });
-      actionTrace.push({ request: step + 1, stage: 'after_action_result', completedAction: summarizeAction(action), simulatedResultStatus: simulated.status, proposedAction: summarizeAction(response.action), finalReply: !response.action, ...(response.providerDiagnostics?{providerDiagnostics:summarizeProviderDiagnostics(response.providerDiagnostics)}:{}) });
-      if (actionResult.status !== 'success' && response.action) throw new Error('Live Worker continued after a non-success action result.');
+      actionTrace.push({ request: step + 1, stage: 'after_action_result', completedAction: summarizeAction(action), simulatedResultStatus: simulated.status, proposedAction: summarizeAction(response.action), finalReply: !response.action, ...(!response.action?summarizeReply(response):{}), ...(response.providerDiagnostics?{providerDiagnostics:summarizeProviderDiagnostics(response.providerDiagnostics)}:{}) });
+      if (actionResult.status !== 'success' && response.action) throw Object.assign(new Error('Live Worker continued after a non-success action result.'), {code:'continued_after_cancelled_action',stage:'workflow'});
     }
     const providerReports=actionTrace.map(step=>step.providerDiagnostics).filter(Boolean);
     const providerDiagnosticsComplete=providerReports.length===results.length+1;

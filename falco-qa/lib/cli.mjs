@@ -401,7 +401,9 @@ async function runSuite({ command, loaded, workspaceRoot, values, io, spawnImpl,
         durationMs: Date.now() - started,
         status: 'preflight_failed',
         tests: { available: true, reporter: 'tap', total: 0, passed: 0, failed: 0, skipped: 0, cancelled: 0 },
-        useCaseIds: loaded.useCasesDocument.useCases.filter(item => item.status !== 'deprecated').map(item => item.id),
+        useCaseIds: expectedScenarioIds.length
+      ? expectedScenarioIds
+      : loaded.useCasesDocument.useCases.filter(item => item.status !== 'deprecated').map(item => item.id),
         chatRequestsUsed: 1,
         requestMetric: 'chat_http_requests',
         healthPreflight: extra.healthPreflight,

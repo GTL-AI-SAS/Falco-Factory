@@ -25,7 +25,8 @@ test('auth diagnostics verifies account read access and never returns a Wrangler
   let testedSession, testedEndpoint;
   const result = await getCloudflareAuthDiagnostics({
     wrangler: wranglerFixture(),
-    cloudflareGet: async (session, endpoint) => { testedSession = session; testedEndpoint = endpoint; return { found: true, result: [] }; }
+    cloudflareGet: async (session, endpoint) => { testedSession = session; testedEndpoint = endpoint; return { found: true, result: [] }; },
+    fetcher: async () => new Response(null,{status:200})
   });
   assert.equal(result.connected, true);
   assert.equal(result.factoryCompatible, true);
@@ -44,7 +45,7 @@ test('auth diagnostics verifies account read access and never returns a Wrangler
 test('plaintext OAuth storage is reported as a warning and gets a safe next step', async () => {
   const result = await getCloudflareAuthDiagnostics({
     wrangler: wranglerFixture({ report: 'Credentials are stored in: C:\\Users\\owner\\.config\\.wrangler\\config\\default.toml' }),
-    cloudflareGet: async () => ({ found: true, result: [] })
+    cloudflareGet: async () => ({ found: true, result: [] }), fetcher:async()=>new Response(null,{status:200})
   });
   assert.equal(result.credentialStorage, 'plaintext-config-file');
   assert.equal(result.secureStorage, false);
@@ -55,13 +56,22 @@ test('API token diagnostics explain that Wrangler keyring does not protect envir
   const result = await getCloudflareAuthDiagnostics({
     wrangler: wranglerFixture({ authType: 'api_token', report: 'API Token authentication' }),
     env: { CLOUDFLARE_API_TOKEN: TOKEN },
-    cloudflareGet: async () => ({ found: true, result: [] })
+    cloudflareGet: async () => ({ found: true, result: [] }), fetcher:async()=>new Response(null,{status:200})
   });
   assert.equal(result.authMethod, 'api_token');
   assert.equal(result.credentialStorage, 'environment-variable');
   assert.equal(result.secureStorage, false);
   assert.match(result.recommendation, /environment variable/i);
   assert.ok(!JSON.stringify(result).includes(TOKEN));
+});
+
+test('auth diagnostics reports Observability query permission independently from normal Worker access',async()=>{
+  const denied=await getCloudflareAuthDiagnostics({wrangler:wranglerFixture(),cloudflareGet:async()=>({found:true,result:[]}),fetcher:async()=>new Response(null,{status:403})});
+  assert.equal(denied.factoryCompatible,true);assert.equal(denied.permissions.workersRead.status,'passed');
+  assert.equal(denied.permissions.observabilityQuery.status,'denied');assert.equal(denied.permissions.observabilityQuery.httpStatus,403);
+  assert.match(denied.recommendation,/FALCO_OBSERVABILITY_API_TOKEN/);
+  const scoped=await getCloudflareAuthDiagnostics({wrangler:wranglerFixture(),env:{FALCO_OBSERVABILITY_API_TOKEN:'separate-secret',FALCO_OBSERVABILITY_ACCOUNT_ID:ACCOUNT},cloudflareGet:async()=>({found:true,result:[]}),fetcher:async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer separate-secret');return new Response(null,{status:200});}});
+  assert.equal(scoped.permissions.observabilityQuery.status,'passed');assert.equal(scoped.permissions.observabilityQuery.source,'dedicated_api_token');assert.doesNotMatch(JSON.stringify(scoped),/separate-secret/);
 });
 
 test('ambiguous accounts do not trigger an account-wide permission probe', async () => {

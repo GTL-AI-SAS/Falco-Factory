@@ -41,6 +41,16 @@ async function setup(t,{runner={}}={}) {
   return {root,c,server,origin,get,request,wait};
 }
 
+test('frontend welcome message saves locally without deploying and is used by subsequent project reads',async t=>{
+  let deployCalls=0;const e=await setup(t,{runner:{deploy:async()=>{deployCalls++;return {status:'deployed',url};}}});
+  const before=await readProject(e.root,base.name);
+  const response=await e.request(`/api/projects/${base.name}/frontend-settings`,{revision:before.revision,confirmName:base.name,accountId,welcomeMessage:'Hola, ¿cómo puedo ayudarte?'});
+  assert.equal(response.status,200);assert.equal(response.body.workerDeployed,false);assert.equal(response.body.remoteResourcesChanged,false);
+  const after=await readProject(e.root,base.name);assert.equal(after.welcomeMessage,'Hola, ¿cómo puedo ayudarte?');assert.notEqual(after.revision,before.revision);assert.equal(deployCalls,0);
+  const stale=await e.request(`/api/projects/${base.name}/frontend-settings`,{revision:before.revision,confirmName:base.name,accountId,welcomeMessage:'Stale'});
+  assert.equal(stale.status,409);assert.equal((await readProject(e.root,base.name)).welcomeMessage,'Hola, ¿cómo puedo ayudarte?');
+});
+
 test('manage editor reads existing project and previews changes without writing',async t=>{
   const e=await setup(t);
   const listing=await e.get('/api/projects'); assert.equal(listing.body.projects.length,1);

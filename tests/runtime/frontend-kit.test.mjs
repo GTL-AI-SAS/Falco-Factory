@@ -43,6 +43,12 @@ test('kit exports its public files, Windows launchers, mandatory agent instructi
   assert.ok(files.has('core/falco-workflow.js'));
   assert.ok(files.has(`falco-qa/${WORKER}/tests/browser/widget-workflow.test.mjs`));
   assert.ok(files.has('USE_CASE_DISCOVERY_AGENT.md'));
+  assert.ok(files.has('QUALIFICATION_TESTS_GUIDE.md'));
+  assert.ok(files.has('QUALIFICATION_TESTS.schema.json'));
+  assert.ok(files.has('TESTS.example.json'));
+  assert.match(files.get('QUALIFICATION_TESTS_GUIDE.md'), /replyCriteria/);
+  assert.equal(JSON.parse(files.get('TESTS.example.json')).schemaVersion,1);
+  assert.equal(files.has('TESTS.json'),false);
   assert.ok(files.has('falco-qa/schemas/discovery-catalog.schema.json'));
   assert.ok(files.has('falco-qa/schemas/capability-gaps.schema.json'));
   assert.ok(files.has('falco-qa/schemas/product-spec.schema.json'));
@@ -92,6 +98,14 @@ test('kit exports its public files, Windows launchers, mandatory agent instructi
   assert.ok(![...files.values()].join('\n').includes('OPENAI_API_KEY'));
   assert.match(files.get('integration/api-actions.example.js'), /api\.tickets\.create/);
   assert.match(files.get('integration/api-actions.example.js'), /api\.records\.archive/);
+});
+
+test('frontend kit exports the configured initial welcome message',async()=>{
+  const message='Hola. ¿En qué puedo ayudarte hoy?';
+  const kit=await createFrontendKit({name:WORKER,endpoint:ENDPOINT,allowedOrigins:['http://localhost:3000'],welcomeMessage:message});
+  const files=unzipBuffer(kit.bytes);const config=files.get('config/falco.config.js');
+  assert.match(config,/\"welcomeMessage\": \"Hola\. ¿En qué puedo ayudarte hoy\?\"/);
+  assert.throws(()=>validateKitInfo({name:WORKER,endpoint:ENDPOINT,allowedOrigins:['http://localhost:3000'],welcomeMessage:'x'.repeat(501)}),/welcome message/i);
 });
 
 test('kit validates worker identity and safe HTTPS endpoint', () => {
