@@ -1,0 +1,399 @@
+{
+  "worker": "falco-studio-copilot",
+  "specVersion": "1.0.0",
+  "actionManifestFingerprint": "65aee3b65841978b4fc9e3dbfbba442635d3585081c7663401f4582e6c3a413b",
+  "suite": "live",
+  "liveSuite": "use-cases",
+  "startedAt": "2026-12-02T22:03:47.932Z",
+  "durationMs": 314503,
+  "status": "failed",
+  "tests": {
+    "available": true,
+    "reporter": "tap",
+    "total": 18,
+    "passed": 6,
+    "failed": 12,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "useCaseIds": [
+    "UC-STUDIO-NAVIGATE",
+    "UC-STUDIO-CREATE-CONFIGURE",
+    "UC-STUDIO-CONNECTIONS-LIST",
+    "UC-STUDIO-CONNECTIONS-VERIFY",
+    "UC-STUDIO-PROJECTS-LIST",
+    "UC-STUDIO-PROJECT-INSPECT",
+    "UC-STUDIO-WORKERS-DISCOVER",
+    "UC-STUDIO-WORKER-INSPECT",
+    "UC-STUDIO-WORKER-LOAD",
+    "UC-STUDIO-PROJECT-REMOTE-STATE",
+    "UC-STUDIO-PROJECT-OPERATIONS",
+    "UC-STUDIO-PROJECT-RUN-CURRENT",
+    "UC-STUDIO-PROJECT-DELETE-LOCAL",
+    "UC-STUDIO-TEST-LAB-START",
+    "UC-REMOTE-WORKER-LOAD-FLOW",
+    "UC-LOCAL-PROJECT-REVIEW-FLOW",
+    "UC-CREATE-FROM-OTHER-TAB",
+    "UC-CREATE-FROM-CREATE"
+  ],
+  "chatRequestsUsed": 36,
+  "requestMetric": "chat_http_requests",
+  "healthPreflight": {
+    "status": "passed",
+    "httpStatus": 200,
+    "runtimeVersion": "1.11.0",
+    "actionProtocolVersion": 3
+  },
+  "providerCanary": {
+    "status": "passed",
+    "httpStatus": 200,
+    "replyLength": 58,
+    "actionProposed": false,
+    "requestId": "5ebc2189-e1c1-423a-beae-46eba102d71d"
+  },
+  "liveTarget": "production",
+  "endpointHost": "falco-studio-copilot.gtl-ai.workers.dev",
+  "maxRequests": 60,
+  "minRequestIntervalMs": 8500,
+  "liveDiagnostics": {
+    "actionTraces": [
+      {
+        "useCaseId": "UC-STUDIO-CONNECTIONS-LIST",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.connections.list",
+              "params": {}
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.connections.list",
+              "params": {}
+            },
+            "confirmationRequired": false,
+            "confirmationApproved": null,
+            "simulatedResultStatus": "success"
+          },
+          {
+            "request": 2,
+            "stage": "after_action_result",
+            "completedAction": {
+              "id": "studio.connections.list",
+              "params": {}
+            },
+            "simulatedResultStatus": "success",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      },
+      {
+        "useCaseId": "UC-STUDIO-PROJECTS-LIST",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.projects.list",
+              "params": {}
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.projects.list",
+              "params": {}
+            },
+            "confirmationRequired": false,
+            "confirmationApproved": null,
+            "simulatedResultStatus": "success"
+          },
+          {
+            "request": 2,
+            "stage": "after_action_result",
+            "completedAction": {
+              "id": "studio.projects.list",
+              "params": {}
+            },
+            "simulatedResultStatus": "success",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      },
+      {
+        "useCaseId": "UC-STUDIO-PROJECT-INSPECT",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.project.inspect",
+              "params": {
+                "folder": "falco-example"
+              }
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.project.inspect",
+              "params": {
+                "folder": "falco-example"
+              }
+            },
+            "confirmationRequired": false,
+            "confirmationApproved": null,
+            "simulatedResultStatus": "success"
+          },
+          {
+            "request": 2,
+            "stage": "after_action_result",
+            "completedAction": {
+              "id": "studio.project.inspect",
+              "params": {
+                "folder": "falco-example"
+              }
+            },
+            "simulatedResultStatus": "success",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      },
+      {
+        "useCaseId": "UC-STUDIO-WORKERS-DISCOVER",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.workers.discover",
+              "params": {}
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.workers.discover",
+              "params": {}
+            },
+            "confirmationRequired": false,
+            "confirmationApproved": null,
+            "simulatedResultStatus": "success"
+          },
+          {
+            "request": 2,
+            "stage": "after_action_result",
+            "completedAction": {
+              "id": "studio.workers.discover",
+              "params": {}
+            },
+            "simulatedResultStatus": "success",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      },
+      {
+        "useCaseId": "UC-STUDIO-PROJECT-REMOTE-STATE",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.project.remote_state",
+              "params": {
+                "folder": "falco-example"
+              }
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.project.remote_state",
+              "params": {
+                "folder": "falco-example"
+              }
+            },
+            "confirmationRequired": false,
+            "confirmationApproved": null,
+            "simulatedResultStatus": "success"
+          },
+          {
+            "request": 2,
+            "stage": "after_action_result",
+            "completedAction": {
+              "id": "studio.project.remote_state",
+              "params": {
+                "folder": "falco-example"
+              }
+            },
+            "simulatedResultStatus": "success",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      },
+      {
+        "useCaseId": "UC-STUDIO-PROJECT-OPERATIONS",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.project.operations",
+              "params": {
+                "workerName": "falco-example"
+              }
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.project.operations",
+              "params": {
+                "workerName": "falco-example"
+              }
+            },
+            "confirmationRequired": false,
+            "confirmationApproved": null,
+            "simulatedResultStatus": "success"
+          },
+          {
+            "request": 2,
+            "stage": "after_action_result",
+            "completedAction": {
+              "id": "studio.project.operations",
+              "params": {
+                "workerName": "falco-example"
+              }
+            },
+            "simulatedResultStatus": "success",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      },
+      {
+        "useCaseId": "UC-REMOTE-WORKER-LOAD-FLOW",
+        "status": "failed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.worker.load",
+              "params": {
+                "workerName": "falco-example"
+              }
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.worker.load",
+              "params": {
+                "workerName": "falco-example"
+              }
+            },
+            "confirmationRequired": true,
+            "confirmationApproved": true,
+            "simulatedResultStatus": null
+          }
+        ],
+        "error": "UC-REMOTE-WORKER-LOAD-FLOW: wrong action at step 1.\\n+ actual - expected\\n\\n+ 'studio.worker.load'\\n- 'studio.connections.list'\\n          ^\\n",
+        "errorCode": "ERR_ASSERTION",
+        "errorSource": null,
+        "errorHttpStatus": null,
+        "providerStatus": null,
+        "retryAfterSeconds": null,
+        "requestId": null
+      },
+      {
+        "useCaseId": "UC-LOCAL-PROJECT-REVIEW-FLOW",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      },
+      {
+        "useCaseId": "UC-CREATE-FROM-CREATE",
+        "status": "completed",
+        "actionTrace": [
+          {
+            "request": 1,
+            "stage": "initial_user_message",
+            "proposedAction": {
+              "id": "studio.create.configure",
+              "params": {
+                "workerName": "falco-test-final-2",
+                "provider": "gemini"
+              }
+            },
+            "finalReply": false
+          },
+          {
+            "step": 1,
+            "stage": "simulated_action",
+            "action": {
+              "id": "studio.create.configure",
+              "params": {
+                "workerName": "falco-test-final-2",
+                "provider": "gemini"
+              }
+            },
+            "confirmationRequired": true,
+            "confirmationApproved": true,
+            "simulatedResultStatus": "success"
+          },
+          {
+            "request": 2,
+            "stage": "after_action_result",
+            "completedAction": {
+              "id": "studio.create.configure",
+              "params": {
+                "workerName": "falco-test-final-2",
+                "provider": "gemini"
+              }
+            },
+            "simulatedResultStatus": "success",
+            "proposedAction": null,
+            "finalReply": true
+          }
+        ]
+      }
+    ],
+    "traceCount": 9
+  },
+  "noAutomaticRetries": true
+}

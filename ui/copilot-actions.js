@@ -420,8 +420,12 @@ export function createStudioCopilotHandlers(context = {}) {
       } catch { /* The remote read/import result remains authoritative; the UI can be refreshed separately. */ }
       const reconstructed = result.source === 'remote-reconstructed';
       const warnings = [
-        result.runtimeUpgradeRequired ? `The deployed runtime is ${result.runtimeVersion}; the reconstructed local project uses ${result.localRuntimeVersion}. Review the runtime change before updating.` : '',
-        ['legacy-unverified','versioned-legacy'].includes(result.sourceIntegrity) ? 'The deployed runtime source cannot be compared with an exact historical Factory template; configuration and editable content were recovered, but custom runtime edits cannot be proven identical.' : '',
+        result.runtimeUpgradeRequired
+          ? result.sourceIntegrity === 'known-legacy'
+            ? 'The deployed Worker matches the exact known official Factory 1.12.31 source. The reconstructed local project uses the current official runtime template; review this source upgrade before updating.'
+            : `The deployed runtime is ${result.runtimeVersion}; the reconstructed local project uses ${result.localRuntimeVersion}. Review the runtime change before updating.`
+          : '',
+        ['legacy-unverified','versioned-legacy','custom-unverified'].includes(result.sourceIntegrity) ? 'The deployed runtime source cannot be compared with an exact historical Factory template; configuration and editable content were recovered, but custom runtime edits cannot be proven identical.' : '',
         result.providerSecretConfigured === false ? 'No primary provider secret is configured remotely; enter its API key before updating.' : '',
         result.extraSecretBindings?.length ? 'Additional custom secret values remain in Cloudflare and are not exported into local files.' : ''
       ].filter(Boolean).join(' ');

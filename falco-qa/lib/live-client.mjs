@@ -82,6 +82,18 @@ function retryAfterFrom(response, body, code) {
 function classifyFailureSource(status, body = {}) {
   if (body.error === 'rate_limited' && status === 429) return 'worker_rate_limiter';
   if (body.error === 'rate_limiter_unavailable') return 'worker_rate_limiter';
+  // A valid upstream HTTP response can still contain a model completion that
+  // violates Falco's response/action contract. These are model-quality errors,
+  // not provider outages: let the scenario retry policy handle them so one bad
+  // proposal cannot interrupt the entire qualification run.
+  if (['provider_empty_response','provider_output_truncated','provider_blocked'].includes(body.error)) return 'model';
+  if (body.error === 'provider_invalid_response') {
+    const attempts = body?.providerDiagnostics?.attempts ?? body?.fallback?.attempts ?? [];
+    const generationCompleted = Array.isArray(attempts) && attempts.some(attempt =>
+      (attempt?.usage && Number.isSafeInteger(attempt.usage.input) && Number.isSafeInteger(attempt.usage.output)) ||
+      (Array.isArray(attempt?.requests) && attempt.requests.length > 0));
+    if (generationCompleted) return 'model';
+  }
   if (body.error?.startsWith?.('provider_') || body.providerStatus !== undefined) return 'provider';
   if (status === 429) return 'worker_or_edge_rate_limiter';
   if (status >= 500) return 'worker_or_upstream';
@@ -217,10 +229,31 @@ export function summarizeProviderDiagnostics(raw) {
   const provider = value => ['gemini','openai','anthropic','mock'].includes(value) ? value : null;
   const code = value => typeof value === 'string' && /^provider_[a-z_]{1,48}$/.test(value) ? value : null;
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
-  const attempts = raw.attempts.map(a => ({provider:provider(a?.provider), fallback:a?.fallback===true,
-    attempted:a?.attempted!==false, status:['success','failure'].includes(a?.status)?a.status:null,
-    errorCode:code(a?.errorCode), upstreamStatus:Number.isInteger(a?.upstreamStatus)&&a.upstreamStatus>=100&&a.upstreamStatus<=599?a.upstreamStatus:null,
-    durationMs:count(a?.durationMs), retryAfterSeconds:count(a?.retryAfterSeconds), ...(count(a?.usage?.input)!==null&&count(a?.usage?.output)!==null?{usage:{input:a.usage.input,output:a.usage.output}}:{})}));
+  const reasons = new Set(['max_tokens','safety','malformed_json','missing_reply','missing_candidate','action_schema']);
+  const validationIssues = new Set(['action_object_invalid','unsupported_action_fields','action_id_invalid','action_id_unknown','action_parameters_not_object','required_parameters_missing','unexpected_parameters','parameter_values_invalid','action_fields_mismatch','action_proposal_too_large','action_not_selected']);
+  const safeFields = value => Array.isArray(value)
+    ? [...new Set(value.filter(item => typeof item === 'string' && /^[a-z][a-zA-Z0-9_]{0,30}$/.test(item) && !['__proto__','constructor','prototype'].includes(item)))].slice(0,8)
+    : [];
+  const safeValidation = value => value && typeof value === 'object' && !Array.isArray(value) ? {
+    issues:Array.isArray(value.issues)?[...new Set(value.issues.filter(item=>validationIssues.has(item)))].slice(0,8):[], missingParameters:safeFields(value.missingParameters),
+    unexpectedParameters:safeFields(value.unexpectedParameters), invalidParameters:safeFields(value.invalidParameters)
+  } : null;
+  const attempts = raw.attempts.map(a => {
+    const validation = safeValidation(a?.validation);
+    const repairValidation = safeValidation(a?.repairValidation);
+    return {provider:provider(a?.provider), fallback:a?.fallback===true,
+      attempted:a?.attempted!==false, status:['success','failure'].includes(a?.status)?a.status:null,
+      errorCode:code(a?.errorCode), ...(reasons.has(a?.reason)?{reason:a.reason}:{}),
+      ...(validation?{validation}:{}), ...(a?.repairAttempted===true?{repairAttempted:true}:{}),
+      ...(repairValidation?{repairValidation}:{}),
+      upstreamStatus:Number.isInteger(a?.upstreamStatus)&&a.upstreamStatus>=100&&a.upstreamStatus<=599?a.upstreamStatus:null,
+      durationMs:count(a?.durationMs), retryAfterSeconds:count(a?.retryAfterSeconds),
+      ...(count(a?.usage?.input)!==null&&count(a?.usage?.output)!==null?{usage:{input:a.usage.input,output:a.usage.output}}:{}),
+      ...(Array.isArray(a?.requests)?{requests:a.requests.slice(0,3).map(request=>({
+        requestKind:['initial','schema_repair','provider_request'].includes(request?.requestKind)?request.requestKind:'provider_request',
+        ...(count(request?.input)!==null?{input:request.input}:{}), ...(count(request?.output)!==null?{output:request.output}:{})
+      }))}:{})};
+  });
   return { finalProvider:provider(raw.finalProvider), fallbackAttempted:raw.fallbackAttempted===true||raw.attempted===true,
     fallbackUsed:raw.fallbackUsed===true||raw.used===true, fallbackReason:code(raw.fallbackReason??raw.reason),
     fallbackSkipped:code(raw.fallbackSkipped??raw.skipped), attempts, providerAttempts:attempts.filter(a=>a.attempted).length, totalDurationMs:count(raw.totalDurationMs) };
@@ -233,7 +266,9 @@ function responseError(response, body) {
   const requestId = typeof body?.requestId === 'string' ? body.requestId : response.headers?.get?.('X-Falco-Request-Id') ?? null;
   const providerStatus = Number.isInteger(body?.providerStatus) ? body.providerStatus : null;
   const retryable = body?.retryable === true || response.status === 429 || response.status >= 500;
-  const details = { httpStatus: response.status, code, source, providerStatus, retryAfterSeconds, requestId, retryable, providerDiagnostics:summarizeProviderDiagnostics(body?.fallback) };
+  const details = { httpStatus: response.status, code, source, providerStatus, retryAfterSeconds, requestId,
+    retryable:source==='model'?false:retryable,
+    providerDiagnostics:summarizeProviderDiagnostics(body?.providerDiagnostics??body?.fallback) };
   return new FalcoLiveError(
     `Falco live evaluation returned HTTP ${response.status} (${code}; source=${source}${retryAfterSeconds ? `; retryAfter=${retryAfterSeconds}s` : ''}${requestId ? `; requestId=${requestId}` : ''}).`,
     details

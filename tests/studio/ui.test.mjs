@@ -9,6 +9,7 @@ import {PassThrough} from 'node:stream';
 import {fileURLToPath} from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { createUiServer, configFromForm } from '../../lib/studio/ui-server.mjs';
+import { createStudioIntro } from '../../ui/intro.js';
 import { VERSION } from '../../lib/shared/args.mjs';
 import {generate} from '../../lib/projects/generate.mjs';
 import {readProject} from '../../lib/projects/projects.mjs';
@@ -114,6 +115,8 @@ test('Live AI UI uses actual fallback HTTP attempts rather than synthetic forced
   assert.match(source,/function renderLiveQualificationMonitor\(run\)/);
   assert.match(source,/provider_attempt_started/);
   assert.match(source,/provider_transport_failed/);
+  assert.match(source,/provider_response_retry_scheduled/);
+  assert.match(source,/Invalid model response retry scheduled/);
   assert.match(source,/provider_cooldown_skipped/);
   assert.equal((source.match(/fallbackQualificationRequestCount\(/g)||[]).length,4,
     'the qualification summary and authorization dialog must share the same fallback request-cap calculation');
@@ -328,6 +331,74 @@ test('Studio exposes confirmed stale-local cleanup and dismissible alerts withou
   for (const id of ['modelHelp','managedModelStatus','labModelStatus']) assert.match(html, new RegExp(`data-dismiss-model-status=\"${id}\"`));
   assert.doesNotMatch(html, /sidebar-film|brandFilm|replayIntro/);
   assert.match(html, /id="introVideo"/, 'the startup cinematic remains available');
+});
+
+test('Studio intro starts playback and Skip Intro restores the application workspace', () => {
+  const listeners = new Map();
+  const makeElement = () => ({
+    hidden: false, inert: false, textContent: '', currentTime: 0, muted: false,
+    defaultPlaybackRate: 1, playbackRate: 1, dataset: { src: '/assets/falco-brushstroke-cinematic.mp4' },
+    attributes: new Map(), classList: {
+      values: new Set(), add(value) { this.values.add(value); }, remove(value) { this.values.delete(value); },
+    },
+    addEventListener(type, handler) { const list = listeners.get(this) ?? new Map(); const handlers = list.get(type) ?? []; handlers.push(handler); list.set(type, handlers); listeners.set(this, list); },
+    dispatch(type, event = {}) { for (const handler of listeners.get(this)?.get(type) ?? []) handler({ target: this, ...event }); },
+    setAttribute(name, value) { this.attributes.set(name, value); },
+    removeAttribute(name) { this.attributes.delete(name); },
+    hasAttribute(name) { return this.attributes.has(name); },
+    focus() { this.focused = true; },
+    pause() { this.paused = true; },
+    play() { this.played = true; return Promise.resolve(); },
+  });
+  const overlay = makeElement(), app = makeElement(), video = makeElement(), status = makeElement(), skip = makeElement(), workspace = makeElement();
+  const body = { classList: { values: new Set(), add(value) { this.values.add(value); }, remove(value) { this.values.delete(value); } } };
+  const elements = { studioIntro: overlay, studioApp: app, introVideo: video, introStatus: status, skipIntro: skip };
+  const document = { body, getElementById: id => elements[id], querySelector: () => workspace };
+  const intro = createStudioIntro({ document, reducedMotion: false });
+
+  intro.start();
+  assert.equal(video.played, true, 'the cinematic starts when Studio starts');
+  assert.equal(app.inert, true, 'the workspace is inert while the intro is active');
+  assert.equal(overlay.hidden, false);
+  skip.dispatch('click');
+  assert.equal(video.paused, true, 'Skip Intro stops the video');
+  overlay.dispatch('transitionend', { propertyName: 'opacity' });
+  assert.equal(overlay.hidden, true, 'Skip Intro closes the overlay');
+  assert.equal(app.inert, false, 'Skip Intro restores the workspace');
+  assert.equal(app.attributes.has('aria-hidden'), false);
+  assert.equal(body.classList.values.has('intro-active'), false);
+});
+
+test('Studio serves every transitive browser module imported by the app entrypoint', async t => {
+  const env = await withServer(t);
+  const pending = ['/app.js'];
+  const visited = new Set();
+  const importPatterns = [
+    /\bimport\s+(?:[^'";]*?\s+from\s*)?['"]([^'"]+)['"]/g,
+    /\bexport\s+[^'";]*?\s+from\s*['"]([^'"]+)['"]/g,
+  ];
+
+  while (pending.length) {
+    const route = pending.shift();
+    if (visited.has(route)) continue;
+    visited.add(route);
+    const response = await fetch(env.url + route);
+    assert.equal(response.status, 200, `browser module ${route} must resolve`);
+    assert.match(response.headers.get('content-type') || '', /javascript/,
+      `${route} must be served as JavaScript`);
+    const source = await response.text();
+    for (const pattern of importPatterns) {
+      pattern.lastIndex = 0;
+      for (const match of source.matchAll(pattern)) {
+        const specifier = match[1];
+        if (specifier.startsWith('.') || specifier.startsWith('/')) {
+          pending.push(new URL(specifier, env.url + route).pathname);
+        }
+      }
+    }
+  }
+  assert.ok(visited.has('/intro.js'), 'the intro controller must be part of the loaded application');
+  assert.ok(visited.has('/context-retrieval.mjs'), 'the Examples dependency must be served to the browser');
 });
 
 test('Studio serves the official Falco identity assets and favicon with the correct media types', async t => {
@@ -1020,4 +1091,36 @@ test('manual acceptance checklist expands each core check into operator instruct
   assert.match(css,/\.qualification-manual-details/);
   assert.match(css,/\.qualification-manual-toggle:focus-visible/);
   assert.match(css,/\.qualification-manual-details\[hidden\]\{display:none\}/);
+});
+
+test('Manual Showcase is a separate ten-case one-prompt, one-action experience',async t=>{
+  const env=await withServer(t);
+  const html=await(await fetch(env.url)).text();
+  const app=await(await fetch(env.url+'/app.js')).text();
+  const css=await(await fetch(env.url+'/styles.css')).text();
+  const response=await fetch(env.url+'/manual-showcase.json');
+  assert.equal(response.status,200);
+  assert.match(response.headers.get('content-type'),/application\/json/);
+  const showcase=await response.json();
+  const acceptance=JSON.parse(await fs.readFile(new URL('../../falco_configuration/TESTS.json',import.meta.url),'utf8'));
+  assert.equal(acceptance.manual.length,8);
+  assert.equal(showcase.schemaVersion,1);
+  assert.equal(showcase.tests.length,10);
+  assert.equal(new Set(showcase.tests.map(item=>item.id)).size,10);
+  for(const item of showcase.tests){
+    assert.equal(typeof item.prompt,'string');
+    assert.ok(item.prompt.trim());
+    assert.equal(typeof item.actionId,'string');
+    assert.ok(item.actionId.startsWith('studio.'));
+    assert.doesNotMatch(item.prompt,/\b(?:first|then|after that)\b.*\b(?:also|and then)\b/i);
+  }
+  assert.match(html,/id="manualShowcaseGroup"/);
+  assert.match(html,/id="manualShowcaseList"/);
+  assert.match(html,/Manual Showcase/);
+  assert.match(app,/fetch\('\/manual-showcase\.json'/);
+  assert.match(app,/copy\.dataset\.manualShowcaseCopy=test\.id/);
+  assert.match(app,/navigator\.clipboard\.writeText\(test\.prompt\)/);
+  assert.match(app,/does not execute prompts or contribute to Production Qualification/);
+  assert.match(css,/\.manual-showcase-card/);
+  assert.match(css,/\.manual-showcase-prompt/);
 });

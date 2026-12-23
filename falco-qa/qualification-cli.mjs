@@ -20,7 +20,7 @@ import {parseTapFailures,sanitizeTapDiagnostics,tapSummary} from './lib/tap-diag
 import {runDiagnosticOnly} from './lib/live-selection.mjs';
 import {withProjectLock} from '../lib/projects/project-files.mjs';
 import {normalizeLiveDiagnosticEvent} from './lib/live-diagnostics.mjs';
-import {classifyLiveInterruption,transientProviderRetry} from './lib/live-recovery.mjs';
+import {classifyLiveInterruption,runWithLiveProviderRetries,preserveLiveRequestError} from './lib/live-recovery.mjs';
 import {advanceScenarioAttempt,MAX_SCENARIO_ATTEMPTS} from './lib/live-retry-policy.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const keyNames={gemini:'GEMINI_API_KEY',openai:'OPENAI_API_KEY',anthropic:'ANTHROPIC_API_KEY'};
@@ -297,8 +297,9 @@ async function live(p,suite,cap,{
     conversationTurns++;
     const turnNumber=conversationTurns;
     emitLiveEvent({type:'conversation_turn_started',source:'scenario',caseId,conversationTurns:turnNumber,message:'Starting a new conversational turn.'});
-    let retry=0,transportRetries=0,result;
-    for(;;){
+    let retry=0,result;
+
+    const send=async()=>{
       if(controller.signal.aborted)throw Object.assign(Error('Live AI Qualification cancelled by operator.'),{code:'cancelled',source:'provider'});
       workerChatRequests++;
       emitLiveEvent({type:'worker_chat_request_started',source:'scenario',caseId,conversationTurns:turnNumber,workerChatRequests,
@@ -306,78 +307,95 @@ async function live(p,suite,cap,{
       progress('request',{caseId,message:`Sending conversational turn ${turnNumber} (Worker chat request ${workerChatRequests}).`});
       lastSchedulerError=null;
       try{
-        result=await arm.chat(payload,controller.signal,{forceProviderFailures,caseId,turnNumber});
+        const response=await arm.chat(payload,controller.signal,{forceProviderFailures,caseId,turnNumber});
         await pendingCheckpoint.catch(()=>{});
+        calls=scheduler.calls;lastRequestStartedAt=scheduler.lastRequestStartedAt;
+        const schedulerFailure=lastSchedulerError;lastSchedulerError=null;
+        if(controller.signal.aborted||schedulerFailure?.code==='cancelled')throw Object.assign(Error('Live AI Qualification cancelled by operator.'),{code:'cancelled',source:'provider'});
+        if(schedulerFailure?.code==='request_budget_exhausted')throw schedulerFailure;
+        return response;
       }catch(error){
         await pendingCheckpoint.catch(()=>{});
         calls=scheduler.calls;lastRequestStartedAt=scheduler.lastRequestStartedAt;
         const schedulerFailure=lastSchedulerError;lastSchedulerError=null;
         if(controller.signal.aborted||schedulerFailure?.code==='cancelled'||error?.code==='cancelled')throw Object.assign(Error('Live AI Qualification cancelled by operator.'),{code:'cancelled',source:'provider'});
         if(schedulerFailure?.code==='request_budget_exhausted')throw schedulerFailure;
-        if(schedulerFailure?.code)throw schedulerFailure;
-        throw Object.assign(Error('Local runtime or provider transport failed.'),{code:error?.code??'local_runtime_failure',source:'provider'});
+        // Keep the original error source and safe provider diagnostics. In
+        // particular, provider_invalid_response after a completed generation
+        // is a model-quality failure, not an infrastructure outage.
+        throw preserveLiveRequestError(error,schedulerFailure);
       }
-      calls=scheduler.calls;lastRequestStartedAt=scheduler.lastRequestStartedAt;
-      const schedulerFailure=lastSchedulerError;lastSchedulerError=null;
-      if(controller.signal.aborted||schedulerFailure?.code==='cancelled')throw Object.assign(Error('Live AI Qualification cancelled by operator.'),{code:'cancelled',source:'provider'});
-      if(schedulerFailure?.code==='request_budget_exhausted')throw schedulerFailure;
-      if(result.httpStatus===200){
-        lastTurnCompletedAt=Date.now();lastTurnCaseId=caseId;
-        emitLiveEvent({type:'conversation_turn_completed',source:'scenario',caseId,conversationTurns:turnNumber,workerChatRequests,status:'success',
-          providerHttpAttempts:calls,message:'Conversational turn completed.'});
-        lastProviderFailure=null;
-        return result.body;
-      }
-      const code=typeof result.body?.error==='string'?result.body.error:'provider_runtime_error';
-      if(controller.signal.aborted||code==='provider_cancelled')throw Object.assign(Error('Live AI Qualification cancelled by operator.'),{code:'cancelled',source:'provider'});
-      const attempts=Array.isArray(result.body?.providerDiagnostics?.attempts)?result.body.providerDiagnostics.attempts:[];
-      const lastAttempt=[...attempts].reverse().find(item=>item?.attempted!==false);
-      const quotaType=['short_window','daily','monthly','exhausted','unknown'].includes(result.quotaType??result.body?.quotaType??lastAttempt?.quotaType)
-        ?(result.quotaType??result.body?.quotaType??lastAttempt?.quotaType):null;
-      const rawRetry=result.retryAfterSeconds??result.body?.retryAfterSeconds??lastAttempt?.retryAfterSeconds;
-      const retryAfterSeconds=Number.isFinite(Number(rawRetry))&&Number(rawRetry)>0?Math.min(3600,Math.ceil(Number(rawRetry))):null;
-      const providerDiagnostics=summarizeProviderDiagnostics(result.body?.providerDiagnostics??result.body?.fallback??null);
-      lastProviderFailure={code,quotaType,retryAfterSeconds,upstreamStatus:result.body?.providerStatus??lastAttempt?.upstreamStatus??null,
-        ...(providerDiagnostics?{providerDiagnostics}:{})};
+    };
 
-      if(code==='provider_rate_limited'&&adaptiveQuotaHandling){
-        if(['daily','monthly','exhausted'].includes(quotaType)){
-          throw Object.assign(Error(`Provider quota classified as ${quotaType}; automatic retries stopped.`),{code:'provider_quota_exhausted',source:'provider',quotaType,retryAfterSeconds});
-        }
-        if(retryAfterSeconds!==null&&retry<maxRetries){
-          const cooldowns=Object.values(scheduler.snapshot().providerCooldowns??{});
-          const cooldownUntil=cooldowns.length?Math.max(...cooldowns):0;
-          const waitMs=Math.max(retryAfterSeconds*1000,cooldownUntil-Date.now(),0);
-          retry++;
-          emitLiveEvent({type:'quota_wait_started',source:'scheduler',caseId,provider:lastAttempt?.provider??p.provider,
-            model:lastAttempt?.model??p.model,retryAttempt:retry,maxRetries,quotaType,retryAfterSeconds,waitMs,
-            message:'Provider returned a temporary quota response; retrying only after its explicit Retry-After window.'});
-          await waitPacing(waitMs,'quota_wait',caseId,`Provider Retry-After: ${retryAfterSeconds}s. Retry ${retry}/${maxRetries}.`);
-          forceProviderFailures=[];
-          continue;
-        }
+    for(;;){
+      result=await runWithLiveProviderRetries(send,{
+      onRetry:(retryInfo,details)=>{
+        const responseRetry=retryInfo.retryKind==='model_response';
+        const providerAttempts=details.result?.body?.providerDiagnostics?.attempts ?? details.error?.providerDiagnostics?.attempts;
+        const lastAttempt=Array.isArray(providerAttempts)?[...providerAttempts].reverse().find(item=>item?.attempted!==false):null;
+        emitLiveEvent({type:responseRetry?'provider_response_retry_scheduled':'provider_transport_retry_scheduled',source:'scheduler',caseId,
+          provider:lastAttempt?.provider??p.provider,model:lastAttempt?.model??p.model,fallback:lastAttempt?.fallback===true,
+          tier:Number.isInteger(lastAttempt?.tier)?lastAttempt.tier:0,
+          retryAttempt:retryInfo.retryAttempt,maxRetries:retryInfo.maxRetries,waitMs:retryInfo.waitMs,errorCode:retryInfo.errorCode,
+          ...(Array.isArray(providerAttempts)?{attempts:providerAttempts}:{}),
+          message:responseRetry
+            ?'The Worker exhausted its schema-repair/fallback path with an invalid model response; retrying this side-effect-free qualification chat request once.'
+            :`Transient provider failure; retrying the complete chat request (${retryInfo.retryAttempt}/${retryInfo.maxRetries}).`});
+      },
+      wait:retryInfo=>waitPacing(retryInfo.waitMs,'retry_wait',caseId,
+        retryInfo.retryKind==='model_response'
+          ?'The model returned an invalid response after repair/fallback; retrying the same qualification request once.'
+          :`Temporary provider failure. Safe retry ${retryInfo.retryAttempt}/${retryInfo.maxRetries}.`,
+        {retryAttempt:retryInfo.retryAttempt,maxRetries:retryInfo.maxRetries})
+    });
+
+    calls=scheduler.calls;lastRequestStartedAt=scheduler.lastRequestStartedAt;
+    if(controller.signal.aborted)throw Object.assign(Error('Live AI Qualification cancelled by operator.'),{code:'cancelled',source:'provider'});
+    if(result?.httpStatus===200){
+      lastTurnCompletedAt=Date.now();lastTurnCaseId=caseId;
+      emitLiveEvent({type:'conversation_turn_completed',source:'scenario',caseId,conversationTurns:turnNumber,workerChatRequests,status:'success',
+        providerHttpAttempts:calls,message:'Conversational turn completed.'});
+      lastProviderFailure=null;
+      return result.body;
+    }
+    const code=typeof result?.body?.error==='string'?result.body.error:'provider_runtime_error';
+    if(code==='provider_cancelled')throw Object.assign(Error('Live AI Qualification cancelled by operator.'),{code:'cancelled',source:'provider'});
+    const attempts=Array.isArray(result.body?.providerDiagnostics?.attempts)?result.body.providerDiagnostics.attempts:[];
+    const lastAttempt=[...attempts].reverse().find(item=>item?.attempted!==false);
+    const quotaType=['short_window','daily','monthly','exhausted','unknown'].includes(result.quotaType??result.body?.quotaType??lastAttempt?.quotaType)
+      ?(result.quotaType??result.body?.quotaType??lastAttempt?.quotaType):null;
+    const rawRetry=result.retryAfterSeconds??result.body?.retryAfterSeconds??lastAttempt?.retryAfterSeconds;
+    const retryAfterSeconds=Number.isFinite(Number(rawRetry))&&Number(rawRetry)>0?Math.min(3600,Math.ceil(Number(rawRetry))):null;
+    const providerDiagnostics=summarizeProviderDiagnostics(result.body?.providerDiagnostics??result.body?.fallback??null);
+    lastProviderFailure={code,quotaType,retryAfterSeconds,upstreamStatus:result.body?.providerStatus??lastAttempt?.upstreamStatus??null,
+      ...(providerDiagnostics?{providerDiagnostics}:{})};
+
+    if(code==='provider_rate_limited'&&adaptiveQuotaHandling){
+      if(['daily','monthly','exhausted'].includes(quotaType)){
+        throw Object.assign(Error(`Provider quota classified as ${quotaType}; automatic retries stopped.`),{code:'provider_quota_exhausted',source:'provider',quotaType,retryAfterSeconds});
       }
-      if(code==='provider_rate_limited'){
-        if(['daily','monthly','exhausted'].includes(quotaType))throw Object.assign(Error(`Provider quota classified as ${quotaType}; automatic retries stopped.`),{code:'provider_quota_exhausted',source:'provider',quotaType,retryAfterSeconds});
-        throw Object.assign(Error(retryAfterSeconds===null
-          ?'Provider rate limit returned without a usable Retry-After value; automatic retry was not guessed.'
-          :`Provider rate limit persisted after ${retry} safe retries.`),{code:'provider_rate_limit_retry_exhausted',source:'provider',quotaType,retryAfterSeconds});
-      }
-      const transportRetry=transientProviderRetry(code,transportRetries);
-      if(transportRetry){
-        transportRetries=transportRetry.retryAttempt;
-        emitLiveEvent({type:'provider_transport_retry_scheduled',source:'scheduler',caseId,
-          provider:lastAttempt?.provider??p.provider,model:lastAttempt?.model??p.model,
-          retryAttempt:transportRetry.retryAttempt,maxRetries:transportRetry.maxRetries,waitMs:transportRetry.waitMs,
-          errorCode:code,attempts,
-          message:`Transient provider failure; retrying the complete chat request (${transportRetry.retryAttempt}/${transportRetry.maxRetries}).`});
+      if(retryAfterSeconds!==null&&retry<maxRetries){
+        const cooldowns=Object.values(scheduler.snapshot().providerCooldowns??{});
+        const cooldownUntil=cooldowns.length?Math.max(...cooldowns):0;
+        const waitMs=Math.max(retryAfterSeconds*1000,cooldownUntil-Date.now(),0);
+        retry++;
+        emitLiveEvent({type:'quota_wait_started',source:'scheduler',caseId,provider:lastAttempt?.provider??p.provider,
+          model:lastAttempt?.model??p.model,retryAttempt:retry,maxRetries,quotaType,retryAfterSeconds,waitMs,
+          message:'Provider returned a temporary quota response; retrying only after its explicit Retry-After window.'});
+        await waitPacing(waitMs,'quota_wait',caseId,`Provider Retry-After: ${retryAfterSeconds}s. Retry ${retry}/${maxRetries}.`);
+        // The next quota retry is a new logical chat request; provider retry
+        // counters above remain local to each request.
         forceProviderFailures=[];
-        await waitPacing(transportRetry.waitMs,'retry_wait',caseId,
-          `Temporary ${code.replaceAll('_',' ')}. Safe retry ${transportRetry.retryAttempt}/${transportRetry.maxRetries}.`,
-          {retryAttempt:transportRetry.retryAttempt,maxRetries:transportRetry.maxRetries});
         continue;
       }
-      throw Object.assign(Error(`Provider/runtime returned ${code}.`),{code,source:'provider',quotaType,retryAfterSeconds});
+    }
+    if(code==='provider_rate_limited'){
+      if(['daily','monthly','exhausted'].includes(quotaType))throw Object.assign(Error(`Provider quota classified as ${quotaType}; automatic retries stopped.`),{code:'provider_quota_exhausted',source:'provider',quotaType,retryAfterSeconds});
+      throw Object.assign(Error(retryAfterSeconds===null
+        ?'Provider rate limit returned without a usable Retry-After value; automatic retry was not guessed.'
+        :`Provider rate limit persisted after ${retry} safe retries.`),{code:'provider_rate_limit_retry_exhausted',source:'provider',quotaType,retryAfterSeconds});
+    }
+    throw Object.assign(Error(`Provider/runtime returned ${code}.`),{code,source:'provider',quotaType,retryAfterSeconds});
     }
   }
 
@@ -557,6 +575,9 @@ async function live(p,suite,cap,{
                   scenarioAttempt,nextScenarioAttempt:transition.nextAttempt,maxScenarioAttempts:MAX_SCENARIO_ATTEMPTS,
                   retryReason:transition.reason,attemptHistory,
                   diagnosticCategory:diagnostic.category,diagnosticStage:diagnostic.stage,
+                  requestId:error?.requestId,upstreamStatus:error?.providerStatus,fallbackAttempted:error?.providerDiagnostics?.fallbackAttempted,
+                  fallbackUsed:error?.providerDiagnostics?.fallbackUsed,fallbackReason:error?.providerDiagnostics?.fallbackReason,
+                  attempts:error?.providerDiagnostics?.attempts,
                   message:scenarioAttempt===1?'The first attempt failed. Retrying the scenario once.':'The second attempt passed after an initial failure; scheduling a third confirmation attempt.'});
                 progress('scenario_retry_wait',{caseId:c.id,scenarioAttempt,nextScenarioAttempt:transition.nextAttempt,
                   maxScenarioAttempts:MAX_SCENARIO_ATTEMPTS,message:`Attempt ${scenarioAttempt} failed. Scheduling retry ${transition.nextAttempt}/${MAX_SCENARIO_ATTEMPTS}.`});
@@ -596,6 +617,11 @@ async function live(p,suite,cap,{
               evaluationReason:result.error?.evaluation?.reason,errorCode:typeof result.error?.code==='string'?result.error.code:'scenario_assertion_failed',
               diagnosticCategory:result.diagnostic.category,diagnosticStage:result.diagnostic.stage,diagnosticMessage:result.diagnostic.error,
               assertionFailures:result.assertionFailures,actionTrace:result.actionTrace,
+              requestId:result.error?.requestId,upstreamStatus:result.error?.providerStatus,
+              fallbackAttempted:result.error?.providerDiagnostics?.fallbackAttempted,
+              fallbackUsed:result.error?.providerDiagnostics?.fallbackUsed,
+              fallbackReason:result.error?.providerDiagnostics?.fallbackReason,
+              attempts:result.error?.providerDiagnostics?.attempts,
               message:`Scenario ${outcome.toLowerCase()} after ${result.attemptCount} attempt(s) · ${result.diagnostic.category} · ${result.assertionFailures.join(', ')||result.diagnostic.stage}`});
             activeRetryState=null;
             // The scenario outcome is terminal, but the remaining suite is still resumable.
@@ -611,7 +637,10 @@ async function live(p,suite,cap,{
           if(error?.code==='cancelled'||controller.signal.aborted||['provider','scheduler'].includes(error?.source)||
              ['provider_rate_limit_retry_exhausted','provider_quota_exhausted','request_budget_exhausted','local_runtime_failure'].includes(error?.code)){
             emitLiveEvent({type:'scenario_interrupted',source:'scenario',caseId:c.id,repeat,status:error?.code==='cancelled'?'cancelled':'ERROR',errorCode:error?.code,
-              ...(activeRetryState?{attemptHistory:activeRetryState.attempts}:{}),scenarioAttempt:activeRetryState?.nextAttempt??firstAttempt,maxScenarioAttempts:MAX_SCENARIO_ATTEMPTS});
+              ...(activeRetryState?{attemptHistory:activeRetryState.attempts}:{}),scenarioAttempt:activeRetryState?.nextAttempt??firstAttempt,maxScenarioAttempts:MAX_SCENARIO_ATTEMPTS,
+              requestId:error?.requestId,upstreamStatus:error?.providerStatus,fallbackAttempted:error?.providerDiagnostics?.fallbackAttempted,
+              fallbackUsed:error?.providerDiagnostics?.fallbackUsed,fallbackReason:error?.providerDiagnostics?.fallbackReason,
+              attempts:error?.providerDiagnostics?.attempts,actionTrace:error?.actionTrace});
             const result=await stopRun(error,c.id);
             return result;
           }

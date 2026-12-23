@@ -10,6 +10,7 @@ import { readProject } from '../lib/projects/projects.mjs';
 import { withProjectLock } from '../lib/projects/project-files.mjs';
 import { planRuntimeUpgrade, applyRuntimeUpgrade, reviewedLocalCopilotRepairProfile } from '../lib/runtime/runtime-upgrades.mjs';
 import { verifyKnownRuntime } from '../lib/projects/qualification.mjs';
+import { RUNTIME_VERSION } from '../lib/runtime/runtime-manifest.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const projectName = process.argv[2] && !process.argv[2].startsWith('--')
@@ -48,6 +49,7 @@ await withProjectLock(path.join(root, '.generated', projectName), async () => {
     reviewedProfile: profile.id,
     filesToUpdate: changes.map(item => item.file),
     exactFingerprintsVerified: profile.exactFingerprintsVerified,
+    addedFiles: profile.addedFiles ?? [],
     optionalExamplesDataAddition: profile.optionalExamplesDataAddition,
     cloudflareCalls: 0,
     deploymentCalls: 0,
@@ -67,7 +69,7 @@ await withProjectLock(path.join(root, '.generated', projectName), async () => {
     updatedFiles: result.files,
     backupId,
     backupDirectory: result.backupDir,
-    runtimeVersion: '1.14.0',
+    runtimeVersion: RUNTIME_VERSION,
     technicalQualification: 'READY_TO_RERUN',
     cloudflareCalls: 0,
     deploymentCalls: 0,

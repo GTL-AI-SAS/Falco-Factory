@@ -6,7 +6,7 @@
 **Actions:** 15  
 **Live AI scenarios:** 36 (unchanged from 1.2.2)  
 **Core manual acceptance checks:** 8 (reduced from 44)  
-**Spanish Examples:** 95 (`libraryVersion` 1.2.1)
+**Spanish Examples:** 95 (`libraryVersion` 1.2.2)
 
 This package contains the five components imported into Studio: Actions, Instructions, Knowledge, Examples and Tests. It does not contain Factory runtime code, credentials, connection files, generated projects or deployment instructions that perform a publish. Importing these files does not deploy or modify Cloudflare.
 
@@ -15,6 +15,7 @@ This package contains the five components imported into Studio: Actions, Instruc
 - The 36 Live AI scenarios and three workflow definitions are preserved exactly from configuration 1.2.2.
 - Manual acceptance is reduced to eight founder-level checks covering the core Studio journeys: navigation, remote Worker loading, local project review, Create, generate/deploy/update, local deletion, Test Lab and cancellation safety.
 - The previous 44-case catalogue is retained in the Factory QA archive; it is not part of the founder-facing production gate.
+- The ten one-prompt demonstrations live separately in `falco-qa/falco-studio-copilot-v2/MANUAL_SHOWCASE.json`. They are shown by Studio for hands-on Copilot demonstrations and must not replace or be imported instead of this eight-check acceptance suite.
 - Importing this suite resets manual checkmarks. Existing Technical and Live AI passes are preserved only when the candidate, workflows and all 36 live scenarios are unchanged.
 
 ## Import into the existing Copilot

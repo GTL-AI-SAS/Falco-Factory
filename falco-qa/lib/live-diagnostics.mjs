@@ -6,7 +6,7 @@ const TYPES = new Set([
   'run_started','run_interrupted','run_completed','run_completed_with_failures',
   'scenario_started','scenario_passed','scenario_failed','scenario_interrupted','scenario_retry_scheduled',
   'provider_wait_started','provider_attempt_started','provider_response_received',
-  'provider_transport_failed','provider_transport_retry_scheduled','provider_retry_wait_started','provider_retry_wait_completed','provider_rate_limited','provider_chat_telemetry',
+  'provider_transport_failed','provider_transport_retry_scheduled','provider_response_retry_scheduled','provider_retry_wait_started','provider_retry_wait_completed','provider_rate_limited','provider_chat_telemetry',
   'provider_chat_failed','runtime_failure','configuration_failure','knowledge_failure',
   'fallback_probe_started','fallback_probe_completed',
   'scenario_wait_started','scenario_wait_completed','scenario_retry_wait_started','scenario_retry_wait_completed','turn_wait_started','turn_wait_completed',
@@ -21,6 +21,8 @@ const duration = value => integer(value, 86_400_000);
 
 const DIAGNOSTIC_CATEGORIES = new Set(['infrastructure','configuration','reasoning','response_quality','evaluation']);
 const ASSERTION_CODES = new Set(['step_count_mismatch','action_id_mismatch','action_params_mismatch','action_status_mismatch','reply_includes_mismatch','reply_cancellation_missing','reply_no_side_effects_missing','reply_assertion_unsupported','unexpected_action','continued_after_cancelled_action','reply_meaning_unresolved','reply_contradictory_side_effects','reply_contradictory_cancellation','any_of_assertion_unmatched']);
+const PROVIDER_REASONS = new Set(['max_tokens','safety','malformed_json','missing_reply','missing_candidate','action_schema']);
+const PROVIDER_VALIDATION_ISSUES = new Set(['action_object_invalid','unsupported_action_fields','action_id_invalid','action_id_unknown','action_parameters_not_object','required_parameters_missing','unexpected_parameters','parameter_values_invalid','action_fields_mismatch','action_proposal_too_large','action_not_selected']);
 const TRACE_STAGES = new Set(['initial_user_message','simulated_action','after_action_result','safety_limit','provider_failure']);
 function safeDiagnosticText(value, max = 360) {
   if (typeof value !== 'string') return null;
@@ -54,6 +56,10 @@ function safeTraceAction(value) {
 function safeParameterFields(raw) {
   if(!Array.isArray(raw))return [];
   return [...new Set(raw.filter(value=>cleanString(value,/^[a-z][a-zA-Z0-9_]{0,30}$/i,31)&&!['__proto__','constructor','prototype'].includes(value)))].slice(0,8);
+}
+function safeProviderIssues(raw) {
+  if(!Array.isArray(raw))return [];
+  return [...new Set(raw.filter(value=>PROVIDER_VALIDATION_ISSUES.has(value)))].slice(0,8);
 }
 function safeParameterMismatch(raw, alternativeCount) {
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray(raw.alternatives)||raw.alternatives.length<1||raw.alternatives.length>8)return null;
@@ -128,6 +134,18 @@ function safeScenarioAttemptHistory(raw) {
 }
 const safeAttempt = item => {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const validation = item.validation && typeof item.validation === 'object' && !Array.isArray(item.validation) ? {
+    issues:safeProviderIssues(item.validation.issues),
+    missingParameters:safeParameterFields(item.validation.missingParameters),
+    unexpectedParameters:safeParameterFields(item.validation.unexpectedParameters),
+    invalidParameters:safeParameterFields(item.validation.invalidParameters)
+  } : null;
+  const repairValidation = item.repairValidation && typeof item.repairValidation === 'object' && !Array.isArray(item.repairValidation) ? {
+    issues:safeProviderIssues(item.repairValidation.issues),
+    missingParameters:safeParameterFields(item.repairValidation.missingParameters),
+    unexpectedParameters:safeParameterFields(item.repairValidation.unexpectedParameters),
+    invalidParameters:safeParameterFields(item.repairValidation.invalidParameters)
+  } : null;
   const out = {
     provider:provider(item.provider),
     model:cleanString(item.model,/^[\w.:-]{2,100}$/),
@@ -141,9 +159,19 @@ const safeAttempt = item => {
     retryAfterSeconds:integer(item.retryAfterSeconds,3600),
     retryable:typeof item.retryable === 'boolean' ? item.retryable : null,
     attemptId:cleanString(item.attemptId,/^[\w.:-]{1,120}$/),
-    requestId:cleanString(item.requestId,/^[\w.:-]{1,120}$/)
+    requestId:cleanString(item.requestId,/^[\w.:-]{1,120}$/),
+    reason:PROVIDER_REASONS.has(item.reason)?item.reason:null,
+    repairAttempted:typeof item.repairAttempted==='boolean'?item.repairAttempted:null,
+    validation,
+    repairValidation
   };
-  return Object.fromEntries(Object.entries(out).filter(([,value])=>value!==null));
+  const cleaned=Object.fromEntries(Object.entries(out).filter(([,value])=>value!==null));
+  if(Array.isArray(item.requests))cleaned.requests=item.requests.slice(0,3).map(request=>({
+    requestKind:['initial','schema_repair','provider_request'].includes(request?.requestKind)?request.requestKind:'provider_request',
+    ...(integer(request?.input,1_000_000_000)!==null?{input:request.input}:{}),
+    ...(integer(request?.output,1_000_000_000)!==null?{output:request.output}:{})
+  }));
+  return cleaned;
 };
 
 /** Strict, content-free diagnostic envelope shared by the local runner and Studio UI. */

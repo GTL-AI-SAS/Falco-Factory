@@ -1,4 +1,78 @@
+## v1.12.47 — Release AY: Live AI model-failure recovery
+
+- Distinguishes model-completion/action-schema failures from provider transport and availability failures. A malformed or invalid model proposal now consumes scenario-quality retries and cannot interrupt the entire 36-scenario qualification run.
+- Preserves original error source and structured provider diagnostics through the chat scheduler instead of replacing them with a generic provider error.
+- Adds safe action-schema reason, validation issue/parameter names, schema-repair metadata and request-kind accounting to the Live QA event stream; raw prompt/output values and credentials remain excluded.
+- Adds redacted action traces and provider-attempt details to interrupted/failed scenario events so the exact failed workflow step can be diagnosed.
+- Keeps one bounded whole-chat retry after Worker schema repair/fallback; does not increase provider retry counts or weaken scenario assertions.
+- Fixes are Factory-only; Worker runtime remains 1.16.0 and no Cloudflare resource is changed.
+
+See [Release AY](RELEASE_1.12.47.md).
+
+## v1.12.46 — Release AX: robust remote Examples recovery
+
+- Recovers exact Examples literals from compact/bundled Worker modules even when declarations share a line with other generated statements.
+- Uses embedded source-map `sourcesContent` only as a fallback for context fields absent from the authoritative deployed module, avoiding stale source-map content overriding current deployed values.
+- Preserves checksum verification and never evaluates downloaded Worker code.
+- Adds regression coverage for one-line bundles, source-map fallback and a full remote refresh round-trip.
+- Factory-only recovery fix; Worker runtime remains 1.16.0 and no Cloudflare resource is changed.
+
+See [Release AX](RELEASE_1.12.46.md).
+
+## v1.12.45 — Release AW: Live AI retry and recovery reliability
+
+- Adds one bounded whole-chat retry when the Worker exhausts its schema-repair/fallback path with `provider_invalid_response`; this is separate from scenario-quality retries.
+- Keeps two bounded retries for transient provider transport failures and normalizes thrown scheduler/provider errors for recovery.
+- Adds a distinct timeline event for invalid model-response retries.
+- Clarifies that v1.12.43 checkpoints cannot be resumed after the v1.12.44 candidate/suite change; the operator must re-import the formal suite and rerun Technical before a fresh Live run.
+- Removes three duplicate root-level legacy documents/snapshots that were incorrectly retained in the v1.12.44 archive.
+
+See [Release AW](RELEASE_1.12.45.md).
+
+## v1.12.44 — Release AV: separate Manual Showcase and qualification repair
+
+- Separates ten single-prompt, one-action demonstrations into `MANUAL_SHOWCASE.json` and a dedicated Studio panel; copying prompts does not send them or count as qualification evidence.
+- Restores the importable qualification suite to 36 Live AI scenarios, three workflows and eight manual acceptance checks without weakening capability coverage.
+- Fixes Windows case-sensitive repository-layout assertions and removes a duplicate legacy archive root.
+- Factory-only update; Worker runtime remains 1.16.0 and no Cloudflare resource is changed.
+
+See [Release AV](RELEASE_1.12.44.md).
+
 # Falco Factory release history
+
+## v1.12.42 — Release AT: Studio boot dependency fix
+
+- Serves the new `context-retrieval.mjs` module through the local Studio UI allowlist.
+- Fixes the browser module graph: `app.js` imports `examples.mjs`, which now imports `context-retrieval.mjs`; the missing route previously returned 404 and prevented the application module from executing.
+- Adds a regression test that traverses every static import reachable from `/app.js` and verifies that each browser module resolves.
+- Restores intro playback and the Skip Intro click handler by allowing Studio initialization to complete.
+- Factory version only; Worker runtime remains 1.15.0. No Cloudflare Worker or deployed resource is changed.
+
+See [Release AT](RELEASE_1.12.42.md).
+
+## v1.12.41 — Release AS: deterministic prompt-context optimization
+
+- Adds conservative Markdown section retrieval for Instructions and Knowledge, with mandatory policy always present and full-source fallback for broad or low-confidence queries.
+- Keeps the full action directory available while supplying only intent-selected full schemas; completed successful actions are excluded from later workflow steps.
+- Adds request-level provider usage accounting and numeric prompt-section diagnostics without recording raw prompts or Knowledge content.
+- Updates the generated Worker runtime to 1.15.0 and adds an exact-fingerprint, backup-protected migration profile for Factory 1.12.40 projects.
+
+See [Release AS](RELEASE_1.12.41.md), [context optimization architecture](../architecture/CONTEXT_OPTIMIZATION.md) and the [Copilot](TOKEN_OPTIMIZATION_BENCHMARK_COPILOT_1.12.41.md) / [Falco Configuration](TOKEN_OPTIMIZATION_BENCHMARK_FALCO_CONFIGURATION_1.12.41.md) benchmark reports.
+
+## v1.12.40 — Release AR: safe remote project recovery
+
+- Reconstructs Factory-generated Knowledge and Examples modules before verifying the full deployed source fingerprint.
+- Recognizes only the exact historical Factory 1.12.31 provider-source fingerprint; unknown/custom source remains blocked.
+- Preserves local-only recovery, explicit source-upgrade warnings and no-deploy behavior.
+
+See [Release AR](RELEASE_1.12.40.md).
+
+## v1.12.39 — Release AQ: expandable manual acceptance guidance
+
+- Keeps the eight manual acceptance checks as independent pass checkboxes while allowing their operator instructions and pass criteria to expand separately.
+- Does not change the imported qualification suite or Worker runtime.
+
+See [Release AQ](RELEASE_1.12.39.md).
 
 ## v1.12.38 — Release AP: Founder-first qualification UI
 

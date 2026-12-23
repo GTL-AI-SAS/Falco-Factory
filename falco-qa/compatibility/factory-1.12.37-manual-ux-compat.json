@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "baseline": "Falco Factory 1.12.37 / Release AO",
-  "purpose": "Preserve existing candidate fingerprints for the reviewed presentation-only qualification UX update. Test-suite definitions are bound independently by suiteHash; manual-only revisions may preserve automated evidence only when workflows and live scenarios are identical. A later edit to listed UI/qualification source files must update compatibleHash intentionally or it will hash as a new candidate.",
+  "purpose": "Preserve existing candidate fingerprints for the reviewed presentation-only qualification UX update. Test-suite definitions are bound independently by suiteHash; manual-only revisions may preserve automated evidence only when workflows and live scenarios are identical. A later edit to listed UI/qualification source files must update compatibleHash intentionally or it will hash as a new candidate. Release AR also updates the Load Worker recovery warning copy for the exact known Factory 1.12.31 source; these changes do not alter qualification semantics. Release AT also exposes the context-retrieval module through the local Studio server; this static module route does not alter generated Worker behavior or qualification semantics.",
   "files": {
     "ui/app.js": {
       "baselineHash": "7684fd46146862e22a291d846d81cde759910077256776ef564f1fc12db70268",
-      "compatibleHash": "8ea884cffa7ee108748b0c3142252cb21dfac19b2616c76dedf7afda18ce9625"
+      "compatibleHash": "762f00999f5de218c48bf4d763621f336b239788afdb2665181742e61fea46ac"
     },
     "ui/index.html": {
       "baselineHash": "a077e09109771399b551d3778684d45610749899517b8472c1355649b0a04c12",
@@ -18,6 +18,14 @@
     "lib/projects/qualification.mjs": {
       "baselineHash": "d0942783dcd5a91b2acc2b0a6ffc5ed5c67a6e39faae01c26c0c8996913c880e",
       "compatibleHash": "2cf8893f4e0fed5279a57c0fccd67ba03978998a2913eed6c80bd045c751dcbe"
+    },
+    "ui/copilot-actions.js": {
+      "baselineHash": "8c4ae1d639263567dcd76b290bac7a9f0d94f4efef801e518070986f70dd721c",
+      "compatibleHash": "a4717acb769627cd287bc60717e8f0acecf600f933672e2a246a97cc12edb4bd"
+    },
+    "lib/studio/ui-server.mjs": {
+      "baselineHash": "bb7203f7915e42d35cfd5396f7f40299fb277dfbdfaef3cdb79bd367c72fa326",
+      "compatibleHash": "9669c02c8f281ce2b3527ba594f907ad46111d75174e870cc2d6cc7ced62d77d"
     }
   },
   "testSuites": {

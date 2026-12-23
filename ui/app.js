@@ -29,6 +29,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   let jobArea = 'create';
   let activeJobProvider = 'anthropic';
   let managed = null;
+  let manualShowcaseCases = [];
   let activeQualificationRunId=null;
   let lastLiveQualificationRun=null;
   let staged = null;
@@ -79,6 +80,51 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     const result = await response.json();
     if (!response.ok) { const error = new Error(result.error || `Request failed (HTTP ${response.status})`); error.httpStatus=response.status; error.code=typeof result.code==='string'?result.code:undefined; error.upstreamStatus=Number.isInteger(result.upstreamStatus)?result.upstreamStatus:undefined; throw error; }
     return result;
+  }
+  function renderManualShowcase(cases) {
+    const list=$('manualShowcaseList');
+    if(!list)return;
+    list.replaceChildren();
+    cases.forEach((test,index)=>{
+      const card=document.createElement('article');card.className='manual-showcase-card';
+      const head=document.createElement('div');head.className='manual-showcase-card-head';
+      const number=document.createElement('span');number.className='manual-showcase-index';number.textContent=String(index+1).padStart(2,'0');
+      const titleWrap=document.createElement('div');titleWrap.className='manual-showcase-title-wrap';
+      const title=document.createElement('strong');title.textContent=test.title;
+      const meta=document.createElement('span');meta.className='manual-showcase-meta';
+      const action=document.createElement('code');action.textContent=test.actionId;
+      const risk=document.createElement('span');risk.textContent=`· ${test.risk}`;
+      meta.append(action,risk);titleWrap.append(title,meta);
+      const copy=document.createElement('button');copy.type='button';copy.className='btn outline compact';copy.textContent='Copy prompt';copy.dataset.manualShowcaseCopy=test.id;copy.setAttribute('aria-label',`Copy prompt for ${test.title}`);
+      head.append(number,titleWrap,copy);
+      const expected=document.createElement('p');expected.className='manual-showcase-expected';expected.textContent=`Expected: ${test.expected}`;
+      const details=document.createElement('details');details.className='manual-showcase-details';
+      const summary=document.createElement('summary');summary.textContent='View the single prompt and test setup';
+      const prompt=document.createElement('pre');prompt.className='manual-showcase-prompt';prompt.textContent=test.prompt;
+      const context=document.createElement('div');context.className='manual-showcase-context';
+      const before=document.createElement('p');const beforeLabel=document.createElement('strong');beforeLabel.textContent='Before you start: ';before.append(beforeLabel,document.createTextNode(test.preconditions));
+      const after=document.createElement('p');const afterLabel=document.createElement('strong');afterLabel.textContent='Afterward: ';after.append(afterLabel,document.createTextNode(test.cleanup));
+      context.append(before,after);details.append(summary,prompt,context);card.append(head,expected,details);list.append(card);
+    });
+    $('manualShowcaseCount').textContent=`${cases.length} single-action prompts`;
+    $('manualShowcaseStatus').textContent='Copy a prompt, open Falco Copilot and paste it. This showcase does not execute prompts or contribute to Production Qualification.';
+  }
+  async function loadManualShowcase() {
+    try {
+      const response=await fetch('/manual-showcase.json',{cache:'no-store'});
+      if(!response.ok)throw Error(`HTTP ${response.status}`);
+      const payload=await response.json();
+      if(payload?.schemaVersion!==1||!Array.isArray(payload.tests)||payload.tests.length!==10)throw Error('The showcase package must contain exactly ten cases.');
+      const ids=new Set();
+      for(const test of payload.tests){
+        if(!test||typeof test.id!=='string'||ids.has(test.id)||typeof test.title!=='string'||typeof test.actionId!=='string'||typeof test.prompt!=='string'||!test.prompt.trim()||typeof test.expected!=='string'||typeof test.preconditions!=='string'||typeof test.cleanup!=='string'||!['read-only','local-write'].includes(test.risk))throw Error('The showcase package contains an invalid single-action case.');
+        ids.add(test.id);
+      }
+      manualShowcaseCases=payload.tests;renderManualShowcase(manualShowcaseCases);
+    } catch(error) {
+      $('manualShowcaseCount').textContent='Unavailable';
+      $('manualShowcaseStatus').textContent=`Manual Showcase could not be loaded: ${error.message}`;
+    }
   }
   const testLabUi = createTestLabUi({api,sounds,getToken:() => token,getProject:() => managed,
     hasEdits:() => currentManageChanges().changed || Boolean(compiledSections),isBusy:() => Boolean(pollHandle || operationPoll),
@@ -542,6 +588,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   const telemetryFields=['Profile','Sampling','Trace','Invocation','User','Reply','Expiry','Consent','Metrics','Providers','Examples','Actions','Workflows','Knowledge','Errors'];
   function telemetryFromForm(prefix) {
     const profile=$(prefix+'TelemetryProfile').value;
+    if(profile==='full')return {profile:'full',samplingRate:1};
     const read=key=>$(prefix+'Telemetry'+key).checked;
     const debug=profile==='interaction-debug';
     const userMessages=debug&&read('User'),assistantResponses=debug&&read('Reply');
@@ -1069,9 +1116,13 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       if (managed?.name !== item.name) throw new Error('Loaded project does not match the selected Worker.');
       await refreshRemoteWorkers();
       const recovered = data.source === 'remote-reconstructed';
-      const runtimeNote = data.runtimeUpgradeRequired ? ` Its local source uses runtime ${data.localRuntimeVersion}; the deployed runtime is ${data.runtimeVersion}, so review the runtime difference before updating.` : '';
+      const runtimeNote = data.runtimeUpgradeRequired
+        ? data.sourceIntegrity === 'known-legacy'
+          ? ' The deployed Worker matches the exact known official Factory 1.12.31 source. The recovered local project uses the current official runtime template; review this source upgrade before updating.'
+          : ` Its local source uses runtime ${data.localRuntimeVersion}; the deployed runtime is ${data.runtimeVersion}, so review the runtime difference before updating.`
+        : '';
       const secretNote = data.providerSecretConfigured === false ? ' The primary provider secret is not configured; enter a key before deploying updates.' : '';
-      const integrityNote = ['legacy-unverified','versioned-legacy'].includes(data.sourceIntegrity) ? ' The deployed runtime source cannot be compared with an exact historical Factory template, so custom runtime edits cannot be verified as identical; review before updating.' : '';
+      const integrityNote = ['legacy-unverified','versioned-legacy','custom-unverified'].includes(data.sourceIntegrity) ? ' The deployed runtime source cannot be compared with an exact historical Factory template, so custom runtime edits cannot be verified as identical; review before updating.' : '';
       cloudStatus(recovered
         ? `${item.name} was reconstructed from Cloudflare into a new local project. Settings, Knowledge, Actions and Examples were restored. No redeployment happened.${runtimeNote}${secretNote}${integrityNote}`
         : `${item.name} loaded from its existing local source. No redeployment happened.`);
@@ -1482,8 +1533,15 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       $('managedAccount').textContent = project.accountId ? project.accountId.slice(0,6)+'…'+project.accountId.slice(-4) : 'Not set';
       $('manageIdentityName').textContent = project.name;
       const recovery = project.recovery?.source === 'cloudflare' ? project.recovery : null;
+      const recoveryRuntimeNote = recovery?.runtimeUpgradeRequired
+        ? recovery.sourceIntegrity === 'known-legacy'
+          ? ' · known Factory 1.12.31 source → current template'
+          : ` · runtime ${recovery.remoteRuntimeVersion} → ${recovery.localRuntimeVersion}`
+        : '';
+      const recoveryIntegrityNote = recovery && !['manifest-matched','known-legacy'].includes(recovery.sourceIntegrity)
+        ? ' · custom runtime source not fully verifiable' : '';
       const recoveryNote = recovery
-        ? ` · Reconstructed from Cloudflare${recovery.runtimeUpgradeRequired ? ` · runtime ${recovery.remoteRuntimeVersion} → ${recovery.localRuntimeVersion}` : ''}${recovery.sourceIntegrity !== 'manifest-matched' ? ' · custom runtime source not fully verifiable' : ''}${project.providerSecretConfigured === false ? ' · primary API key required before update' : ''}`
+        ? ` · Reconstructed from Cloudflare${recoveryRuntimeNote}${recoveryIntegrityNote}${project.providerSecretConfigured === false ? ' · primary API key required before update' : ''}`
         : '';
       $('manageIdentitySub').textContent = `${project.business} · ${project.provider}${recoveryNote}`;
       if (project.accountId) void refreshCloudflareWorkerDetails(project);
@@ -1901,7 +1959,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('qualificationLiveRerunFailed').disabled=running||(failed+(summary.scenariosInconclusive||0))===0||!managed||managed.name!==run.worker;
 
     const timeline=$('qualificationLiveProviderTimeline');timeline.replaceChildren();
-    const visibleTypes=new Set(['provider_transport_retry_scheduled','provider_retry_wait_started','provider_retry_wait_completed','evaluator_completed','scenario_failed','scenario_retry_scheduled','scenario_wait_started','scenario_wait_completed','scenario_retry_wait_started','scenario_retry_wait_completed','turn_wait_started','turn_wait_completed','quota_wait_started','quota_wait_completed','fallback_delay_started','fallback_delay_completed','provider_cooldown_skipped','conversation_turn_started','conversation_turn_completed','worker_chat_request_started','provider_wait_started','provider_attempt_started','provider_response_received','provider_transport_failed','provider_rate_limited','provider_chat_telemetry','provider_chat_failed','fallback_probe_started','fallback_probe_completed','run_interrupted','run_completed_with_failures']);
+    const visibleTypes=new Set(['provider_transport_retry_scheduled','provider_response_retry_scheduled','provider_retry_wait_started','provider_retry_wait_completed','evaluator_completed','scenario_failed','scenario_retry_scheduled','scenario_wait_started','scenario_wait_completed','scenario_retry_wait_started','scenario_retry_wait_completed','turn_wait_started','turn_wait_completed','quota_wait_started','quota_wait_completed','fallback_delay_started','fallback_delay_completed','provider_cooldown_skipped','conversation_turn_started','conversation_turn_completed','worker_chat_request_started','provider_wait_started','provider_attempt_started','provider_response_received','provider_transport_failed','provider_rate_limited','provider_chat_telemetry','provider_chat_failed','fallback_probe_started','fallback_probe_completed','run_interrupted','run_completed_with_failures']);
     const providerEvents=events.filter(event=>visibleTypes.has(event.type)).slice(-30).reverse();
     $('qualificationLiveProviderListCount').textContent=`${summary.providerAttempts||0} attempts`;
     if(!providerEvents.length){const empty=document.createElement('li');empty.className='live-ops-empty';empty.textContent='Provider activity will appear here as soon as the first request is scheduled.';timeline.append(empty);}
@@ -1910,7 +1968,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       const failed=['scenario_failed','provider_transport_failed','provider_rate_limited','provider_chat_failed','run_interrupted'].includes(event.type)||(event.type==='provider_chat_telemetry'&&event.status==='failure');
       li.dataset.state=failed?'failure':(event.type==='provider_response_received'&&event.status==='success')||(event.type==='provider_chat_telemetry'&&event.status==='success')?'success':'neutral';
       const head=document.createElement('div');const titleNode=document.createElement('strong');const time=document.createElement('time');
-      const labels={provider_transport_retry_scheduled:'Transient provider retry scheduled',provider_retry_wait_started:'Provider retry delay started',provider_retry_wait_completed:'Provider retry delay completed',evaluator_completed:'Independent evaluator verdict',scenario_failed:'Scenario assertion failed',scenario_retry_scheduled:'Scenario retry scheduled',scenario_wait_started:'Scenario cooldown started',scenario_wait_completed:'Scenario cooldown completed',scenario_retry_wait_started:'Scenario retry cooldown started',scenario_retry_wait_completed:'Scenario retry cooldown completed',turn_wait_started:'Turn delay started',turn_wait_completed:'Turn delay completed',quota_wait_started:'Provider Retry-After wait started',quota_wait_completed:'Provider Retry-After wait completed',fallback_delay_started:'Fallback delay started',fallback_delay_completed:'Fallback delay completed',provider_cooldown_skipped:'Fallback tier skipped during provider cooldown',conversation_turn_started:'Conversation turn started',conversation_turn_completed:'Conversation turn completed',worker_chat_request_started:'Worker chat request started',provider_wait_started:'Provider scheduler wait',provider_attempt_started:'Provider HTTP attempt started',provider_response_received:'Provider HTTP response received',provider_transport_failed:'Provider transport failed',provider_rate_limited:'Provider rate limited',provider_chat_telemetry:'Worker chat telemetry',provider_chat_failed:'Provider failure summary',fallback_probe_started:'Fallback probe started',fallback_probe_completed:'Fallback probe completed',run_interrupted:'Qualification interrupted'};
+      const labels={provider_transport_retry_scheduled:'Transient provider retry scheduled',provider_response_retry_scheduled:'Invalid model response retry scheduled',provider_retry_wait_started:'Provider retry delay started',provider_retry_wait_completed:'Provider retry delay completed',evaluator_completed:'Independent evaluator verdict',scenario_failed:'Scenario assertion failed',scenario_retry_scheduled:'Scenario retry scheduled',scenario_wait_started:'Scenario cooldown started',scenario_wait_completed:'Scenario cooldown completed',scenario_retry_wait_started:'Scenario retry cooldown started',scenario_retry_wait_completed:'Scenario retry cooldown completed',turn_wait_started:'Turn delay started',turn_wait_completed:'Turn delay completed',quota_wait_started:'Provider Retry-After wait started',quota_wait_completed:'Provider Retry-After wait completed',fallback_delay_started:'Fallback delay started',fallback_delay_completed:'Fallback delay completed',provider_cooldown_skipped:'Fallback tier skipped during provider cooldown',conversation_turn_started:'Conversation turn started',conversation_turn_completed:'Conversation turn completed',worker_chat_request_started:'Worker chat request started',provider_wait_started:'Provider scheduler wait',provider_attempt_started:'Provider HTTP attempt started',provider_response_received:'Provider HTTP response received',provider_transport_failed:'Provider transport failed',provider_rate_limited:'Provider rate limited',provider_chat_telemetry:'Worker chat telemetry',provider_chat_failed:'Provider failure summary',fallback_probe_started:'Fallback probe started',fallback_probe_completed:'Fallback probe completed',run_interrupted:'Qualification interrupted'};
       titleNode.textContent=labels[event.type]||event.type;time.textContent=event.at?new Date(event.at).toLocaleTimeString():'';head.append(titleNode,time);li.append(head);
       const details=[];
       if(event.provider)details.push(event.provider);
@@ -2259,7 +2317,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   async function loadTelemetryPage(next=false){
     if(!managed||telemetryBusy)return;
     const project=managed;
-    if(!next){resetTelemetryExplorer();const hours=Number($('telemetryHours').value);if(!Number.isFinite(hours)||hours<1||hours>168)throw Error('Choose 1–168 hours.');const to=Date.now();const includeContent=$('telemetryContent').checked;if(includeContent&&!window.confirm('Include previously captured conversation content? Review privacy and redact before sharing.'))return;telemetryTarget={revision:project.revision,confirmName:project.name,accountId:project.accountId,from:to-hours*3600000,to,includeContent};}
+    if(!next){resetTelemetryExplorer();const hours=Number($('telemetryHours').value);if(!Number.isFinite(hours)||hours<1||hours>168)throw Error('Choose 1–168 hours.');const to=Date.now();const includeContent=$('telemetryContent').checked;if(includeContent&&!window.confirm('Include captured conversations and complete provider payloads? Restrict access to this export and review it before sharing.'))return;telemetryTarget={revision:project.revision,confirmName:project.name,accountId:project.accountId,from:to-hours*3600000,to,includeContent};}
     if(!telemetryTarget||telemetryTarget.revision!==project.revision)return;
     telemetryBusy=true;$('telemetryQuery').disabled=true;$('telemetryNext').disabled=true;
     try{const page=await api(projectRoute('telemetry'),{method:'POST',data:{...telemetryTarget,...(next&&telemetryPage?.nextOffset?{offset:telemetryPage.nextOffset}:{})}});if(managed!==project)return;telemetryPage=page;for(const e of page.events)telemetryEvents.set(e.eventId||e.requestId,e);$('telemetryStatus').textContent=`${telemetryEvents.size} unique Falco events loaded. ${page.matchedRows} upstream rows on last page. ${page.notice}`;$('telemetryOutput').textContent=JSON.stringify([...telemetryEvents.values()].slice(-100),null,2);$('telemetryExport').disabled=false;$('telemetryNext').disabled=!page.nextOffset||telemetryEvents.size>=10000;}
@@ -2972,6 +3030,22 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       $('soundLabel').textContent = sounds.enabled ? 'Sounds on' : 'Sounds off';
     };
     renderSoundPreference();
+    $('manualShowcaseList').addEventListener('click',async event=>{
+      const button=event.target.closest('button[data-manual-showcase-copy]');
+      if(!button)return;
+      const test=manualShowcaseCases.find(item=>item.id===button.dataset.manualShowcaseCopy);
+      if(!test)return;
+      try{
+        if(!navigator.clipboard?.writeText)throw Error('Clipboard access is unavailable.');
+        await navigator.clipboard.writeText(test.prompt);
+        $('manualShowcaseStatus').textContent=`Copied “${test.title}”. Open Falco Copilot and paste the prompt to run this one-action demonstration.`;
+        button.textContent='Copied';
+      }catch{
+        const details=button.closest('.manual-showcase-card')?.querySelector('.manual-showcase-details');
+        if(details)details.open=true;
+        $('manualShowcaseStatus').textContent='Clipboard access is unavailable. Expand the test, select its prompt and copy it manually.';
+      }
+    });
     for (const button of document.querySelectorAll('[data-dismiss-alert]')) {
       button.addEventListener('click', () => {
         const alert = $(button.dataset.dismissAlert);
@@ -3133,7 +3207,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('saveDeploy').addEventListener('click', () => void startManageJob('update'));
     $('saveWelcomeMessage').addEventListener('click', () => void saveWelcomeMessage().catch(error => { $('welcomeMessageStatus').textContent=error.message; }));
     $('knowledgeMode').addEventListener('change', updateSummary);
-    for(const prefix of ['create','manage'])for(const field of telemetryFields)$(prefix+'Telemetry'+field).addEventListener('change',()=>{if(prefix==='create')$('createTelemetryProfile').dataset.edited='true';if(field==='Profile'){const profile=$(prefix+'TelemetryProfile').value;const detailed=['detailed','interaction-debug'].includes(profile);for(const k of ['Trace','Examples','Actions','Workflows','Knowledge'])$(prefix+'Telemetry'+k).checked=detailed;for(const k of ['Metrics','Providers','Errors'])$(prefix+'Telemetry'+k).checked=profile!=='off';for(const k of ['User','Reply','Consent','Invocation'])$(prefix+'Telemetry'+k).checked=false;}if(prefix==='manage')updateManageSettingsStatus();});
+    for(const prefix of ['create','manage'])for(const field of telemetryFields)$(prefix+'Telemetry'+field).addEventListener('change',()=>{if(prefix==='create')$('createTelemetryProfile').dataset.edited='true';if(field==='Profile'){const profile=$(prefix+'TelemetryProfile').value;const detailed=['detailed','interaction-debug','full'].includes(profile);for(const k of ['Trace','Examples','Actions','Workflows','Knowledge'])$(prefix+'Telemetry'+k).checked=detailed;for(const k of ['Metrics','Providers','Errors'])$(prefix+'Telemetry'+k).checked=profile!=='off';for(const k of ['User','Reply','Invocation'])$(prefix+'Telemetry'+k).checked=profile==='full';$(prefix+'TelemetryConsent').checked=false;if(profile==='full')$(prefix+'TelemetrySampling').value=100;}if(prefix==='manage')updateManageSettingsStatus();});
     $('upgradeDiagnostics').addEventListener('click', () => void startManageJob('upgrade-runtime'));
     $('validateLocalBundle').addEventListener('click', () => void startManageJob('validate-bundle'));
     $('enableKvKnowledge').addEventListener('click', () => void startManageJob('enable-kv'));
@@ -3624,6 +3698,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   async function init() {
     initializeSidePanels();
     listen();
+    void loadManualShowcase();
     intro.start();
     selectedProviderChanged({ clearKey: false });
     updateSummary();

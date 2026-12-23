@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "specVersion": "1.0.0",
+  "worker": "falco-studio-copilot",
+  "endpoint": "https://falco-studio-copilot.gtl-ai.workers.dev/chat",
+  "actionProtocolVersion": 3,
+  "generatedAt": "2026-12-02T12:20:54.416Z",
+  "generationSource": "Falco Factory v1.11.4 live-evaluation extension; all 18 canonical use cases have real-model reasoning scenarios with simulated action results and no side effects.",
+  "actionManifestFingerprint": "033b40b41168d82ece6f857ea8d6677f721656c0cf2a1b783c581472d09740c8",
+  "actionCount": 14,
+  "liveTargets": [
+    {
+      "name": "production",
+      "environment": "production",
+      "endpoint": "https://falco-studio-copilot.gtl-ai.workers.dev/chat"
+    }
+  ],
+  "policy": {
+    "automaticExecution": false,
+    "liveEvaluationsRequireExplicitAuthorization": true,
+    "maxWorkflowSteps": 5,
+    "defaultTestLevels": [
+      "contract",
+      "simulation"
+    ],
+    "liveTargetPolicy": "explicit_production_opt_in",
+    "liveEvaluationMode": "real_model_with_simulated_action_results",
+    "liveEvaluationSideEffectsAllowed": false,
+    "liveEvaluationUseCaseCount": 18,
+    "allowProductionLiveEvaluations": true
+  }
+}

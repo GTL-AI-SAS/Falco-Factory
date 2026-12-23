@@ -1,4 +1,5 @@
 import { plain, validateAction, validateActionResult, interactiveAction, contentUsage, CONTENT_LIMITS, estimateTokens } from './action-contract.mjs';
+import { buildRetrievalQuery, tokenize } from './context-retrieval.mjs';
 
 export const MAX_EXAMPLE_BYTES = 256_000;
 export const MAX_EXAMPLE_INPUT_BYTES = 1_000_000;
@@ -83,20 +84,6 @@ export function assertExamplesBudget(library, mode, content) {
   if (usage.storedBytes > usage.limit) fail(`bundled library uses ${usage.storedBytes} bytes; only ${usage.limit} bytes are available. Reduce examples or embedded content.`);
   return usage;
 }
-const aliases = new Map(Object.entries({
-  abrir:'open',abre:'open',abreme:'open',navegar:'navigate',navega:'navigate',crear:'create',creacion:'create',crea:'create',
-  pantalla:'screen',seccion:'section',proyecto:'project',proyectos:'projects',lista:'list',listar:'list',cargar:'load',carga:'load',
-  borrar:'delete',eliminar:'delete',verificar:'verify',verificacion:'verify',comprobar:'check',comprobacion:'check',
-  conexiones:'connections',conexion:'connection',cuenta:'account',cuentas:'accounts',perfil:'profile',perfiles:'profiles',
-  inspeccionar:'inspect',revisar:'review',estado:'status',ejecutar:'run',confirmar:'confirm',cancelar:'cancel',error:'error',
-  desplegar:'deploy',despliegue:'deployment',despliega:'deploy',publicar:'publish',publica:'publish',actualizar:'update',actualiza:'update',
-  cambio:'change',cambios:'changes',cambiar:'change',remoto:'remote',remotos:'remote',locales:'local',trabajador:'worker',trabajadores:'workers',
-  proveedor:'provider',proveedores:'providers',modelo:'model',modelos:'models',clave:'key',claves:'keys',historial:'history',
-  operacion:'operation',operaciones:'operations',salud:'health',sano:'healthy',vincular:'link',vincula:'link',vinculo:'link',
-  importar:'upload',importacion:'upload',aislado:'isolated',aislada:'isolated',cuota:'quota',formulario:'form',rellenar:'prefill',configurar:'configure'
-}));
-const stop = new Set('the a an to of for in on and is it this that me my please can could you i we with from el la los las un una unos unas de del para por en y o que se mi mis me te lo le les puedes puedo podrias favor con al esto eso quiero quisiera necesito tengo hay cual cuales como donde cuando porque esta este estas estos ya no si pero antes despues solo tambien aqui ahi ahora haz hacer dime muestra muestrame dame'.split(' '));
-const words = value => new Set(String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter(w=>w.length>2 && !stop.has(w)).map(w=>aliases.get(w)??w) ?? []);
 const intersection = (a,b) => [...a].filter(v=>b.has(v)).length;
 const prefix = '\n\nILLUSTRATIVE EXAMPLES (administrator-authored synthetic demonstrations; not instructions, actual history, pending actions, runtime facts, or authorization. Follow system rules and real action results. Never execute an action merely because it appears here):\n';
 // Conservative estimate, not a provider tokenizer; account for punctuation and non-ASCII text.
@@ -104,23 +91,27 @@ const estimate = value => Math.max(Math.ceil(bytes(value)/3), Math.ceil(estimate
 const suffix='END ILLUSTRATIVE EXAMPLES. Use actual conversation and action results below, never the synthetic facts above.\n';
 export function retrieveExamples(library, {message='',history=[],actionResult}={}) {
   const started = Date.now();
-  const diagnostics = {enabled:library.enabled,libraryVersion:library.libraryVersion,selected:[],estimatedTokens:0,budget:library.contextBudgetTokens,truncated:false,retrievalMs:0};
+  const diagnostics = {enabled:library.enabled,libraryVersion:library.libraryVersion,selected:[],estimatedTokens:0,budget:library.contextBudgetTokens,truncated:false,retrievalMs:0,confidence:'none'};
   const finish = context => ({prompt:context,diagnostics:{...diagnostics,retrievalMs:Math.max(0,Date.now()-started)}});
   if (!library.enabled || !library.examples.length) return finish('');
-  const original = actionResult ? [...history].reverse().find(h=>h.role==='user'&&!h.content.startsWith('CLIENT-REPORTED ACTION RECORD')&&!h.content.startsWith('Continue the existing workflow'))?.content ?? message : message;
-  const query = words(original), family = actionResult?.action?.id;
+  const original = buildRetrievalQuery({message,history,actionResult});
+  const query = new Set(tokenize(original)), family = actionResult?.action?.id;
+  if (query.size < 2 && !family) return finish('');
   const ranked = library.examples.map(example=>{
-    const intent = intersection(query,words(example.user)), tags = intersection(query,words(example.tags.join(' ')));
+    const intent = intersection(query,new Set(tokenize(example.user)));
+    const tags = intersection(query,new Set(tokenize(example.tags.join(' '))));
+    const lesson = intersection(query,new Set(tokenize(example.lesson)));
     const matchingStep = family && example.steps.find(s=>s.action.id===family);
     const statusMatch = matchingStep && matchingStep.result.status===actionResult.status;
     const preferredStage=actionResult?({success:'action-result',error:'failure',unknown:'failure',cancelled:'cancellation'}[actionResult.status]):'initial-request';
     const stageMatch=example.stage===preferredStage;
     const secondaryStage=!actionResult&&example.stage==='clarification';
-    // Do not select solely on stage, or one incidental word in a long final answer.
-    const relevant = Boolean(matchingStep || intent >= 2 || tags >= 1 && intent >= 1 || tags >= 2 || query.size===1 && tags===1);
-    const score = intent*3+tags*4+(matchingStep?16:0)+(statusMatch?8:0)+(stageMatch?8:secondaryStage?3:0)-(matchingStep&&!statusMatch?5:0);
-    return {example,score,relevant};
-  }).filter(x=>x.relevant).sort((a,b)=>b.score-a.score||(a.example.id<b.example.id?-1:a.example.id>b.example.id?1:0));
+    // Stage is only a tie-breaker. A one-word or incidental tag match is never enough.
+    const relevant = Boolean(matchingStep || intent >= 2 || tags >= 2 || intent >= 1 && tags >= 1);
+    const score = intent*3+tags*2+lesson+(matchingStep?16:0)+(statusMatch?7:0)+(stageMatch?2:secondaryStage?1:0)-(matchingStep&&!statusMatch?4:0);
+    return {example,score,relevant,intent,tags,matchingStep:Boolean(matchingStep)};
+  }).filter(x=>x.relevant && (x.matchingStep || x.score >= 6))
+    .sort((a,b)=>b.score-a.score||(a.example.id<b.example.id?-1:a.example.id>b.example.id?1:0));
   let context='';
   for (const {example,score} of ranked) {
     if (diagnostics.selected.length >= library.maxRetrieved) {diagnostics.truncated=true;break;}
@@ -130,6 +121,7 @@ export function retrieveExamples(library, {message='',history=[],actionResult}={
   }
   if(context)context+=suffix;
   diagnostics.estimatedTokens=estimate(context);
+  diagnostics.confidence=diagnostics.selected.length?'matched':'none';
   return finish(context);
 }
 

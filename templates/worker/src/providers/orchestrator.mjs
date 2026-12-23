@@ -180,24 +180,31 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
     const attemptEnv = fallback
       ? { ...env, PROVIDER:provider, MODEL:model, [PROVIDER_KEYS[provider]]:apiKey }
       : env;
-    const attemptUsage = { input:0, output:0, known:false };
+    const attemptUsage = { input:0, output:0, known:false, requests:[] };
     const report = metrics => {
-      if (Number.isSafeInteger(metrics?.input) && Number.isSafeInteger(metrics?.output)) {
+      if (Number.isSafeInteger(metrics?.input) && Number.isSafeInteger(metrics?.output) &&
+          metrics.input >= 0 && metrics.output >= 0) {
         attemptUsage.input += metrics.input;
         attemptUsage.output += metrics.output;
         attemptUsage.known = true;
+        attemptUsage.requests.push({
+          requestKind:['initial','schema_repair'].includes(metrics.requestKind) ? metrics.requestKind : 'provider_request',
+          input:metrics.input, output:metrics.output,
+          ...(Number.isSafeInteger(metrics.promptTokensEstimate)&&metrics.promptTokensEstimate>=0
+            ? {estimatedPromptTokens:metrics.promptTokensEstimate} : {})
+        });
       }
       context.report?.(metrics);
     };
     const attemptId = providerAttemptId();
     try {
       const value = await bounded(attemptSignal => run({ ...context, env:attemptEnv, timeoutMs,
-        signal:attemptSignal, report }),timeoutMs,signal);
+        signal:attemptSignal, report, attemptId }),timeoutMs,signal);
       attempts.push({ ...(attemptId?{attemptId}:{}), provider, model, fallback, tier,
         status:'success', retryable:false, durationMs:Math.max(0,now()-attemptStarted),
         ...(context?.proposalRepairState?.attempted===true?{repairAttempted:true,
           ...(context.proposalRepairState.validation?{repairValidation:context.proposalRepairState.validation}:{})}:{}),
-        ...metadata, ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output}}:{}) });
+        ...metadata, ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output},requests:attemptUsage.requests}:{}) });
       return value;
     } catch (error) {
       attempts.push({ ...(attemptId?{attemptId}:{}), provider, model, fallback, tier,
@@ -212,10 +219,22 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
         ...(error instanceof ProviderError&&error.retryAfter?{retryAfterSeconds:error.retryAfter}:{}),
         ...(error instanceof ProviderError&&error.quotaType?{quotaType:error.quotaType}:{}),
         durationMs:Math.max(0,now()-attemptStarted), ...metadata,
-        ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output}}:{}) });
+        ...(attemptUsage.known?{usage:{input:attemptUsage.input,output:attemptUsage.output},requests:attemptUsage.requests}:{}) });
       throw error;
     }
   }
+
+  const usageSummary = () => {
+    const known = attempts.filter(attempt=>attempt.usage);
+    if (!known.length) return { providerRequestCount:attempts.reduce((sum,attempt)=>sum+(attempt.requests?.length??0),0) };
+    return {
+      providerRequestCount:attempts.reduce((sum,attempt)=>sum+(attempt.requests?.length??0),0),
+      usage:{
+        input:known.reduce((sum,attempt)=>sum+attempt.usage.input,0),
+        output:known.reduce((sum,attempt)=>sum+attempt.usage.output,0)
+      }
+    };
+  };
 
   const primaryProvider = env.PROVIDER;
   const primaryModel = env.MODEL;
@@ -224,7 +243,7 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
     return { value, diagnostics:{
       ...metadata, primaryProvider, primaryModel, finalProvider:primaryProvider,
       fallbackEnabled:config.enabled, fallbackCount:config.entries.length,
-      fallbackAttempted:false, fallbackUsed:false, attempts,
+      fallbackAttempted:false, fallbackUsed:false, attempts, ...usageSummary(),
       totalDurationMs:Math.max(0,now()-startedAt),
     } };
   } catch (primaryError) {
@@ -240,7 +259,7 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
       const diagnostics = { ...base,
         ...(config.enabled&&!config.valid?{fallbackSkipped:'invalid_configuration'}:{}),
         ...(config.enabled&&config.valid&&!config.credentialConfigured?{fallbackSkipped:'missing_credential'}:{}),
-        attempts,totalDurationMs:Math.max(0,now()-startedAt) };
+        attempts,...usageSummary(),totalDurationMs:Math.max(0,now()-startedAt) };
       if (lastError && typeof lastError === 'object') lastError.fallbackDiagnostics = diagnostics;
       throw lastError;
     }
@@ -257,7 +276,7 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
           const reason = authorization?.reason === 'budget_exhausted' ? 'provider_budget_exhausted'
             : authorization?.reason === 'provider_circuit_open' ? 'provider_circuit_open' : 'provider_budget_unavailable';
           const diagnostics = { ...base, fallbackAttempted, fallbackUsed:false, fallbackSkipped:reason,
-            attempts,totalDurationMs:Math.max(0,now()-startedAt) };
+            attempts,...usageSummary(),totalDurationMs:Math.max(0,now()-startedAt) };
           if (lastError && typeof lastError === 'object') lastError.fallbackDiagnostics = diagnostics;
           throw lastError;
         }
@@ -275,7 +294,7 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
         return { value, diagnostics:{
           ...base, finalProvider:entry.provider, fallbackAttempted:true, fallbackUsed:true,
           fallbackTier:index+1, fallbackProvider:entry.provider, fallbackModel:entry.model,
-          attempts,totalDurationMs:Math.max(0,now()-startedAt),
+          attempts,...usageSummary(),totalDurationMs:Math.max(0,now()-startedAt),
         } };
       } catch (fallbackError) {
         lastError = fallbackError;
@@ -288,7 +307,7 @@ export async function runWithFallback({ env, context, run, signal, beforeFallbac
       fallbackProvider:lastFallbackAttempt?.provider ?? null,
       fallbackModel:lastFallbackAttempt?.model ?? null,
       fallbackErrorCode:lastError instanceof ProviderError ? lastError.code : 'provider_error',
-      attempts,totalDurationMs:Math.max(0,now()-startedAt) };
+      attempts,...usageSummary(),totalDurationMs:Math.max(0,now()-startedAt) };
     if (lastError && typeof lastError === 'object') lastError.fallbackDiagnostics = diagnostics;
     throw lastError;
   }

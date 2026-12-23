@@ -5,6 +5,7 @@
 - [Install and upgrade](../INSTALL.md)
 - [Coding agent instructions](../AGENTS.md)
 - [Repository structure and migration](REPOSITORY_STRUCTURE.md)
+- [Context optimization architecture (Worker 1.15.0)](architecture/CONTEXT_OPTIMIZATION.md)
 - [Cloudflare connections](guides/CLOUDFLARE_CONNECTIONS.md)
 - [Test Lab](guides/TEST_LAB.md)
 - [Studio diagnostics and raw process output](guides/STUDIO_DIAGNOSTICS.md)
@@ -19,7 +20,8 @@
 - [Integration architecture](copilot/FALCO_STUDIO_COPILOT.md)
 - [Product specification v1.0 (draft)](copilot/FALCO_STUDIO_COPILOT_PRODUCT_SPEC_v1.0.md)
 - [Live QA implementation](copilot/FALCO_STUDIO_COPILOT_LIVE_QA_IMPLEMENTATION.md)
-- [Configuration and Examples](../copilot/README.md)
+- [Canonical authoring inputs](../copilot/README.md)
+- [Versioned import-ready configuration package](../falco_configuration/README.md)
 - [Confirmation recovery report](copilot/status/COPILOT_CONFIRMATION_ROOT_CAUSE_2026-12-03.md)
 - [Examples experiment plan](copilot/status/COPILOT_EXAMPLES_EXPERIMENT_PLAN_2026-12-03.md)
 - [Manual acceptance status snapshot (2026-12-04)](copilot/status/COPILOT_MANUAL_ACCEPTANCE_2026-12-04.md)
@@ -37,11 +39,22 @@
 - [QA architecture](qa/FALCO_QA.md)
 - [Use-case discovery](qa/FALCO_USE_CASE_DISCOVERY.md)
 - [QA package index](../falco-qa/README.md)
+- [Backend and test path migration map](architecture/DOMAIN_PATH_MIGRATION.md)
 - [Knowledge architecture ADR](architecture/GTL_AI_Falco_Knowledge_Architecture_ADR_001.md)
 - [Remote project rehydration](architecture/REMOTE_PROJECT_RECOVERY.md)
 - [Portable Integration Kit](../frontend-kit-template/README.md)
 
 ## Current releases
+
+- [Release AY — Live AI model-failure recovery](releases/RELEASE_1.12.47.md)
+- [Release AX — Remote Examples recovery compatibility](releases/RELEASE_1.12.46.md)
+- [Release AW — Live AI retry and recovery reliability](releases/RELEASE_1.12.45.md)
+- [Release AV — Separate Manual Showcase and qualification repair](releases/RELEASE_1.12.44.md)
+- [Release AU candidate — Full Fidelity interaction evidence](releases/RELEASE_1.12.43.md)
+- [Release AT — Studio boot dependency fix](releases/RELEASE_1.12.42.md)
+
+- [Release AS — Factory 1.12.41: Deterministic context optimization and Worker runtime 1.15.0](releases/RELEASE_1.12.41.md)
+- [Release AR — Factory 1.12.40: Safe remote project recovery for generated source manifests](releases/RELEASE_1.12.40.md)
 
 - [Release AQ — Factory 1.12.39: Expandable manual acceptance instructions](releases/RELEASE_1.12.39.md)
 - [Release AQ implementation report](releases/IMPLEMENTATION_REPORT_1.12.39.md)
@@ -103,6 +116,8 @@
 - [Version-specific upgrades](upgrades/)
 - [Legacy patch instructions](archive/legacy-patches/README.md) (not current)
 - [Archived QA snapshots and reports](../falco-qa/archive/README.md)
+- [Recovered Copilot configuration snapshots](archive/copilot-configurations/1.2.1-recovered/ARCHIVE_NOTES.md)
+- [Historical release candidates](archive/release-candidates/README.md)
 
 - [Release I — Factory 1.12.5](releases/RELEASE_I.md)
 - [Release K — Factory 1.12.7](releases/RELEASE_K.md)

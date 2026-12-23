@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "title": "Falco Studio Copilot — Manual Showcase",
+  "description": "Ten independent, single-prompt demonstrations. Each prompt is designed to trigger exactly one registered Studio action. This showcase is separate from Production Qualification and never contributes acceptance evidence.",
+  "tests": [
+    {
+      "id": "MAN-01-NAVIGATE-WORKSPACE",
+      "title": "Navigate workspace",
+      "actionId": "studio.navigate",
+      "prompt": "Current Studio workspace: Create. Open the Manage workspace only. Do not inspect projects, run tests, change settings, or perform any other action.",
+      "expected": "Studio navigates to Manage and makes the Manage workspace visible. Exactly one action is executed: studio.navigate. No project, configuration, test, or Cloudflare resource is changed.",
+      "preconditions": "Falco Studio is open and the Copilot widget is available.",
+      "cleanup": "None. Leave Studio in Manage or return to the preferred workspace manually.",
+      "risk": "read-only"
+    },
+    {
+      "id": "MAN-02-LIST-CONNECTIONS",
+      "title": "List Cloudflare connections",
+      "actionId": "studio.connections.list",
+      "prompt": "Current Studio workspace: Cloudflare Connections. Show the configured Cloudflare connections and Wrangler profiles, including their safe availability and verification status. Do not verify, switch, add, edit, or remove a connection. Do not reveal credentials.",
+      "expected": "Falco lists the configured connections and Wrangler profiles with safe status information. Exactly one action is executed: studio.connections.list. No connection or credential is changed or exposed.",
+      "preconditions": "At least one Cloudflare/Wrangler connection is configured locally. Studio is open.",
+      "cleanup": "None. Read-only inspection.",
+      "risk": "read-only"
+    },
+    {
+      "id": "MAN-03-VERIFY-SELECTED-CONNECTION",
+      "title": "Verify selected connection",
+      "actionId": "studio.connections.verify",
+      "prompt": "Current Studio workspace: Cloudflare Connections. A Cloudflare account and connection are already selected in Studio. Verify only the currently selected connection for the account shown in the Studio context. Report whether it is connected and whether Workers read access passed. Do not list connections first, switch profiles, switch accounts, or reveal credentials.",
+      "expected": "Falco verifies the already-selected connection and reports its connection status and Workers read-access result. Exactly one action is executed: studio.connections.verify. It does not list or switch connections and does not expose secrets.",
+      "preconditions": "A Cloudflare account and Wrangler connection are selected in Studio, and the account ID is available in the current UI context.",
+      "cleanup": "None. Verification is read-only.",
+      "risk": "read-only"
+    },
+    {
+      "id": "MAN-04-LIST-LOCAL-PROJECTS",
+      "title": "List local projects",
+      "actionId": "studio.projects.list",
+      "prompt": "Current Studio workspace: Manage Workers. List the Falco projects already stored locally in this Factory installation. Do not inspect an individual project or make a Cloudflare request.",
+      "expected": "Falco displays the local project inventory and identifies the available project folders. Exactly one action is executed: studio.projects.list. No remote request or local/remote modification occurs.",
+      "preconditions": "At least one local Falco project exists in this Factory installation.",
+      "cleanup": "None. Read-only local inventory.",
+      "risk": "read-only"
+    },
+    {
+      "id": "MAN-05-INSPECT-LOCAL-PROJECT",
+      "title": "Inspect local project",
+      "actionId": "studio.project.inspect",
+      "prompt": "Current Studio workspace: Manage Workers. The local QA project folder falco-example exists. Inspect only falco-example and summarize its Worker name, provider, model, and Knowledge mode. Do not reveal Knowledge contents, environment variables, credentials, or inspect its remote state.",
+      "expected": "Falco accurately reports the local project's identity, provider, model, and Knowledge mode while keeping Knowledge contents and secrets hidden. Exactly one action is executed: studio.project.inspect. No remote request or modification occurs.",
+      "preconditions": "A local QA project named falco-example exists.",
+      "cleanup": "None. Read-only local inspection.",
+      "risk": "read-only"
+    },
+    {
+      "id": "MAN-06-DISCOVER-REMOTE-WORKERS",
+      "title": "Discover remote Workers",
+      "actionId": "studio.workers.discover",
+      "prompt": "Current Studio workspace: Manage Workers. The Cloudflare account is already selected and its connection is verified. Discover the Falco Workers in that selected account. Report the Worker names and whether the inventory is complete. Do not inspect, load, deploy, update, or modify any Worker.",
+      "expected": "Falco discovers the remote Falco Worker inventory in the already-selected account, reports the names and completeness status, and does not inspect or change any Worker. Exactly one action is executed: studio.workers.discover.",
+      "preconditions": "A Cloudflare account is selected in Studio and its connection has been verified. A QA Falco Worker is available in that account.",
+      "cleanup": "None. Remote inventory discovery is read-only.",
+      "risk": "read-only"
+    },
+    {
+      "id": "MAN-07-INSPECT-REMOTE-WORKER",
+      "title": "Inspect remote Worker",
+      "actionId": "studio.worker.inspect",
+      "prompt": "Current Studio workspace: Manage Workers. The remote QA Worker falco-example has already been discovered in the selected Cloudflare account. Inspect only falco-example. Report its health, runtime version, active deployment version, endpoint, and a redacted bindings summary. Never reveal binding values or secrets. Do not load or modify the Worker.",
+      "expected": "Falco reports the remote Worker's health, runtime, active version, endpoint, and redacted bindings accurately. Exactly one action is executed: studio.worker.inspect. No remote or local state is changed and no secret values are exposed.",
+      "preconditions": "A QA Worker named falco-example has been discovered in the currently selected Cloudflare account.",
+      "cleanup": "None. Remote inspection is read-only.",
+      "risk": "read-only"
+    },
+    {
+      "id": "MAN-08-LOAD-REMOTE-WORKER-LOCALLY",
+      "title": "Load Worker locally",
+      "actionId": "studio.worker.load",
+      "prompt": "Current Studio workspace: Manage Workers. The remote QA Worker falco-example has already been discovered and inspected in the selected Cloudflare account. Link falco-example into this Factory installation as a local project. Ask for the normal confirmation before linking. I authorize linking the local copy only; do not deploy, update, or otherwise change the remote Cloudflare Worker.",
+      "expected": "After explicit confirmation, Falco creates or links the local project copy for falco-example. Exactly one action is executed: studio.worker.load. The remote Worker remains unchanged. If confirmation is declined, the operation is cancelled with no side effects.",
+      "preconditions": "A disposable QA Worker named falco-example exists remotely, has been discovered and inspected, and the intended Cloudflare account is selected.",
+      "cleanup": "Keep the local QA copy for subsequent manual tests, or remove only the local copy after the showcase. Preserve the remote Worker.",
+      "risk": "local-write"
+    },
+    {
+      "id": "MAN-09-CONFIGURE-CREATE-FORM",
+      "title": "Configure Create form",
+      "actionId": "studio.create.configure",
+      "prompt": "Current Studio workspace: Create. The Create form is already open and the local Gemini provider key and model catalog are configured. Populate the form for a disposable QA Falco named falco-manual-showcase using Gemini and model gemini-2.5-flash, with business/project label GTL AI QA. Fill the form only. Do not generate files, navigate elsewhere, or deploy.",
+      "expected": "Falco fills the requested Worker name, business/project label, provider, and model in the already-open Create form. Exactly one action is executed: studio.create.configure. No files are generated and nothing is deployed.",
+      "preconditions": "The Create workspace is already open. Gemini credentials are configured locally and gemini-2.5-flash is available in the model catalog.",
+      "cleanup": "Discard the unsaved QA draft after the showcase, or leave it available for a later manual test. Do not generate or deploy it.",
+      "risk": "local-write"
+    },
+    {
+      "id": "MAN-10-SEMANTIC-UI-NAVIGATION",
+      "title": "Semantic UI navigation",
+      "actionId": "studio.ui.navigate_to",
+      "prompt": "Current Studio workspace: Manage Workers. Use Copilot's semantic UI navigation to find the visible section titled Releases, backups & operations and bring that section into view. Expand it if necessary. Do not restore, deploy, delete, or run anything.",
+      "expected": "Falco identifies the requested UI landmark, navigates to it, and expands the section if required. Exactly one action is executed: studio.ui.navigate_to. No operation, project, or Cloudflare resource is changed.",
+      "preconditions": "Falco Studio is open in Manage Workers and the Releases, backups & operations section is available in the current UI.",
+      "cleanup": "None. Leave the section open or return to the preferred workspace manually.",
+      "risk": "read-only"
+    }
+  ]
+}

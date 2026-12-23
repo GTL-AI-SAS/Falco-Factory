@@ -263,7 +263,7 @@ test('real Worker endpoint gates old clients, validates feedback before the prov
     const modern=await(await post({actionProtocol:2})).json();assert.deepEqual(modern.action,action);assert.deepEqual(modern.actionDefinition,actions[1]);assert.match(modern.actionRequestId,/^[a-f0-9-]{36}$/);
     const prior=providerCalls;assert.equal((await post({actionProtocol:2,actionResult:{...result(),data:{secret:'PRIVATE'}}})).status,400);assert.equal(providerCalls,prior);
     const feedback=await(await post({actionProtocol:2,actionResult:result()})).json();assert.equal(feedback.action,undefined);
-    const continued=await(await post({actionProtocol:3,actionResult:result()})).json();assert.deepEqual(continued.action,action);assert.match(continued.actionRequestId,/^[a-f0-9-]{36}$/);
+    const continued=await(await post({actionProtocol:3,actionResult:result()})).json();assert.equal(continued.action,undefined);assert.equal(continued.actionRequestId,undefined);
     const stopped=await(await post({actionProtocol:3,actionResult:{...result(),status:'unknown'}})).json();assert.equal(stopped.action,undefined);
   } finally {globalThis.fetch=originalFetch;}
 });

@@ -1,0 +1,32 @@
+# Factory 1.12.43 / Worker 1.16.0 — Full Fidelity candidate
+
+## Goal
+
+Cloudflare Workers Observability is the canonical short-term interaction evidence stream for Falco qualification: user-visible inputs/outputs and actual model wire inputs/outputs, correlated with provider usage and runtime/configuration identity. The existing `falco_chat` metrics event remains backward compatible. There is no separate database or deployment requirement for ordinary-sized evidence.
+
+## What is new
+
+- `full` profile: 100% configured head sampling, all capture flags enabled, no debug expiry. Default on newly generated projects when observability is not explicitly disabled or overridden. Legacy profiles remain supported. Existing projects retain their explicit saved settings until upgraded and explicitly switched; recovery must preserve the remote baseline.
+- `falco_interaction_chunk` (schema 2): exact application content in ordered, bounded chunks with unique event/document/request IDs, runtime/configuration identity, and provider attempt/request IDs as applicable. Strings are reconstructed by sorting `chunkIndex` within `documentId` and concatenating `content`. `textLength` counts UTF-16 code units. Provider wire bodies are captured from the actual HTTP request options; provider response bodies are captured before provider-specific parsing, including errors and malformed completions. No transport headers or URLs are captured.
+- Document kinds: `user_request`, `context_assembly`, `provider_request`, `provider_response`, `provider_usage`, `provider_transport_failure`, `client_action_result`, `assistant_response`, `interaction_manifest`. `provider_usage` preserves the provider's raw usage object, including cached/reasoning counters when reported; aggregate usage remains in the summary and manifest. Action proposals are in the final HTTP body; execution results are validated client-reported records, not independent proof of host execution.
+- `falco_telemetry_failure`: explicit capture failures and overflow. The final manifest lists captured document IDs and failures. Missing chunks, a missing manifest, and unknown usage on a successful provider call are not acceptable CI evidence. The client response remains independent of log capture failures.
+- Explorer recognizes schema-2 chunks and exposes their content only when the operator checks Include Content. Account/Worker identity validation remains in force. Full evidence exports are sensitive and are not redacted by Explorer beyond Worker-side bound-secret redaction.
+- `npm run falco:check-evidence -- <export.json> <expected-request-id> [...]` verifies a Studio JSON export against the independently collected request IDs from the qualification run. Exit 0: complete evidence; exit 1: failure/missing evidence; exit 2: invalid invocation/input. It is an offline CI component, not yet automatically wired into the production promotion gate.
+
+## Cloudflare limits and remaining work
+
+Cloudflare documents a 256 KB total logging limit per invocation, not merely per event, including platform metadata; Workers Logs retention is at most seven days. See https://developers.cloudflare.com/workers/platform/limits/#log-size and https://developers.cloudflare.com/workers/observability/logs/workers-logs/#limits. Chunking does not bypass the invocation cap. The candidate uses conservative application-side budgets (150 KB normal, 180 KB final response, 200 KB manifest), reserving space for metadata and summary. An oversized document is omitted as a whole with a failure event instead of silently emitting a partial document; a CI checker must fail incomplete evidence. Platform ingestion limits, truncation, permissions and retention can still prevent collection. For a strict lossless guarantee beyond the cap, implement a separately invoked collector (e.g. Queue consumer or dedicated logging Worker) with durable delivery and qualification receipts. No new Cloudflare resource is provisioned in this candidate.
+
+The runtime logs accepted application message/history and validated action results, not raw HTTP bodies, rejected requests before validation, arbitrary client fields, or authentication metadata. Raw provider bodies and user content may still contain private data or user-entered credentials. Known bound secret values are replaced; this is not a DLP guarantee. Keep access restricted, define retention and notify users appropriately. Logs are not permanent CI archives; export required evidence to your restricted artifact store before retention expires. Terminal host actions which never report a continuation to `/chat` are not independently captured. Existing QA request IDs can be joined to Cloudflare records; no new run/case metadata transport or automated remote evidence gate is included.
+
+## Upgrade existing Copilot without deletion
+
+1. Extract the entire 1.12.43 ZIP to a fresh directory, following INSTALL.md for local projects and connections.
+2. Recover or load `falco-studio-copilot` from the exact linked account without changing production. If a local candidate exists with reviewed 1.12.42 runtime, use `npm run falco:runtime:repair-local` to preview; then `npm run falco:runtime:repair-local -- --apply` for local-only backup-protected upgrade. Unknown customized source is refused.
+3. Manage → Observability configuration → FULL FIDELITY (CI/CD) → Save telemetry to local candidate only. Ensure the candidate reports runtime 1.16.0. Saving full profile to an older runtime is refused. Verify configured head sampling is 1 and logs enabled.
+4. Re-run qualification against a guarded preview or authorized staging target; confirm the actual cloud logs and export complete content. Use the independent QA request IDs with the checker. Do not reuse earlier qualification approval; runtime and settings changed.
+5. Deploy or promote only through the normal guarded Factory process after reviewing evidence. Preserve the existing Worker name, endpoint, secrets and bindings. No remote write was performed to build this candidate.
+
+## Validation scope
+
+Automated local tests cover existing Studio module resolution, runtime source migration, historical recovery, provider adapters with mocked network, schema repair/fallback, Unicode chunking, known bound-secret exclusion, explicit overflow, and missing evidence rejection. Actual Cloudflare ingestion, provider usage, graphical browser startup, logging cost and lossless overflow delivery require live validation. This is a candidate, not an already qualified production deployment.

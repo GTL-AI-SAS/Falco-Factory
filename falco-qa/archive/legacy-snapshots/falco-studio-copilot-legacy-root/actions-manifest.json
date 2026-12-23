@@ -1,0 +1,304 @@
+{
+  "worker": "falco-studio-copilot",
+  "endpoint": "https://falco-studio-copilot.gtl-ai.workers.dev/chat",
+  "actions": [
+    {
+      "id": "studio.navigate",
+      "description": "Open Create, Manage Workers, or Cloudflare Connections in Studio.",
+      "parameters": {
+        "view": {
+          "type": "string",
+          "enum": [
+            "create",
+            "manage",
+            "connections"
+          ]
+        }
+      },
+      "requiresConfirmation": false,
+      "resultFields": [
+        "view"
+      ]
+    },
+    {
+      "id": "studio.create.configure",
+      "description": "Fill Create with a Worker name/provider; no navigation, generation or deploy.",
+      "parameters": {
+        "workerName": {
+          "type": "string",
+          "maxLength": 63
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "anthropic",
+            "openai",
+            "gemini"
+          ]
+        }
+      },
+      "requiresConfirmation": true,
+      "resultFields": [
+        "workerName",
+        "provider",
+        "modelNeedsSelection",
+        "apiKeyCleared"
+      ]
+    },
+    {
+      "id": "studio.connections.list",
+      "description": "List Wrangler profiles and safe connection status; never expose credentials.",
+      "parameters": {},
+      "requiresConfirmation": false,
+      "resultFields": [
+        "connectionCount",
+        "profiles",
+        "wranglerStatus"
+      ]
+    },
+    {
+      "id": "studio.connections.verify",
+      "description": "Verify a Wrangler connection and optional Cloudflare account; read-only.",
+      "parameters": {
+        "authProfile": {
+          "type": "string",
+          "maxLength": 64,
+          "required": false
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "required": false
+        }
+      },
+      "requiresConfirmation": false,
+      "resultFields": [
+        "authProfile",
+        "accountId",
+        "connected",
+        "workersRead"
+      ]
+    },
+    {
+      "id": "studio.projects.list",
+      "description": "List local Falco projects with Worker names, provider, and account summaries.",
+      "parameters": {},
+      "requiresConfirmation": false,
+      "resultFields": [
+        "projectCount",
+        "projects"
+      ]
+    },
+    {
+      "id": "studio.project.inspect",
+      "description": "Read one local project configuration and revision metadata.",
+      "parameters": {
+        "folder": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 63
+        }
+      },
+      "requiresConfirmation": false,
+      "resultFields": [
+        "workerName",
+        "provider",
+        "model",
+        "knowledgeMode",
+        "accountId"
+      ]
+    },
+    {
+      "id": "studio.workers.discover",
+      "description": "Discover falco-* Workers in an explicitly selected Cloudflare account.",
+      "parameters": {
+        "authProfile": {
+          "type": "string",
+          "maxLength": 64,
+          "required": false
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32
+        }
+      },
+      "requiresConfirmation": false,
+      "resultFields": [
+        "accountId",
+        "workerCount",
+        "workerNames",
+        "inventoryComplete"
+      ]
+    },
+    {
+      "id": "studio.worker.inspect",
+      "description": "Inspect a discovered falco-* Worker and return safe health, deployment and binding metadata.",
+      "parameters": {
+        "authProfile": {
+          "type": "string",
+          "maxLength": 64,
+          "required": false
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32
+        },
+        "workerName": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 63
+        }
+      },
+      "requiresConfirmation": false,
+      "resultFields": [
+        "workerName",
+        "healthStatus",
+        "runtimeVersion",
+        "activeVersion",
+        "endpoint",
+        "bindingsSummary"
+      ]
+    },
+    {
+      "id": "studio.worker.load",
+      "description": "Link a verified falco-* Worker locally without deploying or modifying Cloudflare.",
+      "parameters": {
+        "authProfile": {
+          "type": "string",
+          "maxLength": 64,
+          "required": false
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32
+        },
+        "workerName": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 63
+        }
+      },
+      "requiresConfirmation": true,
+      "resultFields": [
+        "workerName",
+        "folder",
+        "status",
+        "remoteResourcesChanged"
+      ]
+    },
+    {
+      "id": "studio.project.remote_state",
+      "description": "Compare a local project with its Cloudflare deployment; report clean, changed or unavailable.",
+      "parameters": {
+        "folder": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 63
+        }
+      },
+      "requiresConfirmation": false,
+      "resultFields": [
+        "workerName",
+        "status",
+        "activeVersion",
+        "changeSummary"
+      ]
+    },
+    {
+      "id": "studio.project.operations",
+      "description": "Read the bounded local operation history for one Falco Worker.",
+      "parameters": {
+        "workerName": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 63
+        }
+      },
+      "requiresConfirmation": false,
+      "resultFields": [
+        "workerName",
+        "operationCount",
+        "latestOperation",
+        "latestStatus"
+      ]
+    },
+    {
+      "id": "studio.project.run_current",
+      "description": "Generate, deploy or update the current falco-* project after explicit confirmation.",
+      "parameters": {
+        "workerName": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 63
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "generate",
+            "deploy",
+            "update"
+          ]
+        }
+      },
+      "requiresConfirmation": true,
+      "resultFields": [
+        "workerName",
+        "status",
+        "url",
+        "accountId"
+      ]
+    },
+    {
+      "id": "studio.project.delete_local",
+      "description": "Delete a local project copy only; the Cloudflare Worker is retained.",
+      "parameters": {
+        "workerName": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 63
+        },
+        "acknowledge": {
+          "type": "string",
+          "enum": [
+            "DELETE LOCAL COPY"
+          ]
+        }
+      },
+      "requiresConfirmation": true,
+      "resultFields": [
+        "workerName",
+        "localDeleted",
+        "cloudflareWorkerRetained"
+      ]
+    },
+    {
+      "id": "studio.test_lab.start",
+      "description": "Start an isolated Test Lab Preview; requires the dedicated test key and may incur provider usage.",
+      "parameters": {
+        "folder": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 63
+        },
+        "acknowledge": {
+          "type": "string",
+          "enum": [
+            "START ISOLATED TEST"
+          ]
+        }
+      },
+      "requiresConfirmation": true,
+      "resultFields": [
+        "workerName",
+        "previewName",
+        "state",
+        "previewUrl"
+      ]
+    }
+  ],
+  "exportedAt": "2026-12-01T22:29:49.244Z"
+}

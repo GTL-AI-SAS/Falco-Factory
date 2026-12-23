@@ -1,12 +1,25 @@
 # Falco Factory Studio
 
-**Version 1.12.39 · Release AQ — Expandable manual acceptance instructions for founder-led QA**
+**Version 1.12.47 · Release AY — Live AI model-failure recovery (Worker 1.16.0)**
 
 Falco Factory creates, configures, tests and manages Cloudflare Worker assistants. Studio is the local application; the Worker runtime and the portable frontend Integration Kit are separate deliverables generated from this source.
 
 ## Start here
 
-- [Release AQ — Founder-first qualification UI](docs/releases/RELEASE_1.12.39.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.39.md)
+- [Release AY — Live AI model-failure recovery](docs/releases/RELEASE_1.12.47.md)
+- [Release AX — remote Examples recovery compatibility](docs/releases/RELEASE_1.12.46.md)
+- [Release AW — Live AI retry and recovery reliability](docs/releases/RELEASE_1.12.45.md)
+- [Release AV — Separate Manual Showcase and qualification repair](docs/releases/RELEASE_1.12.44.md)
+- [Release AU candidate — Full Fidelity observability](docs/releases/RELEASE_1.12.43.md)
+
+- [Release AT — Studio boot dependency fix](docs/releases/RELEASE_1.12.42.md)
+- [Release AS — deterministic context optimization and runtime 1.15.0](docs/releases/RELEASE_1.12.41.md)
+- [Context optimization architecture](docs/architecture/CONTEXT_OPTIMIZATION.md)
+- [Copilot benchmark](docs/releases/TOKEN_OPTIMIZATION_BENCHMARK_COPILOT_1.12.41.md) · [Falco Configuration benchmark](docs/releases/TOKEN_OPTIMIZATION_BENCHMARK_FALCO_CONFIGURATION_1.12.41.md)
+
+- [Release AR — Safe remote project recovery for generated source manifests](docs/releases/RELEASE_1.12.40.md)
+- [Release AQ — Manual acceptance with expandable operator guidance](docs/releases/RELEASE_1.12.39.md)
+- [Release AP — Founder-first qualification UI](docs/releases/RELEASE_1.12.38.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.38.md)
 - [Release AO — Live resume browser regression harness fix](docs/releases/RELEASE_1.12.37.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.37.md)
 - [Release AN — exact-parameter mismatch diagnostics](docs/releases/RELEASE_1.12.36.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.36.md)
 - [Release AM — Live AI resume authorization form recovery](docs/releases/RELEASE_1.12.35.md)
@@ -38,6 +51,7 @@ Falco Factory creates, configures, tests and manages Cloudflare Worker assistant
 - [Release J notes](docs/releases/RELEASE_J.md) — continuation timeout recovery, ordered fallback credential wiring, workflow step accounting and diagnostics.
 - [Release I notes](docs/releases/RELEASE_I.md) — baseline orchestration recovery and ordered provider failover.
 - [Documentation index](docs/README.md) — guides, Copilot, QA, release history and archived material.
+- [Versioned Copilot import package](falco_configuration/README.md) — configuration-only package for the existing `falco-studio-copilot` Worker; importing it does not deploy.
 - Failed operation? Open **Release Log → Raw diagnostics** to inspect redacted Wrangler stdout/stderr and download a report.
 - Want to test the build without publishing? Use **Manage → Runtime diagnostics → Validate local bundle · no deploy**.
 - [Current Copilot engineering handoff](docs/releases/RELEASE_J.md) · [Manual acceptance status (partial; 24 checks tracked)](docs/copilot/status/COPILOT_MANUAL_ACCEPTANCE_2026-12-04.md).
@@ -50,7 +64,8 @@ Falco Factory creates, configures, tests and manages Cloudflare Worker assistant
 | `ui/`, `assets/` | Studio frontend and brand assets |
 | `templates/worker/` | Generated Cloudflare Worker runtime |
 | `frontend-kit-template/` | Portable integration frontend, contracts and agent guides |
-| `copilot/` | Canonical Copilot actions, instructions, knowledge and Examples |
+| `copilot/` | Canonical Copilot authoring inputs and R2 reference snapshot |
+| `falco_configuration/` | Versioned, import-ready Copilot configuration package (separate from authoring source) |
 | `falco-qa/` | Per-Worker QA packages, test runners, schemas and archived evidence |
 | `tests/` | Domain-based regression suites, separate E2E and fixtures |
 | `scripts/` | Build, launch, validation and release tooling |

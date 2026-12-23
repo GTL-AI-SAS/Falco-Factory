@@ -38,6 +38,21 @@ test('Worker falco_provider_failure logs become useful structured diagnostics wi
   assert.equal(JSON.stringify(event).includes('private'),false);
 });
 
+test('provider failure diagnostics retain safe action-schema reasons and field names, never values',()=>{
+  const event=normalizeRuntimeLogEvent({event:'falco_provider_failure',provider:'gemini',code:'provider_invalid_response',
+    fallbackAttempted:true,fallbackUsed:false,attempts:[{provider:'gemini',model:'gemini-3.5-flash-lite',fallback:false,
+      status:'failure',errorCode:'provider_invalid_response',reason:'action_schema',repairAttempted:true,
+      validation:{issues:['required_parameters_missing','untrusted_issue'],missingParameters:['workerName'],unexpectedParameters:['accountId'],invalidParameters:['authProfile'],actualValue:'private-value'},
+      repairValidation:{issues:['parameter_values_invalid'],invalidParameters:['workerName']},
+      requests:[{requestKind:'initial',input:5000,output:50},{requestKind:'schema_repair',input:5200,output:60}]}]});
+  assert.equal(event.attempts[0].reason,'action_schema');
+  assert.equal(event.attempts[0].repairAttempted,true);
+  assert.deepEqual(event.attempts[0].validation,{issues:['required_parameters_missing'],missingParameters:['workerName'],unexpectedParameters:['accountId'],invalidParameters:['authProfile']});
+  assert.equal(event.attempts[0].repairValidation.invalidParameters[0],'workerName');
+  assert.deepEqual(event.attempts[0].requests.map(item=>item.requestKind),['initial','schema_repair']);
+  assert.doesNotMatch(JSON.stringify(event),/private-value|actualValue|untrusted_issue/);
+});
+
 test('Worker falco_chat telemetry maps to a content-free completion event',()=>{
   const event=normalizeRuntimeLogEvent({
     event:'falco_chat',requestId:'request-123',status:'ok',provider:'gemini',model:'gemini-3.5-flash-lite',
@@ -85,6 +100,19 @@ test('failed scenario diagnostics retain a redacted action trace and short reply
   assert.doesNotMatch(JSON.stringify(event),/private@example.com|0123456789abcdef|must-not-persist|private user prompt|private-profile/);
 });
 
+test('interrupted scenarios retain a safe action trace for the exact failed workflow step',()=>{
+  const event=normalizeLiveDiagnosticEvent({type:'scenario_interrupted',source:'scenario',caseId:'UC-REMOTE-WORKER-LOAD-FLOW',status:'ERROR',
+    actionTrace:[{request:1,stage:'initial_user_message',proposedAction:{id:'studio.connections.list',params:{}},finalReply:false},
+      {step:1,stage:'simulated_action',action:{id:'studio.connections.list',params:{}},simulatedResultStatus:'success'},
+      {request:2,stage:'provider_failure'}],
+    attempts:[{provider:'gemini',status:'failure',errorCode:'provider_invalid_response',reason:'action_schema',
+      validation:{issues:['unexpected_parameters'],unexpectedParameters:['authProfile']}}]});
+  assert.equal(event.actionTrace.length,3);
+  assert.equal(event.actionTrace[1].action.id,'studio.connections.list');
+  assert.equal(event.attempts[0].reason,'action_schema');
+  assert.deepEqual(event.attempts[0].validation.unexpectedParameters,['authProfile']);
+});
+
 test('flaky scenario retry events preserve only bounded attempt history and retry metadata',()=>{
   const event=normalizeLiveDiagnosticEvent({type:'scenario_retry_scheduled',source:'scenario',caseId:'UC-STUDIO-WORKER-LOAD',repeat:1,
     status:'running',scenarioAttempt:2,nextScenarioAttempt:3,maxScenarioAttempts:3,retryReason:'second_attempt_passed_needs_confirmation',
@@ -107,6 +135,10 @@ test('transient retry events retain bounded retry metadata and safe transport co
   assert.equal(retry.type,'provider_transport_retry_scheduled');
   assert.equal(retry.retryAttempt,1);assert.equal(retry.maxRetries,2);assert.equal(retry.waitMs,1500);
   assert.equal(retry.attempts[0].errorCode,'provider_unavailable');
+  const responseRetry=normalizeLiveDiagnosticEvent({type:'provider_response_retry_scheduled',source:'scheduler',caseId:'UC-NAVIGATE',
+    retryAttempt:1,maxRetries:1,waitMs:1500,errorCode:'provider_invalid_response',message:'Retrying invalid model output.'});
+  assert.equal(responseRetry.type,'provider_response_retry_scheduled');
+  assert.equal(responseRetry.errorCode,'provider_invalid_response');
   const transport=normalizeLiveDiagnosticEvent({type:'provider_transport_failed',source:'provider-transport',caseId:'UC-NAVIGATE',
     provider:'gemini',model:'gemini-3.5-flash-lite',errorCode:'provider_unavailable',transportCode:'ECONNRESET',rawError:'secret'});
   assert.equal(transport.transportCode,'ECONNRESET');
