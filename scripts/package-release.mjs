@@ -43,8 +43,12 @@ for (const required of ['Falco Studio.exe','main.cmd','package.json','package-lo
   'lib/cloudflare/cloudflare-api.mjs','lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','docs/guides/CLOUDFLARE_CONNECTIONS.md']) {
   if (!selected.has(required)) throw new Error('Release is missing ' + required + '. Build the Studio launcher and verify the pinned lockfile before packaging.');
 }
+// Windows hides case-only differences, so a checkout with Falco_Configuration/ would otherwise be skipped silently.
+if (!selected.has('falco_configuration/CONFIG_MANIFEST.json')) {
+  throw new Error('Release is missing falco_configuration/. The folder name must be lowercase on disk and in git.');
+}
 const folder = path.resolve(process.argv[2] ?? path.join(root, 'dist'));
 await fs.mkdir(folder, { recursive: true });
 const output = path.join(folder, 'GTL_AI_Falco_Factory_v' + VERSION + '.zip');
-await fs.writeFile(output, zipFiles(selected, { maxFiles: 750 }));
+await fs.writeFile(output, zipFiles(selected, { maxFiles: 2000 }));
 console.log(output);
