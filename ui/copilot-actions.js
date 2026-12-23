@@ -34,6 +34,18 @@ const withProfile = (query, profile) => {
   if (profile) query.set('authProfile', profile);
   return query;
 };
+// Invalid input and refused requests are definite: nothing ran. Only an interrupted
+// request or a server failure leaves the outcome open and must stay "unknown".
+const isRefused = error => Number.isInteger(error?.httpStatus) && error.httpStatus >= 400 && error.httpStatus < 500;
+const refused = (error, code) => ({ ok:false,
+  code:/^[a-z][a-z0-9_]{1,47}$/.test(error?.code || '') ? error.code : code, message:safeError(error) });
+const reportFailure = handler => async (params, options = {}) => {
+  try { return await handler(params, options); }
+  catch (error) {
+    if (options.signal?.aborted || error?.name === 'AbortError') throw error;
+    return refused(error, 'read_failed');
+  }
+};
 const wait = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) return reject(new DOMException('Aborted','AbortError'));
   const timer = setTimeout(done, ms);
@@ -106,7 +118,9 @@ export function createStudioCopilotHandlers(context = {}) {
     navigate = () => false,
     navigateTo = async () => ({ ok:false, code:'ui_navigation_unavailable', message:'Semantic UI navigation is unavailable in this Studio session.' }),
     getSelectedAuthProfile = () => '',
+    // Called with the requested account; returns the matching selected or verified target.
     getSelectedCloudflareContext = () => ({}),
+    onConnectionVerified = () => {},
     getManagedProject = () => null,
     getCreateConfig = () => { throw new Error('Create is not available.'); },
     configureCreate = () => ({ ok:false, code:'create_unavailable', message:'The Create form cannot be configured from this Studio session.' }),
@@ -126,6 +140,14 @@ export function createStudioCopilotHandlers(context = {}) {
     clearManagedProject = async () => {},
   } = context;
   if (typeof api !== 'function') throw new TypeError('Studio Copilot requires the authenticated local Studio API client.');
+
+  const resolveTarget = ({ accountId, authProfile } = {}) => {
+    const target = getSelectedCloudflareContext?.(accountId) || {};
+    const account = accountId ?? target.accountId;
+    if (!account) throw new Error('No Cloudflare account is selected or verified. Select the exact account in Studio, or verify a connection first. No default account will be substituted.');
+    return { account:requireAccount(account), profile:profileFor(authProfile, () => target.authProfile ?? getSelectedAuthProfile()) };
+  };
+  const hasUnsavedEdits = () => Boolean(getManagedProject()) && getManageChanges()?.changed === true;
 
   async function startCurrentProject({ workerName, mode }, { signal, requestId, onLifecycleEvent=()=>{} } = {}) {
     const emit=(stage,details={})=>{try{onLifecycleEvent({stage,actionId:'studio.project.run_current',requestId,workerName,mode,...details});}catch{}};
@@ -230,7 +252,27 @@ export function createStudioCopilotHandlers(context = {}) {
     }
   }
 
-  async function deleteLocalProject({ workerName, acknowledge }) {
+  async function deleteLocalProject(params) {
+    let target;
+    try { target = await resolveLocalDeletion(params); }
+    catch (error) { return refused(error, 'delete_rejected'); }
+    const { workerName, acknowledge, project, current } = target;
+    let result;
+    try {
+      result = await api(`/api/projects/${encodeURIComponent(project.folder)}/delete-local`, {
+        method:'POST',
+        data:{ acknowledge, name:workerName, confirmName:workerName, revision:current.revision }
+      });
+    } catch (error) { if (isRefused(error)) return refused(error, 'delete_rejected'); throw error; }
+    try {
+      await refreshProjects();
+      if (getManagedProject()?.folder === project.folder) await clearManagedProject();
+    } catch { /* Deletion is confirmed by the API; a later project-list refresh can update the UI. */ }
+    return { ok:true, data:{ workerName, localDeleted:true, cloudflareWorkerRetained:result.cloudflareWorkerRetained === true },
+      message:`The local copy of ${workerName} was deleted. Cloudflare was not changed; any remote Worker, if present, was not deleted.` };
+  }
+
+  async function resolveLocalDeletion({ workerName, acknowledge }) {
     requireWorker(workerName);
     if (acknowledge !== 'DELETE LOCAL COPY') throw new Error('Local deletion requires the exact DELETE LOCAL COPY acknowledgement.');
     const listed = await api('/api/projects');
@@ -241,29 +283,25 @@ export function createStudioCopilotHandlers(context = {}) {
     const detail = await api(`/api/projects/${encodeURIComponent(requireFolder(project.folder))}`);
     const current = detail.project;
     if (!current || current.name !== workerName || !/^[a-f0-9]{64}$/.test(current.revision || '')) throw new Error('The local project identity could not be verified. Nothing was deleted.');
-    const result = await api(`/api/projects/${encodeURIComponent(project.folder)}/delete-local`, {
-      method:'POST',
-      data:{ acknowledge, name:workerName, confirmName:workerName, revision:current.revision }
-    });
-    try {
-      await refreshProjects();
-      if (getManagedProject()?.folder === project.folder) await clearManagedProject();
-    } catch { /* Deletion is confirmed by the API; a later project-list refresh can update the UI. */ }
-    return { ok:true, data:{ workerName, localDeleted:true, cloudflareWorkerRetained:result.cloudflareWorkerRetained === true },
-      message:`The local copy of ${workerName} was deleted. Cloudflare was not changed; any remote Worker, if present, was not deleted.` };
+    return { workerName, acknowledge, project, current };
   }
 
   async function startTestLab({ folder, acknowledge }, { signal } = {}) {
-    requireFolder(folder);
-    if (acknowledge !== 'START ISOLATED TEST') throw new Error('Test Lab requires the exact START ISOLATED TEST acknowledgement.');
-    const status = await api('/api/test-lab/status', { signal });
+    let status, eligibility;
+    try {
+      requireFolder(folder);
+      if (acknowledge !== 'START ISOLATED TEST') throw new Error('Test Lab requires the exact START ISOLATED TEST acknowledgement.');
+      status = await api('/api/test-lab/status', { signal });
+      if (status.hasEnvironmentKey === true) eligibility = await api(`/api/test-lab/projects/${encodeURIComponent(folder)}/eligibility`, { signal });
+    } catch (error) { if (signal?.aborted) throw error; return refused(error, 'test_lab_preflight_failed'); }
     if (status.hasEnvironmentKey !== true) return { ok:false, code:'test_lab_key_missing',
       message:'The dedicated FALCO_TEST_LAB_API_KEY is not configured in this Studio process. Configure it locally before starting Test Lab; never paste it into chat.' };
-    const eligibility = await api(`/api/test-lab/projects/${encodeURIComponent(folder)}/eligibility`, { signal });
     if (eligibility.eligible !== true || typeof eligibility.revision !== 'string') {
       return { ok:false, code:'test_lab_not_eligible', message:clipped(eligibility.reason || 'This project is not eligible for an isolated Test Lab session.',300) };
     }
-    const started = await api('/api/test-lab/start', { method:'POST', data:{ folder, revision:eligibility.revision }, signal });
+    let started;
+    try { started = await api('/api/test-lab/start', { method:'POST', data:{ folder, revision:eligibility.revision }, signal }); }
+    catch (error) { if (isRefused(error)) return refused(error, 'test_lab_rejected'); throw error; }
     const final = await pollJob(api, started?.job?.id, signal, 115000);
     if (final.unknown) return { code:'test_lab_unconfirmed', message:'Test Lab started, but its final state could not be confirmed. Check Test Lab status and cleanup state before starting another session.' };
     if (final.job.status !== 'ready') return { ok:false, code:'test_lab_failed',
@@ -294,7 +332,7 @@ export function createStudioCopilotHandlers(context = {}) {
       if (!result || typeof result.ok !== 'boolean') return { ok:false, code:'navigation_result_invalid', message:'Studio did not return a valid navigation result.' };
       return result;
     },
-    'studio.create.configure': async ({ workerName, provider, business, model }) => {
+    'studio.create.configure': reportFailure(async ({ workerName, provider, business, model }) => {
       const name = requireWorker(workerName);
       if (!['anthropic','openai','gemini'].includes(provider)) throw new Error('Choose Anthropic, OpenAI or Gemini.');
       if (business !== undefined && (typeof business !== 'string' || business.length > 100 || /[\u0000-\u001f\u007f]/.test(business))) throw new Error('Business/project label must be plain text up to 100 characters.');
@@ -315,8 +353,8 @@ export function createStudioCopilotHandlers(context = {}) {
         ...(typeof data.business === 'string' && data.business ? { business:clipped(data.business,100) } : {}),
         ...(typeof data.model === 'string' && data.model ? { model:clipped(data.model,100) } : {})
       }, message:clipped(result.message || 'The Create form was populated. No files were generated and nothing was deployed.',300) };
-    },
-    'studio.connections.list': async (_params, { signal } = {}) => {
+    }),
+    'studio.connections.list': reportFailure(async (_params, { signal } = {}) => {
       const [listed, status] = await Promise.all([
         api('/api/connections', { signal }),
         api('/api/connections/status', { signal }).catch(() => ({}))
@@ -336,39 +374,51 @@ export function createStudioCopilotHandlers(context = {}) {
         profiles:clipped(rows || 'No Wrangler profiles were discovered.',700),
         wranglerStatus:`${status.wranglerReady ? 'ready' : 'not ready'} · expected ${clipped(status.version || 'unknown',30)} · installed ${clipped(status.installedVersion || 'unknown',30)}`
       }, message:'Listed safe Wrangler profile metadata. No credential values were read or returned.' };
-    },
-    'studio.connections.verify': async ({ authProfile, accountId }, { signal } = {}) => {
+    }),
+    'studio.connections.verify': reportFailure(async ({ authProfile, accountId }, { signal } = {}) => {
       let profile,account;
       try{profile=profileFor(authProfile,getSelectedAuthProfile);account=accountId ? requireAccount(accountId) : '';}catch(error){return {ok:false,code:'invalid_connection_target',message:safeError(error)};}
       const result = await api('/api/connections/verify', { method:'POST', data:{ authProfile:profile, ...(account ? {accountId:account} : {}) }, signal });
       if(account && result.selectedAccount?.toLowerCase()!==account.toLowerCase())return {ok:false,code:'account_mismatch',message:'The verified account does not match the requested account.'};
+      // Later actions send no profile. Studio keeps this verified pair so they reach the same connection.
+      if(result.connected===true&&result.permissions?.workersRead?.status==='passed'&&ACCOUNT_ID.test(result.selectedAccount||''))onConnectionVerified({accountId:result.selectedAccount,authProfile:profile});
       return { ok:result.connected === true && result.permissions?.workersRead?.status === 'passed', data:{
         authProfile:profile || 'Legacy default',
         accountId:result.selectedAccount || '',
         connected:result.connected === true,
         workersRead:result.permissions?.workersRead?.status || 'not_checked'
       }, message:clipped(result.recommendation || (result.connected ? 'Connection identity verified.' : 'Connection could not be verified.'),300) };
-    },
-    'studio.projects.list': async (_params, { signal } = {}) => {
+    }),
+    'studio.projects.list': reportFailure(async (_params, { signal } = {}) => {
       const result = await api('/api/projects', { signal });
       const projects = (result.projects || []).slice(0,12).map(item =>
         `${clipped(item.name,63)} · folder ${clipped(item.folder,63)} · ${clipped(item.business,70)} · ${clipped(item.provider,20)}/${clipped(item.model,80)} · account ${maskAccount(item.accountId)}`
       ).join('\n');
       return { ok:true, data:{ projectCount:(result.projects || []).length, projects:clipped(projects || 'No local Falco projects are present.',700) },
         message:'Listed local Factory projects. This is local metadata, not a live Cloudflare inventory.' };
-    },
-    'studio.project.inspect': async ({ folder }, { signal } = {}) => {
+    }),
+    'studio.project.inspect': reportFailure(async ({ folder }, { signal } = {}) => {
       const result = await api(`/api/projects/${encodeURIComponent(requireFolder(folder))}`, { signal });
       const p = result.project;
       if (!p || !WORKER_NAME.test(p.name || '')) throw new Error('The local project could not be verified as a Falco Worker.');
       return { ok:true, data:{ workerName:p.name, provider:p.provider, model:p.model, knowledgeMode:p.knowledgeMode, accountId:p.accountId || '' },
         message:'Read the local project configuration. Knowledge contents, action definitions and credentials were not returned.' };
-    },
-    'studio.workers.discover': async ({ authProfile, accountId }, { signal } = {}) => {
-      const selected = getSelectedCloudflareContext?.() || {};
-      const profile = profileFor(authProfile, () => selected.authProfile ?? getSelectedAuthProfile());
-      const account = accountId ? requireAccount(accountId) : (selected.accountId ? requireAccount(selected.accountId) : '');
-      if (!account) throw new Error('Select the exact Cloudflare account in the Manage Workers panel or provide an accountId from verified connection context. No default account will be substituted.');
+    }),
+    'studio.project.open': reportFailure(async ({ folder }) => {
+      requireFolder(folder);
+      const current = getManagedProject();
+      if (current?.folder !== folder) {
+        if (hasUnsavedEdits()) return { ok:false, code:'unsaved_changes', message:`${current.name} has unsaved changes in Manage. Save or discard them before opening another project.` };
+        if (navigate('manage') !== true) return { ok:false, code:'navigation_blocked', message:'Studio could not open Manage. An active Test Lab or operation may be blocking navigation.' };
+        await refreshProjects();
+        await loadManagedProject(folder);
+      } else if (navigate('manage') !== true) return { ok:false, code:'navigation_blocked', message:'Studio could not open Manage. An active Test Lab or operation may be blocking navigation.' };
+      const opened = getManagedProject();
+      if (opened?.folder !== folder || !WORKER_NAME.test(opened.name || '')) return { ok:false, code:'project_not_opened', message:'Studio could not open that local project. List the local projects and use an exact folder.' };
+      return { ok:true, data:{ workerName:opened.name, folder }, message:`${opened.name} is open in Manage. Nothing was changed or deployed.` };
+    }),
+    'studio.workers.discover': reportFailure(async ({ authProfile, accountId }, { signal } = {}) => {
+      const { account, profile } = resolveTarget({ accountId, authProfile });
       const query = withProfile(new URLSearchParams({ accountId:account }),profile);
       const suffix = query.size ? '?' + query.toString() : '';
       const result = await api('/api/cloudflare/workers' + suffix, { signal });
@@ -378,10 +428,9 @@ export function createStudioCopilotHandlers(context = {}) {
       return { ok:true, data:{ accountId:resolvedAccount, workerCount:(result.workers || []).length,
         workerNames:clipped(names || 'No falco-* Workers found in this account.',700), inventoryComplete:result.inventoryComplete === true },
         message:`Cloudflare inventory checked for account ${maskAccount(resolvedAccount)}. Only falco-* Workers are included.` };
-    },
-    'studio.worker.inspect': async ({ authProfile, accountId, workerName }, { signal } = {}) => {
-      const profile = profileFor(authProfile,getSelectedAuthProfile);
-      const account = requireAccount(accountId), name = requireWorker(workerName);
+    }),
+    'studio.worker.inspect': reportFailure(async ({ authProfile, accountId, workerName }, { signal } = {}) => {
+      const { account, profile } = resolveTarget({ accountId, authProfile }), name = requireWorker(workerName);
       const query = withProfile(new URLSearchParams({accountId:account,name}),profile);
       const result = await api('/api/cloudflare/workers/inspect?' + query.toString(), { signal });
       const versions = result.deployment?.versions || [];
@@ -396,13 +445,11 @@ export function createStudioCopilotHandlers(context = {}) {
         endpoint:result.endpoint || '',
         bindingsSummary:clipped(bindings.slice(0,12).map(item => `${clipped(item.name,50)}: ${clipped(item.type,24)}`).join(', ') || 'No public binding metadata available.',500)
       }, message:`Inspected Cloudflare metadata. Transport HTTP ${result.health?.httpStatus ?? 'unavailable'}; application health ${result.health?.bodyStatus || 'unavailable'}; verdict ${result.health?.status || 'unavailable'}${result.health?.error?`; error ${clipped(result.health.error,80)}`:''}. Binding values and secrets were not returned.` };
-    },
+    }),
     'studio.worker.load': async ({ authProfile, accountId, workerName }, { signal } = {}) => {
-      const selected = getSelectedCloudflareContext?.() || {};
-      const profile = profileFor(authProfile, () => selected.authProfile ?? getSelectedAuthProfile());
-      const account = accountId ? requireAccount(accountId) : requireAccount(selected.accountId);
-      const name = requireWorker(workerName);
-      let result;
+      let account, profile, name, result;
+      try { ({ account, profile } = resolveTarget({ accountId, authProfile })); name = requireWorker(workerName); }
+      catch (error) { return refused(error, 'invalid_load_target'); }
       try {
         result = await api('/api/cloudflare/workers/load', { method:'POST', data:{accountId:account,name,authProfile:profile}, signal });
       } catch (error) {
@@ -414,9 +461,12 @@ export function createStudioCopilotHandlers(context = {}) {
         // unknown. The action controller must preserve that distinction.
         throw error;
       }
+      let keptOpen = false;
       try {
         await refreshProjects();
-        if (result.folder && navigate('manage')) await loadManagedProject(result.folder);
+        // Opening the loaded project would discard edits the user has not saved elsewhere.
+        keptOpen = hasUnsavedEdits() && getManagedProject()?.folder !== result.folder;
+        if (!keptOpen && !hasUnsavedEdits() && result.folder && navigate('manage')) await loadManagedProject(result.folder);
       } catch { /* The remote read/import result remains authoritative; the UI can be refreshed separately. */ }
       const reconstructed = result.source === 'remote-reconstructed';
       const warnings = [
@@ -427,14 +477,15 @@ export function createStudioCopilotHandlers(context = {}) {
           : '',
         ['legacy-unverified','versioned-legacy','custom-unverified'].includes(result.sourceIntegrity) ? 'The deployed runtime source cannot be compared with an exact historical Factory template; configuration and editable content were recovered, but custom runtime edits cannot be proven identical.' : '',
         result.providerSecretConfigured === false ? 'No primary provider secret is configured remotely; enter its API key before updating.' : '',
+        keptOpen ? 'It was not opened in Manage because another project has unsaved changes.' : '',
         result.extraSecretBindings?.length ? 'Additional custom secret values remain in Cloudflare and are not exported into local files.' : ''
       ].filter(Boolean).join(' ');
       return { ok:true, data:{ workerName:name, folder:result.folder || '', status:result.status || 'loaded', remoteResourcesChanged:false },
         message:reconstructed
           ? `The deployed Falco configuration and editable content were reconstructed into a new local Factory project. Cloudflare was read only; no Worker or deployment was modified. ${warnings}`.trim()
-          : 'The Worker was linked to its existing local Factory source. No Cloudflare Worker or deployment was modified.' };
+          : `The Worker was linked to its existing local Factory source. No Cloudflare Worker or deployment was modified. ${warnings}`.trim() };
     },
-    'studio.project.remote_state': async ({ folder }, { signal } = {}) => {
+    'studio.project.remote_state': reportFailure(async ({ folder }, { signal } = {}) => {
       const projectFolder = requireFolder(folder);
       const [result, local] = await Promise.all([
         api(`/api/projects/${encodeURIComponent(projectFolder)}/remote-state`, { signal }),
@@ -447,8 +498,8 @@ export function createStudioCopilotHandlers(context = {}) {
         activeVersion:versions.slice(0,5).map(item => `${clipped(item.id,80)} (${item.percentage ?? 'unknown'}%)`).join(', ') || 'not available',
         changeSummary:result.status === 'changed' ? `Changed fields: ${(result.fields || []).map(x=>clipped(x,60)).join(', ') || 'unknown'}` : `Remote state: ${result.status || 'unavailable'}`
       }, message:'Compared the live Cloudflare state with the saved Factory baseline. No remote changes were made.' };
-    },
-    'studio.project.operations': async ({ workerName }, { signal } = {}) => {
+    }),
+    'studio.project.operations': reportFailure(async ({ workerName }, { signal } = {}) => {
       const name = requireWorker(workerName);
       const result = await api('/api/operations?name=' + encodeURIComponent(name), { signal });
       const rows = result.operations || [];
@@ -458,7 +509,7 @@ export function createStudioCopilotHandlers(context = {}) {
         latestOperation:latest ? `${clipped(latest.operation || latest.mode || 'operation',80)} · ${clipped(latest.createdAt,40)}${latest.copilotActionRequestId ? ` · Copilot request ${clipped(latest.copilotActionRequestId,36)}` : ''}` : 'No retained operation history.',
         latestStatus:latest?.status || 'none'
       }, message:'Read the bounded local operation timeline. It may be empty when history is disabled or expired.' };
-    },
+    }),
     'studio.project.run_current': startCurrentProject,
     'studio.project.delete_local': deleteLocalProject,
     'studio.test_lab.start': startTestLab

@@ -7,10 +7,10 @@ import { normalizeActions } from '../../../../frontend-kit-template/actions/acti
 const actions = normalizeActions(falcoActions);
 const ACCOUNT = 'a'.repeat(32);
 
-test('v2 host handler registry exactly matches the 15-action frontend-kit contract', () => {
+test('v2 host handler registry exactly matches the 16-action frontend-kit contract', () => {
   const handlers = createStudioCopilotHandlers({ api:async()=>({}) });
   assert.deepEqual(Object.keys(handlers).sort(), actions.map(item=>item.id).sort());
-  assert.equal(actions.length,15);
+  assert.equal(actions.length,16);
 });
 
 
@@ -70,7 +70,9 @@ test('v2 discovery resolves omitted account and profile from the selected Studio
 test('v2 discovery refuses to guess an account when Studio has no selected target', async () => {
   let calls=0;
   const handlers=createStudioCopilotHandlers({api:async()=>{calls++;return {accountId:ACCOUNT,workers:[]};}});
-  await assert.rejects(handlers['studio.workers.discover']({}),/No default account will be substituted/);
+  const refused=await handlers['studio.workers.discover']({});
+  assert.equal(refused.ok,false);
+  assert.match(refused.message,/No default account will be substituted/);
   assert.equal(calls,0);
 });
 
@@ -107,6 +109,9 @@ test('v2 Worker load reports remote reconstruction without claiming a deployment
 test('v2 local Worker load fails closed rather than guessing when no account is selected', async () => {
   let calls=0;
   const handlers=createStudioCopilotHandlers({api:async()=>{calls++;return {};}});
-  await assert.rejects(handlers['studio.worker.load']({workerName:'falco-example'}),/Cloudflare account ID/i);
+  const refused=await handlers['studio.worker.load']({workerName:'falco-example'});
+  assert.equal(refused.ok,false);
+  assert.equal(refused.code,'invalid_load_target');
+  assert.match(refused.message,/No Cloudflare account is selected/i);
   assert.equal(calls,0);
 });

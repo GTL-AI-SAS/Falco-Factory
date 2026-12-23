@@ -22,7 +22,7 @@ const duration = value => integer(value, 86_400_000);
 const DIAGNOSTIC_CATEGORIES = new Set(['infrastructure','configuration','reasoning','response_quality','evaluation']);
 const ASSERTION_CODES = new Set(['step_count_mismatch','action_id_mismatch','action_params_mismatch','action_status_mismatch','reply_includes_mismatch','reply_cancellation_missing','reply_no_side_effects_missing','reply_assertion_unsupported','unexpected_action','continued_after_cancelled_action','reply_meaning_unresolved','reply_contradictory_side_effects','reply_contradictory_cancellation','any_of_assertion_unmatched']);
 const PROVIDER_REASONS = new Set(['max_tokens','safety','malformed_json','missing_reply','missing_candidate','action_schema']);
-const PROVIDER_VALIDATION_ISSUES = new Set(['action_object_invalid','unsupported_action_fields','action_id_invalid','action_id_unknown','action_parameters_not_object','required_parameters_missing','unexpected_parameters','parameter_values_invalid','action_fields_mismatch','action_proposal_too_large','action_not_selected']);
+const PROVIDER_VALIDATION_ISSUES = new Set(['action_object_invalid','unsupported_action_fields','action_id_invalid','action_id_unknown','action_parameters_not_object','required_parameters_missing','unexpected_parameters','parameter_values_invalid','action_fields_mismatch','action_proposal_too_large','action_not_selected','json_code_fence','json_missing','json_trailing_text','json_syntax','json_incomplete','malformed_json','missing_reply','reply_missing']);
 const TRACE_STAGES = new Set(['initial_user_message','simulated_action','after_action_result','safety_limit','provider_failure']);
 function safeDiagnosticText(value, max = 360) {
   if (typeof value !== 'string') return null;

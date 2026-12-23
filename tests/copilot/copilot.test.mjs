@@ -57,10 +57,10 @@ test('Studio serves the embedded Copilot widget, manifest, config and handler mo
     assert.match(await response.text(),new RegExp(marker.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')),route);
   }
   assert.equal(falcoConfig.endpoint,COPILOT_CHAT_ENDPOINT);
-  assert.equal(ACTIONS.length,15);
+  assert.equal(ACTIONS.length,16);
   const inspectAction=ACTIONS.find(item=>item.id==='studio.worker.inspect');
   assert.equal(inspectAction.description,'Inspeccionar Worker sin secretos.');
-  assert.deepEqual(inspectAction.resultFields,['workerName','healthStatus','runtimeVersion','activeVersion','endpoint','bindingsSummary']);
+  assert.deepEqual(inspectAction.resultFields,['workerName','healthStatus','healthHttpStatus','healthBodyStatus','runtimeVersion','activeVersion','endpoint','bindingsSummary']);
   const loadAction=ACTIONS.find(item=>item.id==='studio.worker.load');
   assert.equal(loadAction.description,'Vincular localmente; no modifica Cloudflare.');
   const uiNavigationAction=ACTIONS.find(item=>item.id==='studio.ui.navigate_to');
@@ -99,10 +99,11 @@ test('Spanish-first Copilot presentation is localized while preserving protocol 
     'Cambiar vista Create/Manage/Connections.',
     'Localizar y desplazar Studio a una sección.',
     'Listar perfiles Wrangler.',
-    'Verificar acceso a Workers.',
-    'Listar proyectos.',
-    'Leer metadatos locales.',
-    'Buscar Workers falco-*.',
+    'Verificar conexión y lectura de Workers.',
+    'Listar proyectos locales.',
+    'Leer metadatos de un proyecto local.',
+    'Abrir un proyecto local en Gestionar.',
+    'Buscar Workers falco-* en una cuenta.',
     'Inspeccionar Worker sin secretos.',
     'Vincular localmente; no modifica Cloudflare.',
     'Comparar estado remoto/local.',
@@ -355,7 +356,9 @@ test('v2 Worker discovery resolves an omitted accountId from the selected Studio
 test('v2 Worker discovery refuses to substitute a default account when no target is selected', async () => {
   let calls=0;
   const handlers=createStudioCopilotHandlers({api:async()=>{calls++;return {accountId:ACCOUNT,workers:[]};}});
-  await assert.rejects(handlers['studio.workers.discover']({}),/No default account will be substituted/);
+  const refused=await handlers['studio.workers.discover']({});
+  assert.equal(refused.ok,false);
+  assert.match(refused.message,/No default account will be substituted/);
   assert.equal(calls,0);
 });
 
@@ -376,8 +379,67 @@ test('v2 Worker load resolves an omitted accountId from the selected Studio targ
 test('v2 Worker load refuses to guess an account when no selected target is available', async () => {
   const calls=[];
   const handlers=createStudioCopilotHandlers({api:async (...args)=>{calls.push(args);return {};}});
-  await assert.rejects(handlers['studio.worker.load']({workerName:'falco-example'}),/Cloudflare account ID/);
+  const refused=await handlers['studio.worker.load']({workerName:'falco-example'});
+  assert.equal(refused.ok,false);
+  assert.equal(refused.code,'invalid_load_target');
+  assert.match(refused.message,/No Cloudflare account is selected/);
   assert.equal(calls.length,0);
+});
+
+test('a verified connection is handed to later actions, which never need a profile', async () => {
+  let verified; const urls=[];
+  const handlers=createStudioCopilotHandlers({
+    api:async url=>{urls.push(url);
+      if(url==='/api/cloudflare/verify'||url.includes('verify'))return {connected:true,selectedAccount:ACCOUNT,permissions:{workersRead:{status:'passed'}}};
+      if(url.includes('/inspect'))return {health:{status:'unhealthy',httpStatus:503,bodyStatus:'degraded',runtimeVersion:'1.16.1'},settings:{bindings:[]},deployment:{versions:[]}};
+      return {accountId:ACCOUNT,workers:[],inventoryComplete:true};},
+    getSelectedCloudflareContext:account=>verified&&(!account||account===verified.accountId)?verified:{},
+    onConnectionVerified:value=>{verified=value;}
+  });
+  assert.equal((await handlers['studio.connections.verify']({authProfile:'falco-fox-main',accountId:ACCOUNT})).ok,true);
+  assert.deepEqual(verified,{accountId:ACCOUNT,authProfile:'falco-fox-main'});
+  assert.equal((await handlers['studio.workers.discover']({accountId:ACCOUNT})).ok,true);
+  assert.match(urls.at(-1),/authProfile=falco-fox-main/);
+  const inspected=await handlers['studio.worker.inspect']({workerName:'falco-example'});
+  assert.match(urls.at(-1),/authProfile=falco-fox-main/);
+  assert.equal(inspected.data.healthHttpStatus,503);
+  assert.equal(inspected.data.healthBodyStatus,'degraded');
+  const declared=new Set(ACTIONS.find(item=>item.id==='studio.worker.inspect').resultFields);
+  assert.deepEqual(Object.keys(inspected.data).filter(key=>!declared.has(key)),[],'every returned field must reach the model');
+});
+
+test('failed reads are explained as errors, while an interrupted request is not reported as a definite failure', async () => {
+  const broken=createStudioCopilotHandlers({api:async()=>{throw new Error('Cloudflare inventory unavailable');}});
+  const result=await broken['studio.projects.list']({});
+  assert.equal(result.ok,false);assert.equal(result.code,'read_failed');assert.match(result.message,/inventory unavailable/);
+  const aborted=createStudioCopilotHandlers({api:async()=>{throw new DOMException('Aborted','AbortError');}});
+  await assert.rejects(aborted['studio.projects.list']({}),{name:'AbortError'});
+});
+
+test('opening a local project preserves unsaved edits and confirms the opened folder', async () => {
+  let current={folder:'falco-other',name:'falco-other'},changed=true,loads=0,allow=true;
+  const handlers=createStudioCopilotHandlers({api:async()=>({}),navigate:()=>allow,refreshProjects:async()=>{},
+    getManagedProject:()=>current,getManageChanges:()=>({changed}),
+    loadManagedProject:async folder=>{loads++;if(folder!=='falco-missing')current={folder,name:folder};}});
+  const open=handlers['studio.project.open'];
+  assert.equal((await open({folder:'falco-example'})).code,'unsaved_changes');
+  assert.equal(loads,0);assert.equal(current.folder,'falco-other');
+  assert.equal((await open({folder:'falco-other'})).ok,true,'an already open project is not reloaded');
+  assert.equal(loads,0);
+  changed=false;
+  assert.deepEqual((await open({folder:'falco-example'})).data,{workerName:'falco-example',folder:'falco-example'});
+  assert.equal((await open({folder:'falco-missing'})).code,'project_not_opened');
+  allow=false;assert.equal((await open({folder:'falco-third'})).code,'navigation_blocked');
+});
+
+test('Worker load does not replace a project that has unsaved edits', async () => {
+  let loads=0;
+  const handlers=createStudioCopilotHandlers({api:async()=>({folder:'falco-example',status:'loaded',source:'remote-reconstructed'}),
+    getSelectedCloudflareContext:()=>({accountId:ACCOUNT,authProfile:'falco-team'}),navigate:()=>true,refreshProjects:async()=>{},
+    getManagedProject:()=>({folder:'falco-other',name:'falco-other'}),getManageChanges:()=>({changed:true}),
+    loadManagedProject:async()=>{loads++;}});
+  const result=await handlers['studio.worker.load']({workerName:'falco-example'});
+  assert.equal(result.ok,true);assert.equal(loads,0);assert.match(result.message,/not opened in Manage because another project has unsaved changes/);
 });
 
 test('Create deployment action uses the exact current target and clears the key only after Studio accepts the job', async () => {

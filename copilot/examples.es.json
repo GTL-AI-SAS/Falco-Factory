@@ -1331,7 +1331,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef"
             }
           },
@@ -1428,7 +1427,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef"
             }
           },
@@ -1521,7 +1519,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef"
             }
           },
@@ -1571,7 +1568,6 @@
           "action": {
             "id": "studio.worker.inspect",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-lighthouse"
             }
@@ -1624,7 +1620,6 @@
           "action": {
             "id": "studio.worker.inspect",
             "params": {
-              "authProfile": "demo-orbit",
               "accountId": "fedcba9876543210fedcba9876543210",
               "workerName": "falco-isla"
             }
@@ -1677,7 +1672,6 @@
           "action": {
             "id": "studio.worker.inspect",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-storm"
             }
@@ -1729,7 +1723,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef"
             }
           },
@@ -1779,7 +1772,6 @@
           "action": {
             "id": "studio.worker.inspect",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-mist"
             }
@@ -1828,7 +1820,6 @@
           "action": {
             "id": "studio.worker.load",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-olive"
             }
@@ -1882,7 +1873,6 @@
           "action": {
             "id": "studio.worker.load",
             "params": {
-              "authProfile": "demo-orbit",
               "accountId": "fedcba9876543210fedcba9876543210",
               "workerName": "falco-costa"
             }
@@ -2023,7 +2013,6 @@
           "action": {
             "id": "studio.worker.load",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-orchid"
             }
@@ -3068,7 +3057,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef"
             }
           },
@@ -3086,7 +3074,6 @@
           "action": {
             "id": "studio.worker.inspect",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-marina"
             }
@@ -3107,7 +3094,6 @@
           "action": {
             "id": "studio.worker.load",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-marina"
             }
@@ -3192,7 +3178,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-orbit",
               "accountId": "fedcba9876543210fedcba9876543210"
             }
           },
@@ -3210,7 +3195,6 @@
           "action": {
             "id": "studio.worker.inspect",
             "params": {
-              "authProfile": "demo-orbit",
               "accountId": "fedcba9876543210fedcba9876543210",
               "workerName": "falco-estuario"
             }
@@ -3231,7 +3215,6 @@
           "action": {
             "id": "studio.worker.load",
             "params": {
-              "authProfile": "demo-orbit",
               "accountId": "fedcba9876543210fedcba9876543210",
               "workerName": "falco-estuario"
             }
@@ -3361,7 +3344,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef"
             }
           },
@@ -3379,7 +3361,6 @@
           "action": {
             "id": "studio.worker.inspect",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-bay"
             }
@@ -3400,7 +3381,6 @@
           "action": {
             "id": "studio.worker.load",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef",
               "workerName": "falco-bay"
             }
@@ -3480,7 +3460,6 @@
           "action": {
             "id": "studio.workers.discover",
             "params": {
-              "authProfile": "demo-atlas",
               "accountId": "0123456789abcdef0123456789abcdef"
             }
           },

@@ -7,7 +7,7 @@ import { loadBusinessKnowledge, KnowledgeUnavailableError, verifiedRevision } fr
 import { ProviderError, providerFailurePayload } from './providers/shared.mjs';
 import { fallbackStatus, runWithFallback } from './providers/orchestrator.mjs';
 import { readActions, askActionProvider, buildActionPrompt, ActionConfigurationError } from './client-actions.mjs';
-import { buildPromptContext } from './context-builder.mjs';
+import { buildPromptContext, contextBudget } from './context-builder.mjs';
 import { selectActions } from './context-retrieval.mjs';
 import { estimateTokens } from './action-contract.mjs';
 
@@ -19,7 +19,7 @@ const MAX_HISTORY = 8;
 const MAX_HISTORY_ITEM = 1000;
 const MAX_REPLY = 4000;
 const WORKFLOW_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const RUNTIME_VERSION = '1.16.0';
+const RUNTIME_VERSION = '1.16.2';
 let examplesCache;
 function logError(env,level,event){if(!env.FALCO_TELEMETRY_CONFIG||runtimeTelemetry(env)?.capture.errors)console[level](JSON.stringify(event));}
 async function readExamples(env,actions){
@@ -202,6 +202,9 @@ export default {
       const messageTokens = estimateTokens(payload.message);
       const examplesTokens = retrieved.diagnostics.estimatedTokens ?? 0;
       const fixedPromptTokens = baseActionPrompt.diagnostics.totalTokens + examplesTokens + historyTokens + messageTokens;
+      // The full Studio catalog gets its own allowance. Charging it to the retrieval budget
+      // would overrun it and send the complete Instructions and Knowledge on every request.
+      const catalogAllowance = actionSelection.reason.endsWith('_full_catalog') ? actionSelection.diagnostics.estimatedTokens : 0;
       const contextPlan = buildPromptContext({
         businessName:env.BUSINESS_NAME,
         instructions:knowledge.instructions,
@@ -210,7 +213,7 @@ export default {
         history:payload.history,
         actionResult:payload.actionResult,
         fixedPromptTokens,
-        budgetTokens:env.FALCO_CONTEXT_BUDGET_TOKENS
+        budgetTokens:contextBudget(env.FALCO_CONTEXT_BUDGET_TOKENS) + catalogAllowance
       });
       const instructions = contextPlan.prompt + retrieved.prompt;
       promptDiagnostics = {
@@ -251,10 +254,13 @@ export default {
         try {
           return await callActionProvider(null);
         } catch (failure) {
-          if (!(failure instanceof ProviderError) || failure.reason !== 'action_schema' || providerContext.signal?.aborted) throw failure;
+          // One bounded repair for either an invalid proposal or an unusable response format.
+          const formatFailure = failure?.reason === 'malformed_json' || failure?.reason === 'missing_reply';
+          if (!(failure instanceof ProviderError) || failure.code !== 'provider_invalid_response' ||
+            !(failure.reason === 'action_schema' || formatFailure) || providerContext.signal?.aborted) throw failure;
           proposalRepairState.attempted = true;
-          proposalRepairState.validation = failure.validation ?? {issues:['action_schema']};
-          return callActionProvider(proposalRepairState.validation);
+          proposalRepairState.validation = failure.validation ?? {issues:[failure.reason]};
+          return callActionProvider(formatFailure ? {...proposalRepairState.validation,format:true} : proposalRepairState.validation);
         }
       };
       const beforeFallback = limits && meter ? async () => {

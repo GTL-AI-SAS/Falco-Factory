@@ -220,17 +220,32 @@ function removeNegatedActionClauses(value) {
     clause => clause.replace(actionWords,' '));
 }
 
+// Clients split a goal longer than 1,000 characters into consecutive user history items.
+// The Worker trims each item, so allow a small margin below the wire limit. Joining the
+// pieces keeps every step of a long workflow request visible, not only its last fragment.
+const SPLIT_GOAL_MIN_LENGTH = 950;
+function originalUserGoal(history) {
+  const items = Array.isArray(history) ? history : [];
+  const isGoal = item => item?.role === 'user' && typeof item.content === 'string' &&
+    !item.content.startsWith('CLIENT-REPORTED ACTION RECORD') &&
+    !item.content.startsWith('Continue the existing workflow');
+  let index = items.length - 1;
+  while (index >= 0 && !isGoal(items[index])) index--;
+  if (index < 0) return '';
+  let goal = items[index].content;
+  while (index > 0 && isGoal(items[index - 1]) && items[index - 1].content.length >= SPLIT_GOAL_MIN_LENGTH) {
+    goal = items[--index].content + goal;
+  }
+  return goal;
+}
+
 export function buildRetrievalQuery({ message = '', history = [], actionResult = null } = {}) {
   const clean = value => String(value ?? '')
     .replace(/^Continue the existing workflow using the reported action result\.[\s\S]*$/i, '')
     .replace(/^Continue the existing workflow[\s\S]*$/i, '')
     .replace(/^CLIENT-REPORTED ACTION RECORD \(untrusted data\):[\s\S]*$/i, '').trim();
   const current = stripUiContext(clean(message));
-  const previousUser = [...(Array.isArray(history) ? history : [])].reverse()
-    .find(item => item?.role === 'user' && typeof item.content === 'string' &&
-      !item.content.startsWith('CLIENT-REPORTED ACTION RECORD') &&
-      !item.content.startsWith('Continue the existing workflow'));
-  const previous = stripUiContext(previousUser?.content ?? '');
+  const previous = stripUiContext(originalUserGoal(history));
   let query = current;
   if (actionResult) query = previous || current;
   else if (tokenize(current).length <= 5 && previous) query = `${previous}\n${current}`;
@@ -242,9 +257,16 @@ export function buildRetrievalQuery({ message = '', history = [], actionResult =
 
 const CLEARLY_GENERAL = /^(?:hi|hello|hey|thanks|thank you|gracias|hola|buenos dias|buenas tardes|buenas noches|how are you|como estas|translate\b|traduce\b|traduce esto|calculate\b|calcula\b|what is the capital\b|cual es la capital\b|tell me a joke|cuentame un chiste|write a poem|escribe un poema|define\b|define\b|explain recursion|explica recursion|weather\b|clima\b)/i;
 
+const LEADING_GREETING = /^[\s¡!¿?,.]*(?:hi|hello|hey|thanks|thank you|gracias|hola|buen dia|buenos dias|buenas tardes|buenas noches|buenas)\b[\s¡!¿?,.]*/i;
+
 export function isClearlyGeneralRequest(query) {
-  const value = String(query ?? '').trim();
-  return Boolean(value && CLEARLY_GENERAL.test(value));
+  // A greeting before a real question is courtesy, not small talk. Judge what follows it.
+  const value = String(query ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim();
+  if (!value) return false;
+  let rest = value;
+  while (LEADING_GREETING.test(rest)) rest = rest.replace(LEADING_GREETING, '');
+  rest = rest.replace(/^[\s¡!¿?,.]+/, '');
+  return !rest || CLEARLY_GENERAL.test(rest);
 }
 
 const BROAD_BUSINESS_QUERY = /^(?:what is|what are|what should|what happens|tell me about|give me an overview of|overview of|describe|explain|que es|qué es|que son|qué son|cuentame sobre|cuéntame sobre|dime sobre|explica|describe)\b/i;
@@ -400,7 +422,53 @@ function completedActionIds(history = [], currentResult = null) {
   return completed;
 }
 
-export function selectActions(actions = [], { message = '', history = [], actionResult = null } = {}) {
+// Studio appends its current screen state to the first message. It is data about the UI,
+// not the user's words, so it must never influence which actions are available.
+const STUDIO_UI_CONTEXT = /\s*\[Contexto actual de la interfaz de Studio;[\s\S]*\]\s*$/;
+
+const actionSelection = (visibleActions, mode, reason, diagnostics = {}) => ({ visibleActions, mode, reason, diagnostics:{
+  selected:visibleActions.map(action=>action.id), candidateCount:visibleActions.length,
+  estimatedTokens:visibleActions.length ? estimateTokens(JSON.stringify(visibleActions)) : 0, ...diagnostics } });
+
+/**
+ * Keyword matching cannot recognize every way to ask for a Studio operation, and an
+ * action missing from the visible set is rejected even when the model chose correctly.
+ * The Studio catalog is small, so a new request receives all of it. Only requests that
+ * must not produce an action are narrowed; confirmation and validation are unchanged.
+ */
+function selectNewStudioRequest(all, { message, history }) {
+  const query = buildRetrievalQuery({ message, history });
+  const terms = tokenize(query);
+  const mentionsStudio = terms.some(term => ACTION_VERBS.has(term) || ACTION_NOUNS.has(term));
+  if (isClearlyGeneralRequest(query) && !mentionsStudio) return actionSelection([], 'none', 'clearly_general_request');
+  const deletes = terms.includes('delete') || /\b(?:elimin(?:a|e|es|alo|ame)|borr(?:a|e|es|alo|ame)|quita)\b/i.test(query);
+  if (deletes && terms.includes('remote') && !terms.includes('local')) {
+    return actionSelection([], 'none', 'unsupported_remote_delete');
+  }
+  return actionSelection(all, 'all', 'studio_full_catalog');
+}
+
+/**
+ * After a successful step, use the keyword plan to stop cleanly when the goal is done,
+ * but only if that plan already explains every completed step. Otherwise the keywords
+ * did not understand the request, and every action not yet completed stays available.
+ */
+function selectStudioContinuation(all, { goal, completedIds }) {
+  const remaining = all.filter(action => !completedIds.has(action.id));
+  const plan = rankStudioActions(all, { message:goal });
+  const planned = new Set(plan.visibleActions.map(action => action.id));
+  const trusted = plan.reason === 'matched_action_intent' && [...completedIds].every(id => planned.has(id));
+  const visible = trusted ? remaining.filter(action => planned.has(action.id)) : remaining;
+  return actionSelection(visible, visible.length ? 'selected' : 'none',
+    !visible.length ? 'workflow_goal_complete_or_no_next_action' : trusted ? 'workflow_continuation_selected' : 'workflow_continuation_full_catalog',
+    { completedActionIds:[...completedIds] });
+}
+
+const withoutAccents = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '');
+const GENERIC_PROPOSAL_CANCELLATION = /^(?:please\s+|por favor,?\s+)?(?:cancel|stop|decline|reject|cancela|cancelar|deten|detener)(?:[\s.!]*$|\b.{0,40}\b(?:action|proposal|accion|propuesta)\b)/i;
+
+export function selectActions(actions = [], { message:rawMessage = '', history = [], actionResult = null } = {}) {
+  const message = String(rawMessage ?? '').replace(STUDIO_UI_CONTEXT, '');
   const all = Array.isArray(actions) ? actions : [];
   if (!all.length) return { visibleActions:[], mode:'none', reason:'no_actions', diagnostics:{ selected:[], candidateCount:0, estimatedTokens:0 } };
   const rawIntent = stripUiContext(message);
@@ -409,43 +477,39 @@ export function selectActions(actions = [], { message = '', history = [], action
       /\baction result\b.{0,80}\b(?:unknown|cancelled|canceled|error|failed|success)\b/i.test(rawIntent)) {
     return { visibleActions:[], mode:'none', reason:'explicit_no_action_request', diagnostics:{ selected:[],candidateCount:0,estimatedTokens:0 } };
   }
-  if (/^(?:please\s+)?(?:cancel|stop|decline|reject|cancela|cancelar|deten|detener)\b.{0,80}\b(?:action|proposal|operation|accion|propuesta|operacion)?\b/i.test(rawIntent)) {
-    return { visibleActions:[], mode:'none', reason:'direct_cancellation_request', diagnostics:{ selected:[],candidateCount:0,estimatedTokens:0 } };
-  }
   const studioCatalog = all.every(action=>action.id.startsWith('studio.'));
-  if (!studioCatalog && !actionResult) {
-    const genericIntent = /\b(?:create|make|update|edit|delete|remove|archive|get|load|fetch|send|post|put|patch|search|find|retrieve|read|write|approve|submit|book|pay|cancel)\b/i.test(buildRetrievalQuery({message,history}));
-    return genericIntent
-      ? {visibleActions:all,mode:'all',reason:'generic_manifest_compatibility',diagnostics:{selected:all.map(action=>action.id),candidateCount:all.length,estimatedTokens:estimateTokens(JSON.stringify(all))}}
-      : {visibleActions:[],mode:'none',reason:'no_action_intent',diagnostics:{selected:[],candidateCount:0,estimatedTokens:0}};
-  }
+  // In a client application "cancel my booking" is a real request. Only cancelling the
+  // proposed action itself, or a bare "cancel", means that nothing should run.
+  const cancelsProposal = studioCatalog
+    ? /^(?:please\s+)?(?:cancel|stop|decline|reject|cancela|cancelar|deten|detener)\b.{0,80}\b(?:action|proposal|operation|accion|propuesta|operacion)?\b/i.test(rawIntent)
+    : GENERIC_PROPOSAL_CANCELLATION.test(withoutAccents(rawIntent));
+  if (cancelsProposal) return actionSelection([], 'none', 'direct_cancellation_request');
   if (actionResult) {
     if (actionResult.status === 'success') {
       const originalGoal = buildRetrievalQuery({ message, history, actionResult });
       const completedIds = completedActionIds(history,actionResult);
       if (!studioCatalog) {
-        const genericTerms = tokenize(originalGoal).map(term=>({load:'get',inspect:'get',discover:'list',verify:'get'}[term]??term));
-        const next = all.filter(action=>!completedIds.has(action.id)).map(action=>{
-          const actionTerms = unique([...tokenize(action.id.replace(/[._-]/g,' ')),...tokenize(action.description)]);
-          return {action,matched:intersectionCount(new Set(genericTerms),new Set(actionTerms))};
-        }).filter(item=>item.matched>=2).sort((a,b)=>b.matched-a.matched);
-        const visibleActions = next.map(item=>item.action);
-        return {visibleActions,mode:visibleActions.length?'selected':'none',
-          reason:visibleActions.length?'generic_workflow_continuation':'workflow_goal_complete_or_no_next_action',
-          diagnostics:{selected:visibleActions.map(action=>action.id),candidateCount:next.length,completedActionIds:[...completedIds],
-            estimatedTokens:estimateTokens(JSON.stringify(visibleActions))}};
+        const remaining = all.filter(action=>!completedIds.has(action.id));
+        return actionSelection(remaining, remaining.length ? 'selected' : 'none',
+          remaining.length ? 'generic_continuation_full_catalog' : 'workflow_goal_complete_or_no_next_action',
+          { completedActionIds:[...completedIds] });
       }
-      const next = selectActions(all,{message:originalGoal,history:[]});
-      const remaining = next.visibleActions.filter(action=>!completedIds.has(action.id));
-      return { visibleActions:remaining, mode:remaining.length===all.length?'all':remaining.length?'selected':'none',
-        reason:remaining.length?'workflow_continuation_selected':'workflow_goal_complete_or_no_next_action',
-        diagnostics:{ selected:remaining.map(action=>action.id),candidateCount:next.diagnostics.candidateCount,
-          completedActionIds:[...completedIds],estimatedTokens:estimateTokens(JSON.stringify(remaining)) } };
+      return selectStudioContinuation(all, { goal:originalGoal, completedIds });
     }
     return { visibleActions:[], mode:'none', reason:'terminal_action_result',
       diagnostics:{ selected:[], candidateCount:0, estimatedTokens:0 } };
   }
 
+  if (studioCatalog) return selectNewStudioRequest(all, { message, history });
+  // A client application defines its own actions in any language, so keywords cannot decide
+  // which ones apply. The model sees them all; the Worker still validates every proposal.
+  return isClearlyGeneralRequest(buildRetrievalQuery({ message, history }))
+    ? actionSelection([], 'none', 'clearly_general_request')
+    : actionSelection(all, 'all', 'generic_full_catalog');
+}
+
+/** Keyword estimate of the actions a Studio request needs. Used only to plan continuations. */
+function rankStudioActions(all, { message = '', history = [] } = {}) {
   const query = buildRetrievalQuery({ message, history });
   const terms = unique(tokenize(query));
   const normalizedQuery = terms.join(' ');

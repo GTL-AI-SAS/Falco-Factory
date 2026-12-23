@@ -79,7 +79,7 @@ function retryAfterFrom(response, body, code) {
   return null;
 }
 
-function classifyFailureSource(status, body = {}) {
+export function classifyFailureSource(status, body = {}) {
   if (body.error === 'rate_limited' && status === 429) return 'worker_rate_limiter';
   if (body.error === 'rate_limiter_unavailable') return 'worker_rate_limiter';
   // A valid upstream HTTP response can still contain a model completion that
@@ -230,7 +230,7 @@ export function summarizeProviderDiagnostics(raw) {
   const code = value => typeof value === 'string' && /^provider_[a-z_]{1,48}$/.test(value) ? value : null;
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
   const reasons = new Set(['max_tokens','safety','malformed_json','missing_reply','missing_candidate','action_schema']);
-  const validationIssues = new Set(['action_object_invalid','unsupported_action_fields','action_id_invalid','action_id_unknown','action_parameters_not_object','required_parameters_missing','unexpected_parameters','parameter_values_invalid','action_fields_mismatch','action_proposal_too_large','action_not_selected']);
+  const validationIssues = new Set(['action_object_invalid','unsupported_action_fields','action_id_invalid','action_id_unknown','action_parameters_not_object','required_parameters_missing','unexpected_parameters','parameter_values_invalid','action_fields_mismatch','action_proposal_too_large','action_not_selected','json_code_fence','json_missing','json_trailing_text','json_syntax','json_incomplete','malformed_json','missing_reply','reply_missing']);
   const safeFields = value => Array.isArray(value)
     ? [...new Set(value.filter(item => typeof item === 'string' && /^[a-z][a-zA-Z0-9_]{0,30}$/.test(item) && !['__proto__','constructor','prototype'].includes(item)))].slice(0,8)
     : [];

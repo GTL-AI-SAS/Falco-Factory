@@ -1,11 +1,12 @@
 # Falco Factory Studio
 
-**Version 1.12.47 · Release AY — Live AI model-failure recovery (Worker 1.16.0)**
+**Version 1.12.48 · Release AZ — long workflow goals keep every step (Worker 1.16.2)**
 
 Falco Factory creates, configures, tests and manages Cloudflare Worker assistants. Studio is the local application; the Worker runtime and the portable frontend Integration Kit are separate deliverables generated from this source.
 
 ## Start here
 
+- [Release AZ — long workflow goals keep every step](docs/releases/RELEASE_1.12.48.md)
 - [Release AY — Live AI model-failure recovery](docs/releases/RELEASE_1.12.47.md)
 - [Release AX — remote Examples recovery compatibility](docs/releases/RELEASE_1.12.46.md)
 - [Release AW — Live AI retry and recovery reliability](docs/releases/RELEASE_1.12.45.md)

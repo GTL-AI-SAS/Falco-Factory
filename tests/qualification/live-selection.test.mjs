@@ -12,6 +12,12 @@ test('passing selected diagnostics never replace the full qualification status o
   const current={suite,artifactHash:'artifact',suiteHash:'suite',technical:{status:'PASS'},live:{status:'FAIL'},status:'LIVE_REQUIRED',productionReady:false};const before=structuredClone(current);
   const result=await runDiagnosticOnly({selection:{ids:['CASE-B'],repeats:3},readStatus:async()=>current,run:async(selected,identity)=>{assert.equal(selected.live.length,1);assert.equal(selected.repeats,3);assert.equal(identity.artifactHash,'artifact');return {status:'PASS',cases:[{id:'CASE-B',status:'PASS'}]};}});
   assert.equal(result.status,'DIAGNOSTIC_ONLY');assert.equal(result.live.status,'PASS');assert.equal(result.productionReady,false);assert.deepEqual(current,before);
-  await assert.rejects(runDiagnosticOnly({selection:{ids:['CASE-B'],repeats:1},readStatus:async()=>({...current,technical:{status:'FAIL'}}),run:async()=>assert.fail('Must not run')}),/technical qualification/);
+  assert.equal((await runDiagnosticOnly({selection:{ids:['CASE-B'],repeats:1},readStatus:async()=>({...current,technical:{status:'FAIL'}}),run:async()=>({status:'PASS'})})).status,'DIAGNOSTIC_ONLY','Technical is not a prerequisite');
+  await assert.rejects(runDiagnosticOnly({selection:{ids:['CASE-B'],repeats:1},readStatus:async()=>({...current,status:'STALE'}),run:async()=>assert.fail('Must not run')}),/current candidate/);
   let calls=0;await assert.rejects(runDiagnosticOnly({selection:{ids:['CASE-B'],repeats:1},readStatus:async()=>({...current,artifactHash:++calls===1?'artifact':'changed'}),run:async()=>({status:'PASS'})}),/Candidate changed/);
+});
+test('a counted selection always uses three repetitions; a diagnostic one keeps its own',()=>{
+  assert.deepEqual(normalizeDiagnosticSelection({ids:['CASE-B'],repeats:1,counted:true}),{ids:['CASE-B'],repeats:3,counted:true});
+  assert.deepEqual(normalizeDiagnosticSelection({ids:['CASE-B'],repeats:2,counted:false}),{ids:['CASE-B'],repeats:2});
+  assert.throws(()=>normalizeDiagnosticSelection({ids:['CASE-B'],repeats:1,counted:'yes'}),/boolean/);
 });

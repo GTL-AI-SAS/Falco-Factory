@@ -6,6 +6,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { once } from 'node:events';
 import { createUiServer } from '../../lib/studio/ui-server.mjs';
+import { createLogTokenStore } from '../../lib/cloudflare/log-tokens.mjs';
 import { normalizeConfig } from '../../lib/shared/args.mjs';
 import { generate } from '../../lib/projects/generate.mjs';
 
@@ -27,6 +28,10 @@ const studio = createUiServer({ root: projectRoot, port: 0, runner: {
   session: async () => ({ accountId, token: 'browser-test' }),
   remoteReader: async () => remote,
   cloudWorkers: async () => ({ accountId, workers: [{ name }, { name: 'falco-remote-chat' }] }),
+  logTokens: createLogTokenStore({ protector: null }),
+  logFetch: async (_url, options) => options.headers.Authorization === 'Bearer browser-log-token-0123456789'
+    ? Response.json({ success:true, result:{ events:{ events:[{ $metadata:{ id:'log-1', service:name, account:accountId }, timestamp:1, source:{ message:'hello' } }] } } })
+    : new Response(null, { status:403 }),
   workerEndpoint: async worker => `https://${worker.name}.demo.workers.dev/chat`,
   chatFetch: async (url, options) => { chatRequests.push({ url, options }); return chatShouldFail
     ? Response.json({ error: 'provider_rate_limited', message: 'Provider quota reached.' }, { status: 503 })
@@ -152,8 +157,8 @@ try {
   await page.waitForFunction(() => document.querySelector('#studioIntro').hidden);
   assert.equal(await page.locator('#buildSummaryPanel').evaluate(panel => panel.open), true, 'explicit panel preferences survive a Studio reload');
   await page.locator('#buildSummaryPanel > summary').click();
-  await page.locator('#applyVertical').click();
-  await page.waitForFunction(() => document.querySelector('#faq').value.includes('support channels'));
+  await page.locator('#faq').fill('Our support channels are email and chat.');
+  await page.locator('#instructions').fill('Answer briefly.');
   const notesBeforeModels = await page.evaluate(() => window.__soundStarts);
   globalThis.fetch = async (target, options) => String(target).startsWith('https://api.anthropic.com/v1/models')
     ? Response.json({data:[{id:'claude-sonnet-4-6',display_name:'Claude Sonnet 4.6',lifecycle:'active'}],has_more:false})
@@ -173,6 +178,23 @@ try {
   await page.locator('#closeActions').click();
   await page.locator('#manageNav').click();
   const existing = page.locator('.remote-worker-card').filter({ hasText: name });
+  const logsButton = existing.getByRole('button', { name: 'Download logs' });
+  await logsButton.click();
+  await page.locator('#logTokenDialog[open]').waitFor();
+  await page.locator('#logTokenDialog button[value="cancel"]').click();
+  await page.getByText('Log download cancelled. Nothing was downloaded.').waitFor();
+  await logsButton.click();
+  await page.locator('#logTokenInput').fill('browser-token-without-permission');
+  await page.locator('#logTokenSubmit').click();
+  await page.locator('#logTokenError').filter({ hasText:'cannot read logs in this account' }).waitFor();
+  await page.locator('#logTokenInput').fill('browser-log-token-0123456789');
+  const logDownload = page.waitForEvent('download');
+  await page.locator('#logTokenInput').press('Enter');
+  const logFile = await logDownload;
+  assert.match(logFile.suggestedFilename(), /^falco-browser-logs-\d{4}-\d\d-\d\d\.json$/);
+  assert.equal(JSON.parse(await fs.readFile(await logFile.path(), 'utf8')).events.length, 1);
+  await page.getByText(/1 log events downloaded/).waitFor();
+  assert.equal(await page.locator('#logTokenInput').inputValue(), '', 'the log token does not stay in the page');
   await existing.getByRole('button', { name: 'Test chat' }).click();
   assert.equal(await page.locator('#workerChatName').textContent(), name);
   await page.locator('#workerChatMessage').fill('Hola, Falco existente');

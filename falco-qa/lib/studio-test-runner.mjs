@@ -129,14 +129,14 @@ export async function buildStudioTestTask({ task, folder, project, root, maxProv
     if (!Number.isInteger(maxRateLimitRetries) || maxRateLimitRetries < 0 || maxRateLimitRetries > 5) throw new Error('Rate-limit retries must be between 0 and 5.');
     if (typeof resumeLive !== 'boolean') throw new Error('Resume selection must be a boolean.');
     if(selection!==undefined&&selection!==null){
-      if(resumeLive)throw Error('Targeted diagnostics cannot resume full qualification.');
+      if(resumeLive)throw Error('Selected-scenario runs cannot resume full qualification.');
       selection=normalizeDiagnosticSelection(selection);
     }
     const args=[cli,'live',folder,project.name,String(providerRequestCap),String(scenarioDelayMs),String(turnDelayMs),String(fallbackDelayMs),String(adaptiveQuotaHandling),String(maxRateLimitRetries),resumeLive?'resume':'fresh',...(selection?[JSON.stringify(selection)]:[])];
     const timeoutMs=Math.min(7*24*60*60*1000,Math.max(30*60*1000,
       scenarioDelayMs*100+turnDelayMs*500+fallbackDelayMs*providerRequestCap+providerRequestCap*95_000+
       maxRateLimitRetries*3_600_000+15*60*1000));
-    return { label:selection?'Live AI diagnostic (not a qualification gate)':'Live AI Qualification', selection:selection??null, command:node, cwd:root,
+    return { label:selection?.counted?'Live AI rerun (counts toward the gate)':selection?'Live AI diagnostic (not a qualification gate)':'Live AI Qualification', selection:selection??null, command:node, cwd:root,
       args, displayCommand:`node qualification-cli.mjs live ${folder} ${project.name} ${providerRequestCap} ${scenarioDelayMs} ${turnDelayMs} ${fallbackDelayMs} ${adaptiveQuotaHandling} ${maxRateLimitRetries} ${resumeLive?'resume':'fresh'}`,
       envMode:'scoped-live', timeoutMs, maxProviderRequests:providerRequestCap, scenarioDelayMs, turnDelayMs, fallbackDelayMs, adaptiveQuotaHandling, maxRateLimitRetries, resumeLive };
   }

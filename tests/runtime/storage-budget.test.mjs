@@ -109,9 +109,9 @@ test('both Studio budget panels expose token composition and model-context meter
     const start=html.indexOf(`id="${id}"`);
     assert.ok(start>=0,`missing ${id}`);
     const block=html.slice(start,html.indexOf('</section>',start));
-    for(const name of ['tokens','tokenSource','tokenContext','baseSegment','instructionsSegment','faqSegment','actionsSegment','baseTokens','tokenContextPanel','tokenMeter','tokenFill','measureButton','tokenStatus','tokenWarning']) assert.ok(block.includes(`data-budget="${name}"`),`${id} missing ${name}`);
+    for(const name of ['tokens','tokenSource','tokenContext','baseSegment','instructionsSegment','faqSegment','actionsSegment','baseTokens','tokenContextPanel','tokenMeter','tokenFill','tokenWarning']) assert.ok(block.includes(`data-budget="${name}"`),`${id} missing ${name}`);
   }
-  assert.match(app,/api\('\/api\/provider-token-count'/);
+  assert.doesNotMatch(html+app,/Measure with provider|provider-token-count/);
   assert.match(app,/sounds\.play\('storage80'\)/);
   assert.match(app,/sounds\.play\('storage100'\)/);
   assert.match(app,/sounds\.play\('tokens80'\)/);

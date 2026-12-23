@@ -21,7 +21,7 @@ for (let pos = 0; bytes.readUInt32LE(pos) === 0x04034b50;) {
   pos = start + size;
 }
 for (const name of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','bin/falco-ui.mjs','lib/cloudflare/cloudflare-auth.mjs',
-  'lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','ui/index.html','docs/guides/CLOUDFLARE_CONNECTIONS.md',
+  'lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','ui/log-access.js','lib/cloudflare/log-tokens.mjs','ui/index.html','docs/guides/CLOUDFLARE_CONNECTIONS.md',
   'docs/releases/VALIDATION_v1.7.0.md']) assert.ok(entries.has(name), name + ' is packaged');
 assert.equal(JSON.parse(entries.get('package.json')).version, VERSION);
 assert.ok(![...entries.keys()].some(name => /(?:^|\/)(?:\.generated|\.wrangler|\.falco-operations|\.falco-connections\.json|\.env(?:\.|$)|\.dev\.vars(?:\.|$))/.test(name)));

@@ -220,7 +220,7 @@ test('navigation handler forwards only bounded semantic parameters to the local 
 test('UI Intelligence action fits the unchanged v3 manifest byte ceiling and does not require confirmation', () => {
   const actions = normalizeActions(falcoActions);
   const action = actions.find(item => item.id === 'studio.ui.navigate_to');
-  assert.equal(actions.length, 15);
+  assert.equal(actions.length, 16);
   assert.ok(new TextEncoder().encode(JSON.stringify(actions)).length <= 4800);
   assert.equal(action.requiresConfirmation, false);
   assert.equal(validateAction({ id:'studio.ui.navigate_to', params:{ target:'LIVE TEST OPERATIONS', scope:'Manage', expand:false } }, actions)?.id, 'studio.ui.navigate_to');

@@ -6,18 +6,18 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {isDeepStrictEqual} from 'node:util';
 import {readProject} from '../lib/projects/projects.mjs';
-import {qualificationStatus,importQualification,runQualificationGate,recordManual,approveQualification,verifyKnownRuntime} from '../lib/projects/qualification.mjs';
+import {qualificationStatus,importQualification,runQualificationGate,runCountedRerun,recordManual,approveQualification,verifyKnownRuntime} from '../lib/projects/qualification.mjs';
 import {normalizeActions} from '../templates/worker/src/action-contract.mjs';
 import {verifyBundle} from '../lib/runtime/bundle-preflight.mjs';
 import {createLocalArm} from './lib/experiment.mjs';
-import {runSimulatedWorkflow,summarizeProviderDiagnostics,safeScenarioFailure} from './lib/live-client.mjs';
+import {classifyFailureSource,runSimulatedWorkflow,summarizeProviderDiagnostics,safeScenarioFailure} from './lib/live-client.mjs';
 import {normalizeEvaluatorConfig,EVALUATOR_BINDING,EVALUATOR_CONFIG,requestGeminiEvaluation,resolveLanguageEvaluation} from './lib/semantic-evaluator.mjs';
 import {evaluateLiveScenarioAssertionsDetailed,matchExpectedParams} from './lib/live-assertions.mjs';
 import {liveCheckpointPath,liveConfigurationFingerprint,liveProviderConfigurationFingerprint,liveScheduleFingerprint,readLiveCheckpoint,writeLiveCheckpoint,validateLiveCheckpoint,normalizeCompletedScenario,restoreLiveScenarioState} from './lib/live-checkpoint.mjs';
 import {createLiveRequestScheduler,normalizeLiveScheduleOptions,waitForLiveDelay} from './lib/live-scheduler.mjs';
 import {resolveFallbackQualification,fallbackProbeRequestCount,assertFallbackProbeResult,assertRateLimitFallbackResult} from './lib/fallback-adapter.mjs';
 import {parseTapFailures,sanitizeTapDiagnostics,tapSummary} from './lib/tap-diagnostics.mjs';
-import {runDiagnosticOnly} from './lib/live-selection.mjs';
+import {normalizeDiagnosticSelection,runDiagnosticOnly} from './lib/live-selection.mjs';
 import {withProjectLock} from '../lib/projects/project-files.mjs';
 import {normalizeLiveDiagnosticEvent} from './lib/live-diagnostics.mjs';
 import {classifyLiveInterruption,runWithLiveProviderRetries,preserveLiveRequestError} from './lib/live-recovery.mjs';
@@ -111,7 +111,7 @@ function emitLiveEvent(data) {
 
 async function live(p,suite,cap,{
   scenarioDelayMs=5_000,turnDelayMs=1_000,fallbackDelayMs=1_000,
-  adaptiveQuotaHandling=true,maxRetries=3,resume=false,diagnosticOnly=false
+  adaptiveQuotaHandling=true,maxRetries=3,resume=false,diagnosticOnly=false,counted=false,completes=false
 }={},context={}){
   const problem=supported(p);if(problem)return report('BLOCKED',problem);
   const apiKey=process.env[keyNames[p.provider]];if(!apiKey)return report('BLOCKED','Primary provider credential missing from local process environment.');
@@ -126,7 +126,9 @@ async function live(p,suite,cap,{
     ({scenarioDelayMs,turnDelayMs,fallbackDelayMs,adaptiveQuotaHandling,maxRetries}=schedule);
   }catch(error){return report('BLOCKED',error.message);}
   const baseWorst=suite.repeats*suite.live.reduce((n,c)=>n+c.steps.length+1,0);
-  const fallbackWorst=diagnosticOnly?0:fallbackProbeRequestCount(fallback);
+  // A counted rerun proves the fallback only when it can close the gate.
+  const skipProbes=diagnosticOnly||(counted&&!completes);
+  const fallbackWorst=skipProbes?0:fallbackProbeRequestCount(fallback);
   const worst=baseWorst+fallbackWorst;
   if(!Number.isInteger(cap)||cap<worst||cap>500)return report('BLOCKED',`Explicit provider HTTP attempt cap must be ${worst}–500 (includes ${fallbackWorst} fallback qualification probes; retries and scenario fallbacks consume additional attempts).`);
   const fallbackConfig=!fallback.enabled?null:fallback.entries[0].secretBinding==='FALLBACK_API_KEY'
@@ -160,7 +162,7 @@ async function live(p,suite,cap,{
   let lastRequestStartedAt=resume&&Number.isFinite(checkpoint.lastRequestStartedAt)?checkpoint.lastRequestStartedAt:0;
   let failure=restoredState.hasFailure,inconclusive=restoredState.hasInconclusive,evaluatorQuotaBlocked=false,haltReason=null,lastProviderFailure=null;
   const fallbackCases=[];
-  const totalCases=suite.live.length*suite.repeats;
+  let totalCases=suite.live.length*suite.repeats;
   const runStartedAt=Date.now();
   const controlFile=process.env.FALCO_QA_CONTROL_FILE;
   const controller=new AbortController();
@@ -182,7 +184,7 @@ async function live(p,suite,cap,{
   }
   function schedulerState(){return scheduler?.snapshot?.()??{calls,lastRequestStartedAt,lastRequestStartedByProvider:{},providerCooldowns:{},providerResponses:0,providerFailures:0,fallbackHttpAttempts:0,rateLimitResponses:0};}
   async function saveCheckpoint(phase,currentCase,resumeEligible=true){
-    if(diagnosticOnly)return;
+    if(diagnosticOnly||counted)return;
     const state=schedulerState();
     await writeLiveCheckpoint(checkpointFile,{
       schemaVersion:2,worker:p.name,artifactHash:context.artifactHash,suiteHash:context.suiteHash,configHash,providerConfigHash,scheduleHash,
@@ -395,7 +397,12 @@ async function live(p,suite,cap,{
         ?'Provider rate limit returned without a usable Retry-After value; automatic retry was not guessed.'
         :`Provider rate limit persisted after ${retry} safe retries.`),{code:'provider_rate_limit_retry_exhausted',source:'provider',quotaType,retryAfterSeconds});
     }
-    throw Object.assign(Error(`Provider/runtime returned ${code}.`),{code,source:'provider',quotaType,retryAfterSeconds});
+    // A completed generation with an unusable reply is this scenario's failure, not an outage:
+    // the scenario retry policy handles it and the remaining suite continues.
+    const source=classifyFailureSource(result?.httpStatus,result?.body)==='model'?'model':'provider';
+    throw Object.assign(Error(source==='model'?`The model returned an unusable reply (${code}).`:`Provider/runtime returned ${code}.`),{code,source,quotaType,retryAfterSeconds,
+      ...(source==='model'?{stage:'model_response',providerStatus:lastProviderFailure.upstreamStatus,...(providerDiagnostics?{providerDiagnostics}:{}),
+        ...(typeof result.body?.requestId==='string'?{requestId:result.body.requestId}:{})}:{})});
     }
   }
 
@@ -434,8 +441,13 @@ async function live(p,suite,cap,{
     progress('starting',{message:resume?`Resuming ${resumedCases} previously completed scenario outcomes${activeRetryState?`; continuing ${activeRetryState.caseId} at attempt ${activeRetryState.nextAttempt}/${MAX_SCENARIO_ATTEMPTS}`:''}.`:'Starting a new Live AI qualification run.'});
     if(!resume)await saveCheckpoint('starting',null,true);
 
-    for(let repeat=1;repeat<=suite.repeats;repeat++){
-      for(const c of suite.live){
+    // A counted rerun finishes one scenario's streak before the next one and ends it at the first failure.
+    const order=counted?suite.live.flatMap(c=>Array.from({length:suite.repeats},(_,index)=>({repeat:index+1,c})))
+      :Array.from({length:suite.repeats},(_,index)=>suite.live.map(c=>({repeat:index+1,c}))).flat();
+    const endedStreaks=new Set();
+    {
+      for(const {repeat,c} of order){
+        if(endedStreaks.has(c.id))continue;
         const key=`${repeat}:${c.id}`;
         if(completedKeys.has(key)){
           const saved=cases.find(item=>item.id===c.id&&item.repeat===repeat);
@@ -568,7 +580,7 @@ async function live(p,suite,cap,{
                 evaluationMethod:attemptRecord.evaluationMethod,diagnosticCategory:diagnostic.category,diagnosticStage:diagnostic.stage,
                 errorCode:attemptRecord.errorCode,assertionFailures});
               attemptHistory=transition.attempts;
-              if(transition.decision==='retry'){
+              if(transition.decision==='retry'&&!counted){
                 activeRetryState=transition.retryState;
                 await saveCheckpoint('scenario_retry',c.id,true);
                 emitLiveEvent({type:'scenario_retry_scheduled',source:'scenario',caseId:c.id,repeat,status:'running',
@@ -610,6 +622,7 @@ async function live(p,suite,cap,{
               diagnosticCategory:result.diagnostic.category,diagnosticStage:result.diagnostic.stage,assertionFailures:result.assertionFailures,
               attemptCount:result.attemptCount,attemptHistory:result.attemptHistory});
             completedKeys.add(key);
+            if(counted){endedStreaks.add(c.id);totalCases-=suite.repeats-repeat;}
             lastScenarioCompletedAt=Date.now();lastTurnCompletedAt=null;lastTurnCaseId=null;
             emitLiveEvent({type:'scenario_failed',source:'scenario',caseId:c.id,repeat,status:outcome,completedCases:cases.length,totalCases,
               scenarioAttempt:result.attemptCount,maxScenarioAttempts:MAX_SCENARIO_ATTEMPTS,attemptHistory:result.attemptHistory,
@@ -660,7 +673,7 @@ async function live(p,suite,cap,{
       });
     }
 
-    if(fallback.enabled&&!diagnosticOnly){
+    if(fallback.enabled&&!skipProbes){
       const message='For this qualification check, reply briefly that the service is available. Do not propose or execute any actions.';
       for(let index=0;index<fallback.entries.length;index++){
         const target=fallback.entries[index];
@@ -670,7 +683,7 @@ async function live(p,suite,cap,{
         const forced=[{provider:p.provider,model:p.model,status:503},...fallback.entries.slice(0,index).map(entry=>({provider:entry.provider,model:entry.model,status:503}))];
         let result;
         try{result=await scheduledChat({message,history:[],actionProtocol:3},{caseId,forceProviderFailures:forced});}
-        catch(error){return await stopRun(error,caseId);}
+        catch(error){return await stopRun(error?.source==='model'?Object.assign(error,{source:'provider'}):error,caseId);}
         const checked=assertFallbackProbeResult({httpStatus:200,body:result,telemetry:null},{primaryProvider:p.provider,primaryModel:p.model,target,preceding:fallback.entries.slice(0,index)});
         fallbackCases.push({id:caseId,status:checked.pass?'PASS':'FAIL',provider:target.provider,model:target.model,...(checked.pass?{attemptCount:checked.attemptCount,finalProvider:checked.finalProvider}:{reason:checked.reason})});
         emitLiveEvent({type:'fallback_probe_completed',source:'qualification',provider:target.provider,model:target.model,fallback:true,tier:index+1,
@@ -687,7 +700,7 @@ async function live(p,suite,cap,{
         await waitPacing(0,'turn_wait',caseId,'Checking pause/cancel controls before the rate-limit fallback probe.');
         let result;
         try{result=await scheduledChat({message,history:[],actionProtocol:3},{caseId,forceProviderFailures:[{provider:p.provider,model:p.model,status:429}]});}
-        catch(error){return await stopRun(error,caseId);}
+        catch(error){return await stopRun(error?.source==='model'?Object.assign(error,{source:'provider'}):error,caseId);}
         const checked=assertRateLimitFallbackResult({httpStatus:200,body:result,telemetry:null},{primaryProvider:p.provider,primaryModel:p.model,target:rateLimitTarget});
         fallbackCases.push({id:caseId,status:checked.pass?'PASS':'FAIL',provider:rateLimitTarget.provider,model:rateLimitTarget.model,...(checked.pass?{attemptCount:checked.attemptCount}:{reason:checked.reason})});
         if(!checked.pass){await saveCheckpoint('fallback_failed',caseId,false);return report('FAIL','Opt-in rate-limit fallback qualification failed.',{
@@ -696,13 +709,13 @@ async function live(p,suite,cap,{
         });}
       }
     }
-    if(!diagnosticOnly)await fs.rm(checkpointFile,{force:true});
-    progress('completed',{message:diagnosticOnly?'Selected diagnostic scenarios passed; production gate unchanged.':'All Live AI scenarios and fallback probes passed.'});
+    if(!skipProbes)await fs.rm(checkpointFile,{force:true});
+    progress('completed',{message:diagnosticOnly?'Selected diagnostic scenarios passed; production gate unchanged.':counted?`Every selected scenario passed ${suite.repeats} times in a row.`:'All Live AI scenarios and fallback probes passed.'});
     emitLiveEvent({type:'run_completed',source:'qualification',status:'PASS',calls,providerHttpAttempts:calls,completedCases:cases.length,totalCases});
-    return report('PASS',diagnosticOnly?'Selected diagnostic repetitions passed; full qualification and fallback probes were not run.':'All configured repetitions passed; tool results simulated. Fallback paths were independently qualified when enabled.',{
+    return report('PASS',diagnosticOnly?'Selected diagnostic repetitions passed; full qualification and fallback probes were not run.':counted?`Every selected scenario passed ${suite.repeats} times in a row.`:'All configured repetitions passed; tool results simulated. Fallback paths were independently qualified when enabled.',{
       cases,calls,planned:totalCases,provider:p.provider,model:p.model,scenarioDelayMs,turnDelayMs,fallbackDelayMs,adaptiveQuotaHandling,maxRetries,
       resumedCases,evaluator,requestAccounting:scheduler.snapshot(),conversationTurns,workerChatRequests,
-      ...(fallback.enabled&&!diagnosticOnly?{fallback:{status:'PASS',adapterVersion:1,cases:fallbackCases}}:{})
+      ...(fallback.enabled&&!skipProbes?{fallback:{status:'PASS',adapterVersion:1,cases:fallbackCases}}:{})
     });
   }finally{
     if(controlWatcher)clearInterval(controlWatcher);
@@ -730,14 +743,16 @@ try{
   if(resumeArg!==undefined&&!['resume','fresh'].includes(resumeArg))throw Error('Live qualification resume mode must be fresh or resume.');
   const options={scenarioDelayMs,turnDelayMs,fallbackDelayMs,adaptiveQuotaHandling,maxRetries,resume};
   if(selectionArg!==undefined){
-    if(resume)throw Error('Targeted diagnostic runs cannot resume a full qualification.');
-    result=await withProjectLock(p.output,async()=>{const locked=await readProject(root,folder);return runDiagnosticOnly({selection:JSON.parse(selectionArg),readStatus:async()=>qualificationStatus(await readProject(root,folder)),run:(suite,identity)=>live(locked,suite,Number(extra),{...options,diagnosticOnly:true},identity)});});
+    if(resume)throw Error('Selected-scenario runs cannot resume a full qualification.');
+    const selection=normalizeDiagnosticSelection(JSON.parse(selectionArg));
+    if(selection.counted)result=await runCountedRerun(p,selection.ids,(suite,{completes,...identity})=>live(p,suite,Number(extra),{...options,counted:true,completes},identity));
+    else result=await withProjectLock(p.output,async()=>{const locked=await readProject(root,folder);return runDiagnosticOnly({selection,readStatus:async()=>qualificationStatus(await readProject(root,folder)),run:(suite,identity)=>live(locked,suite,Number(extra),{...options,diagnosticOnly:true},identity)});});
   }else result=await runQualificationGate(p,'live',(suite,identity)=>live(p,suite,Number(extra),options,identity));
 }
  else if(cmd==='manual')result=await recordManual(p,JSON.parse(await fs.readFile(arg,'utf8')));
  else if(cmd==='approve'||cmd==='revoke')result=await approveQualification(p,{confirmation:arg,operator:extra,revoke:cmd==='revoke'});
  else throw Error('Unknown qualification command.');
  // Reports contain operator-provided evidence and tests; don't dump them to terminals by default.
- console.log(JSON.stringify({status:result.status,productionReady:result.productionReady,artifactHash:result.artifactHash,missing:result.missing,technical:result.technical,live:result.live},null,2));
- if(['technical','live'].includes(cmd)&&result[cmd]?.status!=='PASS')process.exitCode=1;
+ console.log(JSON.stringify({status:result.status,productionReady:result.productionReady,artifactHash:result.artifactHash,missing:result.missing,technical:result.technical,live:result.live,...(result.rerun?{rerun:result.rerun}:{})},null,2));
+ if(['technical','live'].includes(cmd)&&(result.rerun??result[cmd])?.status!=='PASS')process.exitCode=1;
 }catch(e){console.error('Qualification: '+String(e.message).slice(0,240));process.exitCode=1;}

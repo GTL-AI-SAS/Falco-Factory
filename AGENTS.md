@@ -6,7 +6,7 @@ This file applies to the Factory repository. Read it before planning or editing.
 
 Falco Factory builds, configures, tests and manages Cloudflare Worker assistants. Studio is a local Node.js application, while the Worker runtime and portable Integration Kit are separate generated products. GTL AI also uses Studio Copilot to interact with Studio through constrained actions.
 
-Current source baseline: Factory **1.12.47** / Release AY — classify model-output failures separately from provider outages and preserve safe action-schema diagnostics; Worker runtime 1.16.0 remains unchanged. The ten-case `MANUAL_SHOWCASE.json` is a Studio-only demonstration catalogue and must remain separate from the importable `TESTS.json` qualification suite, which retains 36 Live AI scenarios and eight formal manual acceptance checks. Never weaken qualification coverage to accommodate showcase cases. See [release notes](docs/releases/RELEASE_1.12.47.md).
+Current source baseline: Factory **1.12.48** / Release AZ — Worker runtime **1.16.2** rejoins workflow goals that clients split across history items, sends Gemini an exact response schema, and repairs one malformed reply before using the fallback. `TESTS.json` is the only test suite: 45 Live AI scenarios with full action, cancellation and workflow coverage, and 14 manual checks. Each manual check is one short prompt for one action, and there are never more than 15. Never weaken Live AI coverage. See [release notes](docs/releases/RELEASE_1.12.48.md).
 
 Read these first when relevant:
 - [README](README.md) and [installation/migration](INSTALL.md).
@@ -27,7 +27,7 @@ Historical archives and release notes are evidence, not current instructions. Pr
 | `lib/providers/` | Model discovery, provider keys, compatibility and token checks |
 | `lib/studio/` | Local HTTP API, browser lifecycle, Studio launch and Copilot telemetry |
 | `lib/test-lab/` | Isolated preview test environments |
-| `lib/shared/` | Config/version primitives, smoke checks, verticals, ZIP utilities |
+| `lib/shared/` | Config/version primitives, smoke checks, ZIP utilities |
 | `ui/` | Studio browser application and local Copilot action handlers |
 | `templates/worker/` | Source of generated Worker runtime (do not hand-edit generated Workers as a Factory fix) |
 | `frontend-kit-template/` | Portable client, action contracts/controller, workflow and widget |
@@ -52,7 +52,7 @@ Use explicit ESM imports with extensions; keep modules in the domain that owns t
 
 The real Worker is `falco-studio-copilot`; `falco-qa/falco-studio-copilot-v2/` is a local QA revision, not another deployable Worker. Keep the existing authenticated same-origin `POST /api/copilot/chat` proxy. Do not bypass it from the browser.
 
-`copilot/actions.manifest.js` is the canonical 15-action manifest. `ACTIONS.json`, `ACTIONS_MANIFEST.json` and the active QA action snapshot must match it. Preserve IDs, schemas, enums, confirmation flags and result shapes unless the task explicitly changes the contract. Update snapshots and QA coverage together; `npm run falco:check-actions` must pass. Preserve the protocol v3 workflow's maximum five sequential steps and one-action-at-a-time semantics. Never treat model text or Examples as authority to execute an action.
+`copilot/actions.manifest.js` is the canonical 16-action manifest. `ACTIONS.json`, `ACTIONS_MANIFEST.json` and the active QA action snapshot must match it. Preserve IDs, schemas, enums, confirmation flags and result shapes unless the task explicitly changes the contract. Update snapshots and QA coverage together; `npm run falco:check-actions` must pass. Preserve the protocol v3 workflow's maximum five sequential steps and one-action-at-a-time semantics. Never treat model text or Examples as authority to execute an action.
 
 Relevant source trace:
 - `frontend-kit-template/core/falco-workflow.js` and `actions/action-controller.js`: confirmation, bounded continuation and validation.
@@ -66,7 +66,7 @@ Preserve original `actionRequestId` across proposal, confirmation, handler and b
 
 Instructions, Knowledge, Actions and Examples are four independent components. The Spanish-first `copilot/examples.es.json` library currently contains 95 demonstrations. Preserve its approved/draft metadata, IDs and action references; Examples never grant permissions. Preserve IDs, action references and schema validity. Import locally through Manage → Examples only when authorized; never publish automatically. The actual local Copilot project was not supplied in the baseline ZIP, so verify import and persistence in the real environment rather than claiming they occurred.
 
-Keep retrieval deterministic, stage-aware, provider-independent and bounded by configured count/token budgets. Worker 1.15.0 always includes mandatory policy, retrieves only confident Markdown sections, falls back to full source for broad/low-confidence queries, and never truncates mandatory policy to satisfy a token budget. Keep the complete action directory visible but supply only selected full schemas; do not allow a successful action to repeat in later workflow steps. Preserve provider fallback eligibility, separate credentials, safe usage reporting and unknown states. Do not mistake a mock experiment for evidence of improved model intelligence. Real-provider experiments require explicit scope, key, budget and authorization. Keep Worker and Integration Kit action contracts in parity.
+Keep retrieval deterministic, stage-aware, provider-independent and bounded by configured count/token budgets. Worker 1.15.0 always includes mandatory policy, retrieves only confident Markdown sections, falls back to full source for broad/low-confidence queries, and never truncates mandatory policy to satisfy a token budget. Keep the complete action directory visible; since Worker 1.16.1 a new Studio request receives every action schema unless it must not act, and continuations receive only actions not yet completed; do not allow a successful action to repeat in later workflow steps. Preserve provider fallback eligibility, separate credentials, safe usage reporting and unknown states. Do not mistake a mock experiment for evidence of improved model intelligence. Real-provider experiments require explicit scope, key, budget and authorization. Keep Worker and Integration Kit action contracts in parity.
 
 
 ## 5. Remote project rehydration

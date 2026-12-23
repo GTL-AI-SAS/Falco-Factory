@@ -145,7 +145,7 @@ export function fallbackStatus(env = {}) {
 export function isFallbackEligible(error, { onRateLimit = false } = {}) {
   if (!(error instanceof ProviderError) || error.code === 'provider_cancelled') return false;
   if (['provider_timeout', 'provider_unavailable', 'provider_upstream_unavailable'].includes(error.code)) return true;
-  if (error.code === 'provider_invalid_response' && error.reason === 'action_schema') return true;
+  if (error.code === 'provider_invalid_response' && ['action_schema','malformed_json','missing_reply'].includes(error.reason)) return true;
   return error.code === 'provider_rate_limited' && onRateLimit === true;
 }
 

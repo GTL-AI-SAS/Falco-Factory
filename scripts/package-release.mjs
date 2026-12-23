@@ -40,11 +40,11 @@ async function addTree(directory = '') {
 
 await addTree();
 for (const required of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','README.md','INSTALL.md','docs/README.md','docs/REPOSITORY_STRUCTURE.md','lib/cloudflare/cloudflare-auth.mjs',
-  'lib/cloudflare/cloudflare-api.mjs','lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','docs/guides/CLOUDFLARE_CONNECTIONS.md']) {
+  'lib/cloudflare/cloudflare-api.mjs','lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','ui/log-access.js','lib/cloudflare/log-tokens.mjs','docs/guides/CLOUDFLARE_CONNECTIONS.md']) {
   if (!selected.has(required)) throw new Error('Release is missing ' + required + '. Build the Studio launcher and verify the pinned lockfile before packaging.');
 }
 // Windows hides case-only differences, so a checkout with Falco_Configuration/ would otherwise be skipped silently.
-if (!selected.has('falco_configuration/CONFIG_MANIFEST.json')) {
+if (!selected.has('falco_configuration/ACTIONS.json')) {
   throw new Error('Release is missing falco_configuration/. The folder name must be lowercase on disk and in git.');
 }
 const folder = path.resolve(process.argv[2] ?? path.join(root, 'dist'));

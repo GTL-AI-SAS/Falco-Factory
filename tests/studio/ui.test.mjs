@@ -118,7 +118,7 @@ test('Live AI UI uses actual fallback HTTP attempts rather than synthetic forced
   assert.match(source,/provider_response_retry_scheduled/);
   assert.match(source,/Invalid model response retry scheduled/);
   assert.match(source,/provider_cooldown_skipped/);
-  assert.equal((source.match(/fallbackQualificationRequestCount\(/g)||[]).length,4,
+  assert.equal((source.match(/fallbackQualificationRequestCount\(/g)||[]).length,5,
     'the qualification summary and authorization dialog must share the same fallback request-cap calculation');
 });
 
@@ -259,19 +259,6 @@ test('Create UI replaces Mock with Anthropic and uses a live model dropdown', as
   assert.doesNotMatch(html, /data-provider="mock"/);
   assert.match(html, /id="managedModelEdit" class="styled-select"/);
   assert.match(html, /id="labModel" class="styled-select"/);
-});
-
-test('provider token count endpoint is local-token protected and never returns or persists provider credentials',async t=>{
-  let called;
-  const env=await withServer(t,{runner:{tokenCounter:async data=>{called={...data};return {provider:data.provider,model:data.model,inputTokens:987,measuredBy:'provider-tokenizer'};}}});
-  const payload={provider:'anthropic',model:'claude-sonnet-5-5',apiKey:'provider-secret',content:'Falco static prompt',actions:[]};
-  const denied=await env.post('/api/provider-token-count',payload,{'X-Falco-Local-Token':'bad'});
-  assert.equal(denied.code,403);
-  const response=await env.post('/api/provider-token-count',payload);
-  assert.equal(response.code,200);
-  assert.equal(response.body.inputTokens,987);
-  assert.equal(called.apiKey,'provider-secret');
-  assert.equal(JSON.stringify(response.body).includes('provider-secret'),false);
 });
 
 test('provider model catalog endpoint is local-token protected and proxies the selected provider securely', async t => {
@@ -1013,16 +1000,16 @@ test('Studio runs an allowlisted local provider suite and exposes sanitized resu
     await new Promise(resolve=>setTimeout(resolve,50));
   }
   assert.equal(run.status,'passed',run.output);
-  assert.match(run.output,/Tests: 51 · Passed: 51 · Failed: 0/);
+  assert.match(run.output,/Tests: 47 · Passed: 47 · Failed: 0/);
   assert.match(run.output,/No failing tests\./);
   assert.doesNotMatch(run.output,/# Subtest:|^ok \d+/m);
-  assert.equal(run.summary.passed,51);
+  assert.equal(run.summary.passed,47);
   assert.equal(run.summary.failed,0);
   assert.equal(run.folder,'falco-runner-ui');
   assert.ok(run.logFile);
   const savedTap=await fs.readFile(path.join(env.tmp,run.logFile),'utf8');
-  assert.match(savedTap,/# pass 51/);
-  assert.match(savedTap,/# tests 51/);
+  assert.match(savedTap,/# pass 47/);
+  assert.match(savedTap,/# tests 47/);
 
   const verboseStarted=await env.post('/api/projects/falco-runner-ui/qualification/runs',{
     task:'providers',revision:project.revision,confirmName:project.name,accountId:project.accountId,verbose:true
@@ -1036,15 +1023,15 @@ test('Studio runs an allowlisted local provider suite and exposes sanitized resu
     await new Promise(resolve=>setTimeout(resolve,50));
   }
   assert.equal(verboseRun.status,'passed',verboseRun.output);
-  assert.match(verboseRun.output,/# pass 51/);
+  assert.match(verboseRun.output,/# pass 47/);
   assert.match(verboseRun.output,/# Subtest:/);
 });
 
 
-test('Test Lab experiment action and semantic evaluator controls remain readable at narrow widths',async t=>{
+test('Test Lab launch and semantic evaluator controls remain readable at narrow widths',async t=>{
   const env=await withServer(t);const html=await(await fetch(env.url)).text();
-  assert.match(html,/Compare Copilot intelligence/);
-  assert.match(html,/Measure whether retrieving 0, 1, 3 or 5 examples improves Copilot answers/);
+  assert.doesNotMatch(html,/Compare Copilot intelligence|Knowledge starter/);
+  assert.match(html,/id="qualificationLiveDiagnosticOnly" checked/);
   assert.match(html,/lab-launch-actions/);
   assert.match(html,/qualification-evaluator-toggle/);
   const css=await(await fetch(env.url+'/styles.css')).text();
@@ -1067,8 +1054,8 @@ test('production qualification is a four-gate founder checklist with consistent 
   assert.match(html,/id="qualificationManualChecklist"/);
   for(const removed of ['qualificationCase','qualificationObserved','qualificationEvidence','qualificationOperator','qualificationOutcome'])assert.doesNotMatch(html,new RegExp(`id="${removed}"`));
   for(const id of ['actionsFile','manageActionsFile','createExamplesFile','manageExamplesFile','instructionsFile','faqFile','manageInstructionsFile','manageFaqFile'])assert.match(html,new RegExp(`class="btn outline compact upload-control" for="${id}"`));
-  assert.equal(suite.live.length,36);
-  assert.equal(suite.manual.length,8);
+  assert.equal(suite.live.length,45);
+  assert.equal(suite.manual.length,14);
   assert.match(app,/status:passed\?'PASS':'SKIPPED'/);
   assert.match(app,/operator:'Studio operator'/);
   assert.doesNotMatch(app,/qualificationMutation\('manual'/);
@@ -1083,8 +1070,8 @@ test('manual acceptance checklist expands each core check into operator instruct
   assert.match(app,/qualification-manual-toggle/);
   assert.match(app,/aria-expanded/);
   assert.match(app,/aria-controls/);
-  assert.match(app,/\['What you’ll do',testCase\.prompt\]/);
-  assert.match(app,/\['Pass when',testCase\.expected\]/);
+  assert.match(app,/prompt\.textContent=testCase\.prompt/);
+  assert.match(app,/\['You should see',testCase\.expected\]/);
   assert.match(app,/\['Before you start',testCase\.preconditions\]/);
   assert.match(app,/\['Afterward',testCase\.cleanup\]/);
   assert.match(app,/details\.hidden=expanded/);
@@ -1093,34 +1080,15 @@ test('manual acceptance checklist expands each core check into operator instruct
   assert.match(css,/\.qualification-manual-details\[hidden\]\{display:none\}/);
 });
 
-test('Manual Showcase is a separate ten-case one-prompt, one-action experience',async t=>{
+test('manual checks are one copyable prompt each, and the suite import explains a wrong file',async t=>{
   const env=await withServer(t);
   const html=await(await fetch(env.url)).text();
   const app=await(await fetch(env.url+'/app.js')).text();
-  const css=await(await fetch(env.url+'/styles.css')).text();
-  const response=await fetch(env.url+'/manual-showcase.json');
-  assert.equal(response.status,200);
-  assert.match(response.headers.get('content-type'),/application\/json/);
-  const showcase=await response.json();
-  const acceptance=JSON.parse(await fs.readFile(new URL('../../falco_configuration/TESTS.json',import.meta.url),'utf8'));
-  assert.equal(acceptance.manual.length,8);
-  assert.equal(showcase.schemaVersion,1);
-  assert.equal(showcase.tests.length,10);
-  assert.equal(new Set(showcase.tests.map(item=>item.id)).size,10);
-  for(const item of showcase.tests){
-    assert.equal(typeof item.prompt,'string');
-    assert.ok(item.prompt.trim());
-    assert.equal(typeof item.actionId,'string');
-    assert.ok(item.actionId.startsWith('studio.'));
-    assert.doesNotMatch(item.prompt,/\b(?:first|then|after that)\b.*\b(?:also|and then)\b/i);
-  }
-  assert.match(html,/id="manualShowcaseGroup"/);
-  assert.match(html,/id="manualShowcaseList"/);
-  assert.match(html,/Manual Showcase/);
-  assert.match(app,/fetch\('\/manual-showcase\.json'/);
-  assert.match(app,/copy\.dataset\.manualShowcaseCopy=test\.id/);
-  assert.match(app,/navigator\.clipboard\.writeText\(test\.prompt\)/);
-  assert.match(app,/does not execute prompts or contribute to Production Qualification/);
-  assert.match(css,/\.manual-showcase-card/);
-  assert.match(css,/\.manual-showcase-prompt/);
+  assert.doesNotMatch(html+app,/showcase/i);
+  assert.equal((await fetch(env.url+'/manual-showcase.json')).status,404);
+  assert.match(html,/data-falco-anchor="manual-checks"/);
+  assert.match(html,/id="qualificationFileName"/);
+  assert.match(html,/id="qualificationImport" disabled/);
+  assert.match(app,/navigator\.clipboard\.writeText\(testCase\.prompt\)/);
+  assert.match(app,/not a test suite\. Choose TESTS\.json/);
 });

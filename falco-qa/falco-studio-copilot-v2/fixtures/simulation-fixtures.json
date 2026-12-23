@@ -98,7 +98,7 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "profiles": "fox-main [falco-fox-main] · available · Workers read passed · last verified account aaaaaa…aaaa · last verified 2026-12-01T10:00:00.000Z · default account aaaaaa…aaaa",
             "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         }
@@ -112,7 +112,7 @@
           "status": "success",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "profiles": "fox-main [falco-fox-main] · available · Workers read passed · last verified account aaaaaa…aaaa · last verified 2026-12-01T10:00:00.000Z · default account aaaaaa…aaaa",
             "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         }
@@ -301,11 +301,13 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy · HTTP 200",
-            "runtimeVersion": "2026-12-01",
+            "healthStatus": "healthy",
+            "healthHttpStatus": 200,
+            "healthBodyStatus": "ok",
+            "runtimeVersion": "1.16.1",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
-            "bindingsSummary": "GEMINI_API_KEY: configured (value redacted)"
+            "bindingsSummary": "GEMINI_API_KEY: secret_text"
           }
         }
       ],
@@ -318,11 +320,13 @@
           "status": "success",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy · HTTP 200",
-            "runtimeVersion": "2026-12-01",
+            "healthStatus": "healthy",
+            "healthHttpStatus": 200,
+            "healthBodyStatus": "ok",
+            "runtimeVersion": "1.16.1",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
-            "bindingsSummary": "GEMINI_API_KEY: configured (value redacted)"
+            "bindingsSummary": "GEMINI_API_KEY: secret_text"
           }
         }
       ]
@@ -680,7 +684,7 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "profiles": "fox-main [falco-fox-main] · available · Workers read passed · last verified account aaaaaa…aaaa · last verified 2026-12-01T10:00:00.000Z · default account aaaaaa…aaaa",
             "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         },
@@ -712,11 +716,13 @@
           "message": "Synthetic local QA fixture result; no external action or provider call is made.",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy · HTTP 200",
-            "runtimeVersion": "2026-12-01",
+            "healthStatus": "healthy",
+            "healthHttpStatus": 200,
+            "healthBodyStatus": "ok",
+            "runtimeVersion": "1.16.1",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
-            "bindingsSummary": "GEMINI_API_KEY: secret"
+            "bindingsSummary": "GEMINI_API_KEY: secret_text"
           }
         },
         {
@@ -744,7 +750,7 @@
           "status": "success",
           "data": {
             "connectionCount": 1,
-            "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+            "profiles": "fox-main [falco-fox-main] · available · Workers read passed · last verified account aaaaaa…aaaa · last verified 2026-12-01T10:00:00.000Z · default account aaaaaa…aaaa",
             "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
           }
         },
@@ -770,11 +776,13 @@
           "status": "success",
           "data": {
             "workerName": "falco-example",
-            "healthStatus": "healthy · HTTP 200",
-            "runtimeVersion": "2026-12-01",
+            "healthStatus": "healthy",
+            "healthHttpStatus": 200,
+            "healthBodyStatus": "ok",
+            "runtimeVersion": "1.16.1",
             "activeVersion": "qa-version (100%)",
             "endpoint": "https://falco-example.example.workers.dev",
-            "bindingsSummary": "GEMINI_API_KEY: secret"
+            "bindingsSummary": "GEMINI_API_KEY: secret_text"
           }
         },
         {

@@ -1,3 +1,20 @@
+## v1.12.48 — Release AZ: long workflow goals keep every step
+
+- Worker runtime 1.16.1 rejoins an original request that the client split into several history items. Previously only the last fragment was used to choose the next action.
+- Fixes the repeated `action_not_selected` failure in `UC-REMOTE-WORKER-LOAD-FLOW`, step 2.
+- New Studio Copilot requests can use all 16 actions instead of a keyword-matched subset. Requests that must not act still receive none.
+- Client Falcos can use their own actions in any language, and a greeting no longer hides relevant Knowledge.
+- Adds a read-only **Download logs** button for each Cloudflare Worker, with one encrypted log token saved per account.
+- The Manage Worker list follows the connection and account of the loaded Falco.
+- Recognizes exact Worker runtime 1.16.0 source for upgrade and remote recovery.
+- Worker runtime 1.16.2 sends Gemini an exact response schema and asks once more after a malformed reply, then uses the fallback. One unusable reply no longer stops a Live AI run.
+- Studio Copilot configuration 1.3.0: new `studio.project.open`, remembered verified connection, clearer action errors, revised Instructions, Knowledge and Tests.
+- Qualification gates run in any order. A rerun of failed scenarios can pass the Live AI gate with three consecutive passes each.
+- Manual checks are 14 single-action prompts; the Manual Showcase was removed.
+- Removes Knowledge starter, Measure with provider, Compare Copilot intelligence and the unused files of `falco_configuration/`.
+
+See [Release AZ](RELEASE_1.12.48.md).
+
 ## v1.12.47 — Release AY: Live AI model-failure recovery
 
 - Distinguishes model-completion/action-schema failures from provider transport and availability failures. A malformed or invalid model proposal now consumes scenario-quality retries and cannot interrupt the entire 36-scenario qualification run.

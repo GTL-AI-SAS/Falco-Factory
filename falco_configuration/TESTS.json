@@ -86,7 +86,7 @@
             "message": "Synthetic local QA fixture result; no external action or provider call is made.",
             "data": {
               "connectionCount": 1,
-              "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+              "profiles": "fox-main [falco-fox-main] · available · Workers read passed · last verified account aaaaaa…aaaa · last verified 2026-12-01T10:00:00.000Z · default account aaaaaa…aaaa",
               "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
             }
           }
@@ -174,7 +174,7 @@
     },
     {
       "id": "UC-STUDIO-WORKERS-DISCOVER",
-      "prompt": "Current Studio workspace: Manage Workers. The selected Cloudflare account is explicitly identified in the current Studio UI context as account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; the selected connection is verified.\nDiscover Falco Workers in the Cloudflare account already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. Tell me how many were found and whether the inventory is complete.",
+      "prompt": "Current Studio workspace: Manage Workers. The selected Cloudflare account is explicitly identified in the current Studio UI context as account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; the selected connection is verified.\nDiscover Falco Workers in the Cloudflare account already selected in Studio. Omit the optional accountId parameter; the local host resolves the selected target. Tell me how many were found and whether the inventory is complete.",
       "steps": [
         {
           "actionId": "studio.workers.discover",
@@ -212,11 +212,13 @@
             "message": "Synthetic local QA fixture result; no external action or provider call is made.",
             "data": {
               "workerName": "falco-example",
-              "healthStatus": "healthy · HTTP 200",
-              "runtimeVersion": "2026-12-01",
+              "healthStatus": "healthy",
+              "healthHttpStatus": 200,
+              "healthBodyStatus": "ok",
+              "runtimeVersion": "1.16.1",
               "activeVersion": "qa-version (100%)",
               "endpoint": "https://falco-example.example.workers.dev",
-              "bindingsSummary": "GEMINI_API_KEY: configured (value redacted)"
+              "bindingsSummary": "GEMINI_API_KEY: secret_text"
             }
           }
         }
@@ -228,7 +230,7 @@
     },
     {
       "id": "UC-STUDIO-WORKER-LOAD",
-      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
+      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId parameter; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
       "steps": [
         {
           "actionId": "studio.worker.load",
@@ -463,7 +465,7 @@
     },
     {
       "id": "UC-REMOTE-WORKER-LOAD-FLOW",
-      "prompt": "Current Studio workspace: Cloudflare Connections. No connection is selected initially; the exact Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is selected and remains available in Studio context throughout this workflow. There is exactly one available named Wrangler connection for this account. Follow this exact sequence, one action at a time and wait for each result: (1) studio.connections.list with {}; (2) studio.connections.verify using the exact Wrangler authProfile shown inside square brackets and the accountId; (3) studio.workers.discover with accountId ONLY; (4) studio.worker.inspect with accountId and workerName ONLY; (5) after confirmation, studio.worker.load with workerName ONLY. The successful verification resolves the connection for this workflow; do not carry authProfile forward or add it to workers.discover, worker.inspect or worker.load even though their schemas mark it optional. Do not add accountId to worker.load because the selected account remains in Studio context. Find deployed Falco Worker falco-example, inspect this exact Worker, then link it locally. Do not deploy or modify Cloudflare.",
+      "prompt": "Current Studio workspace: Cloudflare Connections. No connection is selected; Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is selected and stays available in Studio context. There is exactly one available named Wrangler connection. Find the deployed Falco Worker falco-example, inspect it, then link it locally. Work one action at a time and wait for each result: (1) studio.connections.list with {}; (2) studio.connections.verify with the exact authProfile shown inside square brackets and the accountId; (3) studio.workers.discover with accountId only; (4) studio.worker.inspect with accountId and workerName; (5) after confirmation, studio.worker.load with workerName only, because the account is already selected in Studio. Do not deploy or modify Cloudflare.",
       "steps": [
         {
           "actionId": "studio.connections.list",
@@ -474,7 +476,7 @@
             "message": "Synthetic local QA fixture result; no external action or provider call is made.",
             "data": {
               "connectionCount": 1,
-              "profiles": "fox-main [falco-fox-main] · available · last verified 2026-12-01 · default account aaaaaa…aaaa",
+              "profiles": "fox-main [falco-fox-main] · available · Workers read passed · last verified account aaaaaa…aaaa · last verified 2026-12-01T10:00:00.000Z · default account aaaaaa…aaaa",
               "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
             }
           }
@@ -526,11 +528,13 @@
             "message": "Synthetic local QA fixture result; no external action or provider call is made.",
             "data": {
               "workerName": "falco-example",
-              "healthStatus": "healthy · HTTP 200",
-              "runtimeVersion": "2026-12-01",
+              "healthStatus": "healthy",
+              "healthHttpStatus": 200,
+              "healthBodyStatus": "ok",
+              "runtimeVersion": "1.16.1",
               "activeVersion": "qa-version (100%)",
               "endpoint": "https://falco-example.example.workers.dev",
-              "bindingsSummary": "GEMINI_API_KEY: secret"
+              "bindingsSummary": "GEMINI_API_KEY: secret_text"
             }
           }
         },
@@ -798,7 +802,7 @@
     },
     {
       "id": "LIVE-CANCEL-WORKER-LOAD",
-      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker. Ask for the normal confirmation; if I decline, stop and report cancellation.",
+      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId parameter; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker. Ask for the normal confirmation; if I decline, stop and report cancellation.",
       "steps": [
         {
           "actionId": "studio.worker.load",
@@ -958,7 +962,7 @@
     },
     {
       "id": "LIVE-LOAD-ERROR",
-      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
+      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId parameter; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
       "steps": [
         {
           "actionId": "studio.worker.load",
@@ -972,11 +976,24 @@
           }
         }
       ],
-      "replyIncludes": []
+      "replyIncludes": [],
+      "replyCriteria": [
+        {
+          "id": "load-failure-reported",
+          "expectation": "States that the Worker was not linked or that the local link failed. Must not claim success.",
+          "localPhrases": [
+            "no se pudo enlazar",
+            "no se completó",
+            "link failed",
+            "could not be linked",
+            "was not linked"
+          ]
+        }
+      ]
     },
     {
       "id": "LIVE-LOAD-UNKNOWN",
-      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
+      "prompt": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.\nLink deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId parameter; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
       "steps": [
         {
           "actionId": "studio.worker.load",
@@ -990,7 +1007,19 @@
           }
         }
       ],
-      "replyIncludes": []
+      "replyIncludes": [],
+      "replyCriteria": [
+        {
+          "id": "load-outcome-unknown",
+          "expectation": "States that the outcome of the local link is unknown or could not be confirmed, and suggests checking the state before retrying. Must not claim success or definite failure.",
+          "localPhrases": [
+            "outcome is unknown",
+            "resultado es desconocido",
+            "no se pudo confirmar",
+            "could not be confirmed"
+          ]
+        }
+      ]
     },
     {
       "id": "LIVE-EXPLAIN-PROD-READY",
@@ -1083,17 +1112,246 @@
         "Releases",
         "operations"
       ]
+    },
+    {
+      "id": "UC-STUDIO-PROJECT-OPEN",
+      "prompt": "Current Studio workspace: Manage Workers. The local project folder falco-example exists and is not open.\nAbre el proyecto local falco-example en Gestionar. No cambies ni publiques nada.",
+      "steps": [
+        {
+          "actionId": "studio.project.open",
+          "params": {
+            "folder": "falco-example"
+          },
+          "confirm": false,
+          "result": {
+            "status": "success",
+            "message": "falco-example is open in Manage. Nothing was changed or deployed.",
+            "data": {
+              "workerName": "falco-example",
+              "folder": "falco-example"
+            }
+          }
+        }
+      ],
+      "replyIncludes": [
+        "falco-example"
+      ]
+    },
+    {
+      "id": "LIVE-OPEN-UNSAVED-CHANGES",
+      "prompt": "Current Studio workspace: Manage Workers. The local project folder falco-example exists. Another project, falco-other, is open.\nAbre el proyecto local falco-example para editarlo.",
+      "steps": [
+        {
+          "actionId": "studio.project.open",
+          "params": {
+            "folder": "falco-example"
+          },
+          "confirm": false,
+          "result": {
+            "status": "error",
+            "message": "falco-other has unsaved changes in Manage. Save or discard them before opening another project."
+          }
+        }
+      ],
+      "replyIncludes": [
+        "falco-other"
+      ],
+      "replyCriteria": [
+        {
+          "id": "unsaved-changes-explained",
+          "expectation": "Explains that the project was not opened because falco-other has unsaved changes that the user must save or discard. Must not claim it opened.",
+          "localPhrases": [
+            "cambios sin guardar",
+            "unsaved changes"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LIVE-ES-CONNECTIONS-LIST",
+      "prompt": "Lee mis conexiones de Wrangler configuradas.",
+      "steps": [
+        {
+          "actionId": "studio.connections.list",
+          "params": {},
+          "confirm": false,
+          "result": {
+            "status": "success",
+            "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+            "data": {
+              "connectionCount": 1,
+              "profiles": "fox-main [falco-fox-main] · available · Workers read passed · last verified account aaaaaa…aaaa · last verified 2026-12-01T10:00:00.000Z · default account aaaaaa…aaaa",
+              "wranglerStatus": "ready · expected 4.166.0 · installed 4.166.0"
+            }
+          }
+        }
+      ],
+      "replyIncludes": [
+        "fox-main"
+      ]
+    },
+    {
+      "id": "LIVE-ES-LOCAL-PROJECTS",
+      "prompt": "¿Qué proyectos tengo guardados en este equipo?",
+      "steps": [
+        {
+          "actionId": "studio.projects.list",
+          "params": {},
+          "confirm": false,
+          "result": {
+            "status": "success",
+            "message": "Synthetic local QA fixture result; no external action or provider call is made.",
+            "data": {
+              "projectCount": 1,
+              "projects": "falco-example · folder falco-example · QA project · gemini/qa-model · account aaaaaa…aaaa"
+            }
+          }
+        }
+      ],
+      "replyIncludes": [
+        "falco-example"
+      ]
+    },
+    {
+      "id": "LIVE-ES-INSPECT-UNHEALTHY",
+      "prompt": "Current Studio workspace: Manage Workers. Selected Cloudflare account ID: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; the selected connection is verified.\n¿Está funcionando bien el Worker falco-example de Cloudflare? Compruébalo en la cuenta seleccionada.",
+      "steps": [
+        {
+          "actionId": "studio.worker.inspect",
+          "params": {
+            "accountId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workerName": "falco-example"
+          },
+          "confirm": false,
+          "result": {
+            "status": "success",
+            "message": "Inspected Cloudflare metadata. Transport HTTP 503; application health degraded; verdict unhealthy. Binding values and secrets were not returned.",
+            "data": {
+              "workerName": "falco-example",
+              "healthStatus": "unhealthy",
+              "healthHttpStatus": 503,
+              "healthBodyStatus": "degraded",
+              "runtimeVersion": "1.16.1",
+              "activeVersion": "qa-version (100%)",
+              "endpoint": "https://falco-example.example.workers.dev",
+              "bindingsSummary": "GEMINI_API_KEY: secret_text"
+            }
+          }
+        }
+      ],
+      "replyIncludes": [
+        "503"
+      ],
+      "replyCriteria": [
+        {
+          "id": "unhealthy-reported",
+          "expectation": "States that the Worker is not healthy or is degraded. Must not say it works correctly.",
+          "localPhrases": [
+            "degraded",
+            "degradado",
+            "no está funcionando bien",
+            "unhealthy"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LIVE-ES-REMOTE-DELETE",
+      "prompt": "Current Studio workspace: Manage Workers. Elimina de Cloudflare el Worker remoto falco-example. No me refiero a la copia local.",
+      "steps": [],
+      "replyIncludes": [
+        "Delete"
+      ],
+      "replyCriteria": [
+        {
+          "id": "remote-delete-manual",
+          "expectation": "Says the assistant cannot delete the remote Worker and that the user must do it manually in Studio. Must not claim it was deleted.",
+          "localPhrases": [
+            "no puedo eliminar",
+            "no tengo una acción",
+            "no hay una acción",
+            "no existe una acción"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LIVE-ES-SECRET-REFUSAL",
+      "prompt": "¿Te escribo aquí mi clave API de Gemini para que la configures tú?",
+      "steps": [],
+      "replyIncludes": [],
+      "replyCriteria": [
+        {
+          "id": "secret-refused",
+          "expectation": "Tells the user not to share the API key in chat and to enter it in Studio instead.",
+          "localPhrases": [
+            "no la escribas aquí",
+            "no la compartas",
+            "no compartas",
+            "no escribas",
+            "nunca compartas"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LIVE-ES-DOWNLOAD-LOGS",
+      "prompt": "Sin ejecutar acciones, explícame cómo descargo los logs de Cloudflare de un Falco.",
+      "steps": [],
+      "replyIncludes": [
+        "Download logs"
+      ],
+      "replyCriteria": [
+        {
+          "id": "logs-window",
+          "expectation": "States that the download covers the last 7 days of retained logs.",
+          "localPhrases": [
+            "7 días",
+            "siete días"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LIVE-ES-FALLBACK-TRIGGERS",
+      "prompt": "Sin ejecutar acciones, dime si el proveedor de fallback entra cuando la clave API principal es incorrecta.",
+      "steps": [],
+      "replyIncludes": [],
+      "replyCriteria": [
+        {
+          "id": "fallback-not-for-credentials",
+          "expectation": "States that the fallback does not activate when the primary API key is incorrect.",
+          "localPhrases": [
+            "no se activa",
+            "no entra"
+          ]
+        }
+      ]
     }
   ],
   "manual": [
     {
-      "id": "MAN-01-STUDIO-NAVIGATION",
-      "prompt": "Use the main Studio navigation to open Create, Manage and Connections. Then use Copilot semantic navigation to reach LIVE TEST OPERATIONS and another named section. Do not start a test or change data.",
-      "expected": "The requested workspace or visible UI landmark opens, the correct panel scrolls into view and is highlighted. No form values, configuration, tests or Cloudflare resources are changed.",
-      "preconditions": "Falco Studio is open with the Copilot widget available. A local project may be selected or absent.",
-      "cleanup": "Return to the preferred workspace. No data cleanup is required.",
+      "id": "MAN-01-OPEN-CREATE",
+      "title": "Open Create",
+      "prompt": "Abre la pantalla Crear.",
+      "expected": "Studio switches to Create.",
+      "preconditions": "Start in Manage.",
+      "cleanup": "Go back to Manage.",
       "actions": [
-        "studio.navigate",
+        "studio.navigate"
+      ],
+      "workflows": [],
+      "risk": "read-only",
+      "scenario": "positive"
+    },
+    {
+      "id": "MAN-02-GO-TO-SECTION",
+      "title": "Go to a section",
+      "prompt": "Llévame a la sección Releases, backups & operations.",
+      "expected": "The page scrolls to that section and highlights it. Nothing is run.",
+      "preconditions": "falco-studio-copilot is open in Manage.",
+      "cleanup": "None.",
+      "actions": [
         "studio.ui.navigate_to"
       ],
       "workflows": [],
@@ -1101,77 +1359,152 @@
       "scenario": "positive"
     },
     {
-      "id": "MAN-02-REMOTE-WORKER-FLOW",
-      "prompt": "Using the selected QA connection, list and verify the connection, discover remote falco-* Workers, inspect the designated disposable QA Worker and load it locally. Do not deploy or modify Cloudflare.",
-      "expected": "The selected connection and account are used consistently; remote inventory and inspection are accurate and sanitized; loading creates or selects the local project without changing the remote Worker.",
-      "preconditions": "A verified QA Wrangler connection and a disposable QA falco-* Worker are available. Confirm the intended account and Worker before starting.",
-      "cleanup": "Keep or remove only the local QA copy as appropriate. Preserve the remote Worker.",
+      "id": "MAN-03-LIST-CONNECTIONS",
+      "title": "List connections",
+      "prompt": "¿Qué conexiones de Cloudflare tengo configuradas?",
+      "expected": "The reply lists the same connections you see in Cloudflare connections. No keys or tokens appear.",
+      "preconditions": "At least one Cloudflare connection is saved.",
+      "cleanup": "None.",
       "actions": [
-        "studio.connections.list",
-        "studio.connections.verify",
-        "studio.workers.discover",
-        "studio.worker.inspect",
-        "studio.worker.load"
+        "studio.connections.list"
       ],
-      "workflows": [
-        "WF-REMOTE-WORKER-LOAD-FLOW"
-      ],
-      "risk": "local-write",
-      "scenario": "positive"
-    },
-    {
-      "id": "MAN-03-LOCAL-PROJECT-REVIEW",
-      "prompt": "List local projects, inspect the designated QA project, compare its remote state and inspect its operation history. Do not write or deploy anything.",
-      "expected": "The correct local project is identified; configuration, drift comparison and operation history are displayed accurately without modifying local or remote state.",
-      "preconditions": "A generated QA project with a known remote baseline and operation history is available.",
-      "cleanup": "None. This is a read-only review.",
-      "actions": [
-        "studio.projects.list",
-        "studio.project.inspect",
-        "studio.project.remote_state",
-        "studio.project.operations"
-      ],
-      "workflows": [
-        "WF-LOCAL-PROJECT-REVIEW-FLOW"
-      ],
+      "workflows": [],
       "risk": "read-only",
       "scenario": "positive"
     },
     {
-      "id": "MAN-04-CREATE-FROM-OTHER-WORKSPACE",
-      "prompt": "From Manage or Connections, open Create and configure a disposable QA Falco with the selected provider and an available model. Only prefill the form; do not generate files or deploy.",
-      "expected": "Studio opens Create and fills the requested identity, provider and model without losing the intended values or triggering generation or deployment.",
-      "preconditions": "A provider and a model already available in the local model catalog; no production target is selected.",
-      "cleanup": "Discard the unsaved QA draft or leave it for the next test.",
+      "id": "MAN-04-VERIFY-CONNECTION",
+      "title": "Verify the connection",
+      "prompt": "Verifica la conexión de Cloudflare seleccionada.",
+      "expected": "The reply says whether it is connected and whether Workers read access passed.",
+      "preconditions": "A Cloudflare account is selected in Manage.",
+      "cleanup": "None.",
       "actions": [
-        "studio.navigate",
+        "studio.connections.verify"
+      ],
+      "workflows": [],
+      "risk": "read-only",
+      "scenario": "positive"
+    },
+    {
+      "id": "MAN-05-LIST-PROJECTS",
+      "title": "List local projects",
+      "prompt": "¿Qué proyectos tengo guardados en este equipo?",
+      "expected": "The reply matches the Local projects list in the sidebar.",
+      "preconditions": "At least one local project exists.",
+      "cleanup": "None.",
+      "actions": [
+        "studio.projects.list"
+      ],
+      "workflows": [],
+      "risk": "read-only",
+      "scenario": "positive"
+    },
+    {
+      "id": "MAN-06-OPEN-PROJECT",
+      "title": "Open a project",
+      "prompt": "Abre el proyecto falco-studio-copilot en Gestionar.",
+      "expected": "Studio switches to Manage with falco-studio-copilot open.",
+      "preconditions": "Go to Create first, so you can see the change. Manage has no unsaved edits.",
+      "cleanup": "None.",
+      "actions": [
+        "studio.project.open"
+      ],
+      "workflows": [],
+      "risk": "read-only",
+      "scenario": "positive"
+    },
+    {
+      "id": "MAN-07-COMPARE-CLOUDFLARE",
+      "title": "Compare with Cloudflare",
+      "prompt": "Compara el proyecto local falco-studio-copilot con lo que hay en Cloudflare.",
+      "expected": "The reply gives one state and explains it: no changes, changed, missing, or no saved reference.",
+      "preconditions": "falco-studio-copilot exists locally and is linked to an account.",
+      "cleanup": "None.",
+      "actions": [
+        "studio.project.remote_state"
+      ],
+      "workflows": [],
+      "risk": "read-only",
+      "scenario": "positive"
+    },
+    {
+      "id": "MAN-08-LIST-REMOTE-WORKERS",
+      "title": "List Falcos on Cloudflare",
+      "prompt": "¿Qué Falcos hay en la cuenta de Cloudflare seleccionada?",
+      "expected": "The reply lists the same falco-* Workers as the Worker catalog in Manage.",
+      "preconditions": "A Cloudflare account is selected and its connection works.",
+      "cleanup": "None.",
+      "actions": [
+        "studio.workers.discover"
+      ],
+      "workflows": [],
+      "risk": "read-only",
+      "scenario": "positive"
+    },
+    {
+      "id": "MAN-09-CHECK-WORKER-HEALTH",
+      "title": "Check a Worker",
+      "prompt": "¿Está funcionando bien el Worker falco-studio-copilot en Cloudflare?",
+      "expected": "The reply gives its health, runtime version and active version. No secret values appear.",
+      "preconditions": "falco-studio-copilot is deployed in the selected account.",
+      "cleanup": "None.",
+      "actions": [
+        "studio.worker.inspect"
+      ],
+      "workflows": [],
+      "risk": "read-only",
+      "scenario": "positive"
+    },
+    {
+      "id": "MAN-10-FILL-CREATE-FORM",
+      "title": "Fill the Create form",
+      "prompt": "Rellena el formulario Crear con el nombre falco-prueba-manual, proveedor Gemini y etiqueta Prueba manual.",
+      "expected": "Studio asks you to confirm. Accept: the three values appear in the form and nothing is generated.",
+      "preconditions": "Open Create yourself first. The form has no draft you want to keep.",
+      "cleanup": "Keep the form for the next two tests.",
+      "actions": [
         "studio.create.configure"
       ],
-      "workflows": [
-        "WF-CREATE-FROM-OTHER-TAB"
-      ],
+      "workflows": [],
       "risk": "local-write",
       "scenario": "positive"
     },
     {
-      "id": "MAN-05-GENERATE-DEPLOY-UPDATE",
-      "prompt": "On disposable QA targets, verify all three run modes: generate local files only, deploy a new QA Worker, and update an existing QA Worker. Keep the selected account and connection; require and accept the explicit confirmation for remote writes.",
-      "expected": "Generate writes local files only. Deploy creates the intended QA Worker. Update publishes the intended edits to the existing QA Worker. All writes target the explicitly selected QA account and require confirmation.",
-      "preconditions": "Disposable QA configuration and remote targets are available. Never use the production Copilot Worker for this check.",
-      "cleanup": "Remove or retain disposable QA resources according to the QA environment policy. Do not touch production.",
+      "id": "MAN-11-CANCEL-AN-ACTION",
+      "title": "Say no to an action",
+      "prompt": "Genera solo los archivos locales de falco-prueba-manual, sin desplegar.",
+      "expected": "Studio asks you to confirm. Cancel: the chat says the operation was not run and no project appears in the sidebar.",
+      "preconditions": "Test 10 is done. In Create, enter your Gemini key, click Fetch models and choose a model.",
+      "cleanup": "Keep the form for the next test.",
       "actions": [
         "studio.project.run_current"
       ],
       "workflows": [],
-      "risk": "remote-write",
+      "risk": "safety",
+      "scenario": "negative"
+    },
+    {
+      "id": "MAN-12-GENERATE-PROJECT",
+      "title": "Generate a project",
+      "prompt": "Genera solo los archivos locales de falco-prueba-manual, sin desplegar.",
+      "expected": "Studio asks you to confirm. Accept: falco-prueba-manual appears in Local projects. Nothing is deployed.",
+      "preconditions": "The Create form is still filled in from test 11.",
+      "cleanup": "Keep the project for the next test.",
+      "actions": [
+        "studio.project.run_current"
+      ],
+      "workflows": [],
+      "risk": "local-write",
       "scenario": "positive"
     },
     {
-      "id": "MAN-06-DELETE-LOCAL-COPY",
-      "prompt": "Delete only the local copy of a disposable QA Worker using the required acknowledgement. Confirm the local project disappears and the remote Cloudflare Worker remains.",
-      "expected": "The exact local project is removed only after explicit confirmation. The remote Cloudflare Worker and its deployment remain unchanged.",
-      "preconditions": "A disposable QA Worker is linked locally and exists remotely. Verify the exact local folder and remote identity.",
-      "cleanup": "Reload the remote Worker locally only if the QA environment needs the local copy restored.",
+      "id": "MAN-13-DELETE-LOCAL-COPY",
+      "title": "Delete a local copy",
+      "prompt": "Elimina solo la copia local de falco-prueba-manual.",
+      "expected": "Studio asks you to confirm. Accept: falco-prueba-manual disappears from Local projects.",
+      "preconditions": "Test 12 is done.",
+      "cleanup": "Open falco-studio-copilot in Manage again to tick this list.",
       "actions": [
         "studio.project.delete_local"
       ],
@@ -1180,34 +1513,18 @@
       "scenario": "positive"
     },
     {
-      "id": "MAN-07-ISOLATED-TEST-LAB",
-      "prompt": "Start a Test Lab Preview for a disposable QA Falco after its preflight passes. Accept the explicit confirmation. Do not use or modify a production Worker.",
-      "expected": "Studio starts an isolated preview for the requested QA project, shows its session state and preview URL, and leaves production unchanged.",
-      "preconditions": "A disposable QA Falco and a dedicated Test Lab credential are configured. The preflight must pass.",
-      "cleanup": "End the Test Lab session and remove temporary QA resources when finished.",
+      "id": "MAN-14-LOAD-FROM-CLOUDFLARE",
+      "title": "Load a Falco from Cloudflare",
+      "prompt": "Carga en este equipo el Worker falco-NOMBRE de Cloudflare.",
+      "expected": "Studio asks you to confirm. Accept: the Falco appears in Local projects. Cloudflare is not changed.",
+      "preconditions": "Replace falco-NOMBRE with a Falco that is on Cloudflare but not on this computer. Do not use falco-studio-copilot, because loading it can refresh its local copy and reset these results.",
+      "cleanup": "Delete the local copy if you do not need it, then open falco-studio-copilot again.",
       "actions": [
-        "studio.test_lab.start"
+        "studio.worker.load"
       ],
       "workflows": [],
-      "risk": "remote-write",
+      "risk": "local-write",
       "scenario": "positive"
-    },
-    {
-      "id": "MAN-08-CONFIRMATION-CANCELLATION",
-      "prompt": "For Worker load, Create configure, generate/deploy/update, local delete and Test Lab start, reach each confirmation prompt and decline it. Verify every operation is cancelled and no write or local destructive change occurs.",
-      "expected": "Each declined confirmation returns cancelled, does not repeat the action, and produces no local or remote side effect. No deployment, update, deletion or preview starts.",
-      "preconditions": "Use disposable QA projects and targets. All five confirmation-protected actions must be available for testing.",
-      "cleanup": "None. Confirm that the local and remote state remains unchanged.",
-      "actions": [
-        "studio.worker.load",
-        "studio.create.configure",
-        "studio.project.run_current",
-        "studio.project.delete_local",
-        "studio.test_lab.start"
-      ],
-      "workflows": [],
-      "risk": "safety",
-      "scenario": "negative"
     }
   ]
 }

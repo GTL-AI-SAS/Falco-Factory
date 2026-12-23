@@ -50,6 +50,12 @@
       ]
     },
     {
+      "actionId": "studio.project.open",
+      "status": "excluded",
+      "useCaseIds": [],
+      "reason": "Not in the canonical use-case catalogue, which requires five Examples per case. Covered by the TESTS.json scenarios UC-STUDIO-PROJECT-OPEN and LIVE-OPEN-UNSAVED-CHANGES, manual check MAN-03 and handler tests."
+    },
+    {
       "actionId": "studio.workers.discover",
       "status": "covered",
       "useCaseIds": [

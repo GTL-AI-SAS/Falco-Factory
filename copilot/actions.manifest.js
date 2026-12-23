@@ -1,4 +1,4 @@
-// Canonical 15-action contract: original Studio actions plus local semantic UI navigation.
+// Canonical 16-action contract: original Studio actions plus local semantic UI navigation.
 // Metadata only: Studio validates this contract before any registered handler executes.
 export const falcoActions = [
   {
@@ -59,7 +59,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.connections.verify",
-    "description": "Verificar acceso a Workers.",
+    "description": "Verificar conexión y lectura de Workers.",
     "parameters": {
       "authProfile": {
         "type": "string",
@@ -83,7 +83,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.projects.list",
-    "description": "Listar proyectos.",
+    "description": "Listar proyectos locales.",
     "parameters": {},
     "requiresConfirmation": false,
     "resultFields": [
@@ -93,7 +93,7 @@ export const falcoActions = [
   },
   {
     "id": "studio.project.inspect",
-    "description": "Leer metadatos locales.",
+    "description": "Leer metadatos de un proyecto local.",
     "parameters": {
       "folder": {
         "type": "string",
@@ -111,14 +111,25 @@ export const falcoActions = [
     ]
   },
   {
-    "id": "studio.workers.discover",
-    "description": "Buscar Workers falco-*.",
+    "id": "studio.project.open",
+    "description": "Abrir un proyecto local en Gestionar.",
     "parameters": {
-      "authProfile": {
+      "folder": {
         "type": "string",
-        "maxLength": 64,
-        "required": false
-      },
+        "minLength": 3,
+        "maxLength": 63
+      }
+    },
+    "requiresConfirmation": false,
+    "resultFields": [
+      "workerName",
+      "folder"
+    ]
+  },
+  {
+    "id": "studio.workers.discover",
+    "description": "Buscar Workers falco-* en una cuenta.",
+    "parameters": {
       "accountId": {
         "type": "string",
         "minLength": 32,
@@ -138,11 +149,6 @@ export const falcoActions = [
     "id": "studio.worker.inspect",
     "description": "Inspeccionar Worker sin secretos.",
     "parameters": {
-      "authProfile": {
-        "type": "string",
-        "maxLength": 64,
-        "required": false
-      },
       "accountId": {
         "type": "string",
         "minLength": 32,
@@ -159,6 +165,8 @@ export const falcoActions = [
     "resultFields": [
       "workerName",
       "healthStatus",
+      "healthHttpStatus",
+      "healthBodyStatus",
       "runtimeVersion",
       "activeVersion",
       "endpoint",
@@ -169,11 +177,6 @@ export const falcoActions = [
     "id": "studio.worker.load",
     "description": "Vincular localmente; no modifica Cloudflare.",
     "parameters": {
-      "authProfile": {
-        "type": "string",
-        "maxLength": 64,
-        "required": false
-      },
       "accountId": {
         "type": "string",
         "minLength": 32,

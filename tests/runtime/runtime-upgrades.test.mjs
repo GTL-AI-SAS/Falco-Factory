@@ -132,7 +132,7 @@ test('upgrades exact Factory 1.12.40 source plus missing context modules with ba
   await verifyKnownRuntime(root,project);
   assert.equal((await planRuntimeUpgrade(project)).needed,false);
   const manifest=JSON.parse(await fs.readFile(path.join(output,'.falco-runtime.json'),'utf8'));
-  assert.equal(manifest.version,'1.16.0');
+  assert.equal(manifest.version,'1.16.2');
 });
 
 test('migrates an exact 1.12.31 runtime with backup and passes strict Factory template verification', async t => {
@@ -180,9 +180,49 @@ test('migrates an exact 1.12.31 runtime with backup and passes strict Factory te
 
 test('exact Factory 1.12.42 source set upgrades to full observability with backups',async t=>{
   const output=await fs.mkdtemp(path.join(os.tmpdir(),'falco-full-observability-upgrade-'));t.after(()=>fs.rm(output,{recursive:true,force:true}));
-  const prior=new Set(['src/index.mjs','src/telemetry.mjs','src/providers/orchestrator.mjs']);
-  for(const file of [...runtimeFiles,'src/examples-data.mjs']){const target=path.join(output,file);await fs.mkdir(path.dirname(target),{recursive:true});await fs.copyFile(path.join(root,prior.has(file)?'lib/runtime/compatibility/factory-1.15.0':'templates/worker',file),target);}
+  const prior=new Set(['src/index.mjs','src/telemetry.mjs','src/providers/orchestrator.mjs','src/context-retrieval.mjs','src/client-actions.mjs']);
+  for(const file of [...runtimeFiles,'src/examples-data.mjs']){const target=path.join(output,file);await fs.mkdir(path.dirname(target),{recursive:true});await fs.copyFile(path.join(root,file==='src/client-actions.mjs'?'lib/runtime/compatibility/factory-1.16.1':file==='src/context-retrieval.mjs'?'lib/runtime/compatibility/factory-1.16.0':prior.has(file)?'lib/runtime/compatibility/factory-1.15.0':'templates/worker',file),target);}
   await fs.writeFile(path.join(output,'wrangler.json'),JSON.stringify({main:'src/index.mjs'}));
   const project={output};const plan=await planRuntimeUpgrade(project);assert.deepEqual(new Set(plan.changes.map(c=>c.file)),prior);assert.equal(reviewedLocalCopilotRepairProfile(plan.changes).id,'factory-1.12.42-full-observability');
   const result=await applyRuntimeUpgrade(project,plan,randomUUID());assert.equal(result.upgraded,true);await verifyKnownRuntime(root,project);assert.equal((await planRuntimeUpgrade(project)).needed,false);
+});
+
+test('exact Worker runtime 1.16.0 source upgrades to the split-goal fix and customized source is refused',async t=>{
+  const output=await fs.mkdtemp(path.join(os.tmpdir(),'falco-runtime-1-16-0-'));t.after(()=>fs.rm(output,{recursive:true,force:true}));
+  const retained={'src/index.mjs':'1.16.0','src/context-retrieval.mjs':'1.16.0','src/client-actions.mjs':'1.16.1','src/providers/orchestrator.mjs':'1.16.1'},prior=Object.keys(retained);
+  for(const file of [...runtimeFiles,'src/examples-data.mjs']){
+    const target=path.join(output,file);await fs.mkdir(path.dirname(target),{recursive:true});
+    await fs.copyFile(path.join(root,retained[file]?`lib/runtime/compatibility/factory-${retained[file]}`:'templates/worker',file),target);
+  }
+  await fs.writeFile(path.join(output,'wrangler.json'),JSON.stringify({main:'src/index.mjs'}));
+  const project={output},retrieval=path.join(output,'src/context-retrieval.mjs'),original=await fs.readFile(retrieval,'utf8');
+  await fs.writeFile(retrieval,original+'\n// local edit\n');
+  await assert.rejects(planRuntimeUpgrade(project),/Customized or unknown Worker file/);
+  await fs.writeFile(retrieval,original);
+  const plan=await planRuntimeUpgrade(project);
+  assert.deepEqual(plan.changes.map(change=>change.file).sort(),[...prior].sort());
+  assert.equal(reviewedLocalCopilotRepairProfile(plan.changes).id,'runtime-1.16.0-split-goal');
+  assert.equal((await applyRuntimeUpgrade(project,plan,randomUUID())).upgraded,true);
+  await verifyKnownRuntime(root,project);
+  assert.equal((await planRuntimeUpgrade(project)).needed,false);
+});
+
+test('exact Worker runtime 1.16.1 source upgrades to structured responses and customized source is refused',async t=>{
+  const output=await fs.mkdtemp(path.join(os.tmpdir(),'falco-runtime-1-16-1-'));t.after(()=>fs.rm(output,{recursive:true,force:true}));
+  const retained={'src/index.mjs':'1.16.1','src/client-actions.mjs':'1.16.1','src/providers/orchestrator.mjs':'1.16.1'},prior=Object.keys(retained);
+  for(const file of [...runtimeFiles,'src/examples-data.mjs']){
+    const target=path.join(output,file);await fs.mkdir(path.dirname(target),{recursive:true});
+    await fs.copyFile(path.join(root,retained[file]?`lib/runtime/compatibility/factory-${retained[file]}`:'templates/worker',file),target);
+  }
+  await fs.writeFile(path.join(output,'wrangler.json'),JSON.stringify({main:'src/index.mjs'}));
+  const project={output},retrieval=path.join(output,'src/client-actions.mjs'),original=await fs.readFile(retrieval,'utf8');
+  await fs.writeFile(retrieval,original+'\n// local edit\n');
+  await assert.rejects(planRuntimeUpgrade(project),/Customized or unknown Worker file/);
+  await fs.writeFile(retrieval,original);
+  const plan=await planRuntimeUpgrade(project);
+  assert.deepEqual(plan.changes.map(change=>change.file).sort(),[...prior].sort());
+  assert.equal(reviewedLocalCopilotRepairProfile(plan.changes).id,'runtime-1.16.1-response-format');
+  assert.equal((await applyRuntimeUpgrade(project,plan,randomUUID())).upgraded,true);
+  await verifyKnownRuntime(root,project);
+  assert.equal((await planRuntimeUpgrade(project)).needed,false);
 });

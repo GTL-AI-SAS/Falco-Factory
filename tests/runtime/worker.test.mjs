@@ -19,7 +19,7 @@ const good = { message:'Hola, ¿qué ofrecen?', history:[] };
 test('health works independently from provider', async () => {
   const env = { ...baseEnv(), PROVIDER:'openai' };
   const got = await invoke(req('/health'), env);
-  assert.deepEqual(got.body, { status:'ok', service:'falco', business:'Example Workspace', runtimeVersion:'1.16.0', actionProtocolVersion:3,
+  assert.deepEqual(got.body, { status:'ok', service:'falco', business:'Example Workspace', runtimeVersion:'1.16.2', actionProtocolVersion:3,
     fallback:{enabled:false,credentialConfigured:false} });
 });
 test('mock /chat normalizes output', async () => {

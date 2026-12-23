@@ -33,11 +33,11 @@ The default context budget is 8,000 estimated tokens. `FALCO_CONTEXT_BUDGET_TOKE
 
 ## Action schema selection
 
-The model continues to see the full action directory, so it can identify available capabilities. It sees full parameter schemas only for actions selected from the current request.
+The model always sees the full action directory. Since Worker runtime 1.16.1, a new `studio.*` request also receives every action schema, because an action outside the visible set is rejected even when the model chose it correctly.
 
-Selection considers the user intent, target noun, current Studio workspace and explicit negative scope. UI context is removed from intent scoring so words such as “Create” in a current-view label do not accidentally trigger a create action. Negated clauses such as “do not deploy” do not select deploy schemas. Explicit no-action/explanation requests receive no schemas.
+No schemas are supplied for explicit no-action or explanation requests, cancellations, small talk or remote-Worker deletion. Studio's appended screen context is removed before these checks. The full catalog has its own token allowance on top of the context budget.
 
-For successful multi-step workflows, all previously successful action IDs in the untrusted client-reported history are excluded, not just the most recent action. Error, cancellation and unknown outcomes never authorize continuation. Generic non-Studio action manifests retain a compatibility path; the optimized selector is targeted at the canonical `studio.*` contract.
+After a successful step, actions already completed are excluded. The keyword plan narrows the remainder, or ends the workflow, only when it explains every completed step. Error, cancellation and unknown outcomes never authorize continuation. Client manifests that are not `studio.*` receive every configured action on a new request and every action not yet completed on a continuation.
 
 The provider still validates every proposed action against the canonical action manifest and the schemas visible for that request. A selected schema is not authorization: existing confirmation, parameter validation, account binding and client-side workflow limits remain in force.
 

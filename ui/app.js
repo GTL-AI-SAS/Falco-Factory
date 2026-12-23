@@ -3,6 +3,7 @@ import { normalizeActions, contentUsage, assertContentBudget, estimateTokens, CO
 import { createStudioSounds } from './sounds.js';
 import { createStudioIntro } from './intro.js';
 import { createConnectionsUi } from './connections.js';
+import { createLogAccessUi } from './log-access.js';
 import { createTestLabUi } from './test-lab.js';
 import { mountFalcoWidget } from '/copilot/widget/falco-widget.js';
 import { createStudioCopilotHandlers } from './copilot-actions.js';
@@ -29,20 +30,19 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   let jobArea = 'create';
   let activeJobProvider = 'anthropic';
   let managed = null;
-  let manualShowcaseCases = [];
   let activeQualificationRunId=null;
   let lastLiveQualificationRun=null;
   let staged = null;
   let remoteReview = null;
   let kvState = null;
   let compiledSections;
-  let createSections;
   let actionTarget = '';
   let operationPoll = false;
   let projectRows = [];
   let projectInventoryLoaded = false;
   let remoteRows = [];
   let remoteAccount = '';
+  let remoteTargetKey = '';
   let remoteSelected = null;
   let remoteFetching = false;
   const staleLocalPrompted = new Set();
@@ -81,55 +81,11 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     if (!response.ok) { const error = new Error(result.error || `Request failed (HTTP ${response.status})`); error.httpStatus=response.status; error.code=typeof result.code==='string'?result.code:undefined; error.upstreamStatus=Number.isInteger(result.upstreamStatus)?result.upstreamStatus:undefined; throw error; }
     return result;
   }
-  function renderManualShowcase(cases) {
-    const list=$('manualShowcaseList');
-    if(!list)return;
-    list.replaceChildren();
-    cases.forEach((test,index)=>{
-      const card=document.createElement('article');card.className='manual-showcase-card';
-      const head=document.createElement('div');head.className='manual-showcase-card-head';
-      const number=document.createElement('span');number.className='manual-showcase-index';number.textContent=String(index+1).padStart(2,'0');
-      const titleWrap=document.createElement('div');titleWrap.className='manual-showcase-title-wrap';
-      const title=document.createElement('strong');title.textContent=test.title;
-      const meta=document.createElement('span');meta.className='manual-showcase-meta';
-      const action=document.createElement('code');action.textContent=test.actionId;
-      const risk=document.createElement('span');risk.textContent=`· ${test.risk}`;
-      meta.append(action,risk);titleWrap.append(title,meta);
-      const copy=document.createElement('button');copy.type='button';copy.className='btn outline compact';copy.textContent='Copy prompt';copy.dataset.manualShowcaseCopy=test.id;copy.setAttribute('aria-label',`Copy prompt for ${test.title}`);
-      head.append(number,titleWrap,copy);
-      const expected=document.createElement('p');expected.className='manual-showcase-expected';expected.textContent=`Expected: ${test.expected}`;
-      const details=document.createElement('details');details.className='manual-showcase-details';
-      const summary=document.createElement('summary');summary.textContent='View the single prompt and test setup';
-      const prompt=document.createElement('pre');prompt.className='manual-showcase-prompt';prompt.textContent=test.prompt;
-      const context=document.createElement('div');context.className='manual-showcase-context';
-      const before=document.createElement('p');const beforeLabel=document.createElement('strong');beforeLabel.textContent='Before you start: ';before.append(beforeLabel,document.createTextNode(test.preconditions));
-      const after=document.createElement('p');const afterLabel=document.createElement('strong');afterLabel.textContent='Afterward: ';after.append(afterLabel,document.createTextNode(test.cleanup));
-      context.append(before,after);details.append(summary,prompt,context);card.append(head,expected,details);list.append(card);
-    });
-    $('manualShowcaseCount').textContent=`${cases.length} single-action prompts`;
-    $('manualShowcaseStatus').textContent='Copy a prompt, open Falco Copilot and paste it. This showcase does not execute prompts or contribute to Production Qualification.';
-  }
-  async function loadManualShowcase() {
-    try {
-      const response=await fetch('/manual-showcase.json',{cache:'no-store'});
-      if(!response.ok)throw Error(`HTTP ${response.status}`);
-      const payload=await response.json();
-      if(payload?.schemaVersion!==1||!Array.isArray(payload.tests)||payload.tests.length!==10)throw Error('The showcase package must contain exactly ten cases.');
-      const ids=new Set();
-      for(const test of payload.tests){
-        if(!test||typeof test.id!=='string'||ids.has(test.id)||typeof test.title!=='string'||typeof test.actionId!=='string'||typeof test.prompt!=='string'||!test.prompt.trim()||typeof test.expected!=='string'||typeof test.preconditions!=='string'||typeof test.cleanup!=='string'||!['read-only','local-write'].includes(test.risk))throw Error('The showcase package contains an invalid single-action case.');
-        ids.add(test.id);
-      }
-      manualShowcaseCases=payload.tests;renderManualShowcase(manualShowcaseCases);
-    } catch(error) {
-      $('manualShowcaseCount').textContent='Unavailable';
-      $('manualShowcaseStatus').textContent=`Manual Showcase could not be loaded: ${error.message}`;
-    }
-  }
   const testLabUi = createTestLabUi({api,sounds,getToken:() => token,getProject:() => managed,
     hasEdits:() => currentManageChanges().changed || Boolean(compiledSections),isBusy:() => Boolean(pollHandle || operationPoll),
     returnToManage:() => switchMode('manage'),editorChanged:() => updateManageDiff()});
-  const connectionUi = createConnectionsUi({ api, getProject: () => managed, sounds,
+  const logAccessUi = createLogAccessUi({ api });
+  const connectionUi = createConnectionsUi({ api, getProject: () => managed, sounds, logAccessUi,
     onAssigned: async project => { await loadProjects(); await loadManagedProject(project.folder, { force: true, refresh: false }); },
     onRemoteChange: () => void refreshRemoteWorkers(), onDiagnostics: () => void checkCloudflare(),
     onOpen: () => switchMode('connections'), onClose: () => switchMode(lastWorkspaceMode)
@@ -285,10 +241,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   function falcoTokenPrompt(business, instructions, faq, actions) {
     return falcoPromptBase(business) + `${instructions || '(none)'}\n\nBusiness FAQs (reference information):\n${faq || '(none)'}` + falcoActionPrompt(actions);
   }
-  const tokenMeasurements = {create:null,manage:null};
-  const tokenBusy = {create:false,manage:false};
-  const tokenTimers = {create:null,manage:null};
-  const tokenQueued = {create:false,manage:false};
   const tokenThresholdState = {create:null,manage:null};
   function selectedInputLimit(target) {
     const select = $(target === 'manage' ? 'managedModelEdit' : 'model');
@@ -304,17 +256,13 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     try { actions = readActionEditor(ids.actions); } catch (error) { actionError = error.message; }
     const usage = contentUsage(mode, {faq,instructions,actions});
     const business = manage ? managed?.business ?? '' : $('business').value.trim();
-    const selectedProvider = manage ? $('managedProviderEdit').value : provider();
-    const selectedModel = manage ? $('managedModelEdit').value : $('model').value;
-    const prompt = falcoTokenPrompt(business,instructions,faq,actions);
-    const tokenEstimate = estimateTokens(prompt);
-    const signature = JSON.stringify([selectedProvider,selectedModel,prompt]);
+    const tokenEstimate = estimateTokens(falcoTokenPrompt(business,instructions,faq,actions));
     const baseText = falcoPromptBase(business) + (instructions ? '' : '(none)') + '\n\nBusiness FAQs (reference information):\n' + (faq ? '' : '(none)');
     const tokenBreakdown = {base:estimateTokens(baseText),instructions:estimateTokens(instructions),faq:estimateTokens(faq),actions:estimateTokens(falcoActionPrompt(actions))};
-    return {usage,ids,actionError,business,actions,prompt,tokenEstimate,signature,selectedProvider,selectedModel,tokenBreakdown};
+    return {usage,ids,actionError,tokenEstimate,tokenBreakdown};
   }
   function renderContentBudget(target, mode) {
-    const {usage:u,ids,actionError,tokenEstimate,signature,tokenBreakdown,selectedProvider,selectedModel} = editorBudget(target,mode);
+    const {usage:u,ids,actionError,tokenEstimate,tokenBreakdown} = editorBudget(target,mode);
     const fmt = n => (n/1000).toFixed(1);
     const fmtAction = n => (n/1000).toFixed(2);
     const number = n => Number(n).toLocaleString();
@@ -336,12 +284,11 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     for(const [name,msg,level] of [['storageWarning',storageWarning,u.used>=u.limit?'error':'warning'],['actionWarning',actionWarning,actionError?'error':'warning']]){
       const el=panel.querySelector(`[data-budget="${name}"]`);el.textContent=msg;el.hidden=!msg;el.dataset.level=level;
     }
-    const exact=tokenMeasurements[target]?.signature===signature?tokenMeasurements[target]:null;
-    const tokenCount=exact?.inputTokens??tokenEstimate;
+    const tokenCount=tokenEstimate;
     const inputLimit=selectedInputLimit(target);
     const ratio=inputLimit?tokenCount/inputLimit:null;
-    put('tokens',`${exact?'':'~'}${number(tokenCount)} tokens`);
-    put('tokenSource',exact?'Provider-calculated count':'Live estimate · approximate');
+    put('tokens',`~${number(tokenCount)} tokens`);
+    put('tokenSource','Live estimate · approximate');
     put('tokenContext',inputLimit?`Model input limit · ${number(inputLimit)} tokens`:'Model input limit unavailable');
     const compositionTotal=Object.values(tokenBreakdown).reduce((sum,value)=>sum+value,0);
     for(const [name,value] of Object.entries(tokenBreakdown)){
@@ -357,7 +304,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       const pct=ratio*100;
       fill.style.width=`${Math.max(0,Math.min(100,pct))}%`;
       meter.dataset.level=ratio>=1?'error':ratio>=.8?'warning':'normal';
-      meter.dataset.estimate=exact?'false':'true';
+      meter.dataset.estimate='true';
       meter.setAttribute('aria-valuenow',String(Math.max(0,Math.min(100,pct))));
       meter.setAttribute('aria-valuetext',`${number(tokenCount)} of ${number(inputLimit)} model input tokens, ${pct.toFixed(1)} percent`);
       put('contextLabel',`${pct.toFixed(1)}% · ${number(tokenCount)} / ${number(inputLimit)}`);
@@ -367,63 +314,24 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       put('contextLabel','Input limit unavailable');
     }
     const tokenWarning=inputLimit&&ratio>=1
-      ? (exact?"Provider count reaches the model's maximum input limit. A generation request may fail unless you trim content or leave room for messages and history.":'Live estimate reaches the model input limit. Measure with the provider to confirm.')
+      ? 'Live estimate reaches the model input limit. A request may fail unless you trim content.'
       : inputLimit&&ratio>=.8
-        ? (exact?'Provider count uses at least 80% of the model input limit. Customer messages and conversation history need additional room.':'Estimate is approaching 80% of the model input limit. Measure with the provider to confirm.')
+        ? 'Live estimate is approaching 80% of the model input limit. Messages and history need additional room.'
         : '';
     const tokenWarningEl=panel.querySelector('[data-budget="tokenWarning"]');tokenWarningEl.textContent=tokenWarning;tokenWarningEl.hidden=!tokenWarning;tokenWarningEl.dataset.level=ratio>=1?'error':'warning';
-    const apiKey=target==='manage'?$('managedKeyEdit').value.trim():$('apiKey').value.trim();
-    put('tokenStatus',selectedProvider==='mock'?'Provider measurement is unavailable for legacy Mock. The live estimate remains available.':!apiKey||!selectedModel?'Enter the provider API key and select a model for provider-calculated counts. The live estimate remains available.':exact?'Provider count covers Falco’s static system prompt and action definitions; it excludes customer messages, chat history and output. This is a preflight estimate; generation can add provider-specific framing.':tokenMeasurements[target]?'Content changed since the last measurement. Showing a live estimate.':'Provider count refreshes after editing pauses.');
-    const measureButton=panel.querySelector('[data-budget="measureButton"]');
-    measureButton.disabled=selectedProvider==='mock'||!apiKey||!selectedModel||tokenBusy[target]||Boolean(actionError);
-    measureButton.textContent=tokenBusy[target]?'Measuring…':exact?'Refresh token count':'Measure with provider';
     panel.dataset.mode=mode;
 
-    const storageState={warning:u.used>=u.limit*.8,full:u.used>=u.limit};
+    const storageState={warning:u.used>=u.limit*.8,full:u.used>=u.limit,tokensWarning:ratio!==null&&ratio>=.8,tokensFull:ratio!==null&&ratio>=1};
     const previous=tokenThresholdState[target];
     if(!previous)tokenThresholdState[target]=storageState;
     else{
       tokenThresholdState[target]=storageState;
       if(storageState.full&&!previous.full)sounds.play('storage100');
       else if(storageState.warning&&!previous.warning)sounds.play('storage80');
+      else if(storageState.tokensFull&&!previous.tokensFull)sounds.play('tokens100');
+      else if(storageState.tokensWarning&&!previous.tokensWarning)sounds.play('tokens80');
     }
     return u.used>u.limit||Boolean(actionError);
-  }
-  async function measureTokens(target, { automatic = false } = {}) {
-    if(tokenBusy[target]) { tokenQueued[target]=true; return; }
-    const mode=target==='manage'?(managed?.knowledgeMode??'embedded'):knowledgeMode();
-    const snapshot=editorBudget(target,mode);
-    const apiKey=target==='manage'?$('managedKeyEdit').value.trim():$('apiKey').value.trim();
-    const panel=$(target==='manage'?'manageContentBudget':'createContentBudget');
-    const status=panel.querySelector('[data-budget="tokenStatus"]');
-    if(snapshot.actionError){status.textContent='Fix the action manifest before measuring tokens.';if(!automatic)sounds.play('warning');return;}
-    if(!apiKey||!snapshot.selectedModel){status.textContent='Enter the selected provider API key and choose a model to measure tokens.';if(!automatic)sounds.play('warning');return;}
-    const previous=tokenMeasurements[target];
-    let notice='';
-    tokenBusy[target]=true;renderContentBudget(target,mode);
-    try{
-      const result=await api('/api/provider-token-count',{method:'POST',data:{provider:snapshot.selectedProvider,model:snapshot.selectedModel,apiKey,content:snapshot.prompt,actions:snapshot.actions}});
-      const current=editorBudget(target,mode);
-      if(current.signature!==snapshot.signature){notice='Content changed while the provider was counting. Refresh the measurement.';return;}
-      const inputLimit=selectedInputLimit(target);
-      const ratio=inputLimit?result.inputTokens/inputLimit:null;
-      const sameModel=previous?.provider===snapshot.selectedProvider&&previous?.model===snapshot.selectedModel;
-      const previousRatio=sameModel&&previous?.inputLimit?previous.inputTokens/previous.inputLimit:null;
-      tokenMeasurements[target]={signature:snapshot.signature,inputTokens:result.inputTokens,inputLimit,provider:snapshot.selectedProvider,model:snapshot.selectedModel};
-      if(ratio!==null&&ratio>=1&&(previousRatio===null||previousRatio<1))sounds.play('tokens100');
-      else if(ratio!==null&&ratio>=.8&&(previousRatio===null||previousRatio<.8))sounds.play('tokens80');
-      renderContentBudget(target,mode);
-    }catch(error){notice='Provider token count unavailable; local estimate shown. Editing and saving remain available.'; if(!automatic)sounds.play('warning');}
-    finally{tokenBusy[target]=false;renderContentBudget(target,target==='manage'?(managed?.knowledgeMode??'embedded'):knowledgeMode());if(notice)status.textContent=notice;if(tokenQueued[target]){tokenQueued[target]=false;scheduleTokenMeasurement(target);}}
-  }
-  function scheduleTokenMeasurement(target) {
-    clearTimeout(tokenTimers[target]);tokenTimers[target]=null;
-    if(tokenBusy[target]){tokenQueued[target]=true;return;}
-    const providerId=target==='manage' ? $('managedProviderEdit').value : provider();
-    const modelId=target==='manage' ? $('managedModelEdit').value : $('model').value;
-    const apiKey=target==='manage' ? $('managedKeyEdit').value.trim() : $('apiKey').value.trim();
-    if(!apiKey||!modelId||providerId==='mock')return;
-    tokenTimers[target]=setTimeout(()=>{tokenTimers[target]=null;void measureTokens(target,{automatic:true});},1500);
   }
   function updateCreateProgress() {
     const name = workerName();
@@ -477,7 +385,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     renderContentBudget('create',knowledgeMode());
     if ($('createExamplesJson').value) renderExampleEditor('create');
     updateCreateProgress();
-    scheduleTokenMeasurement('create');
   }
   let createExamplesTouched = false;
   function exampleContent(target) {
@@ -630,7 +537,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       clearInstructions: $('force').checked && $('clearInstructions').checked, clearKnowledge: $('clearKnowledge').value.trim(),
       checkProvider: $('createProviderCheck').checked, checkAction,
       actionMessage: checkAction ? $('createActionMessage').value.trim() : '',
-      ...(createSections ? { sections: createSections } : {}),
     };
   }
   function assertLocalConfig({ requireAccount = false } = {}) {
@@ -915,7 +821,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     }
   }
 
-  function switchMode(target) {
+  function switchMode(target, { refreshWorkers = true } = {}) {
     if (!['create','manage','connections'].includes(target) || !testLabUi.allowNavigation(target)) return false;
     if (target !== 'connections') lastWorkspaceMode = target;
     const isCreate = target === 'create', isManage = target === 'manage', isConnections = target === 'connections';
@@ -936,7 +842,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('workspaceMode').textContent = isConnections ? 'Cloudflare connections' : isManage ? 'Manage Workers' : 'Create new';
     setSidebar(false);
     window.scrollTo({ top: 0, behavior: reducedMotion ? 'instant' : 'smooth' });
-    if (isManage && !remoteFetching) void refreshRemoteWorkers();
+    if (isManage && refreshWorkers && !remoteFetching) void refreshRemoteWorkers();
     if (isConnections) $('connectionManager').hidden = false;
     return true;
   }
@@ -985,13 +891,14 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     if (typeof business === 'string' && business.trim()) configuredFields.push('business');
     if (requestedModel && selectedModel) configuredFields.push('model');
     updateSummary();
+    const keyNote = apiKeyCleared ? ' Al cambiar de proveedor se borró la clave escrita en Crear; introdúcela de nuevo localmente.' : '';
     return { ok:true, data:{
       workerName, provider:requestedProvider, ...(businessValue ? { business:businessValue } : {}), ...(selectedModel ? { model:selectedModel } : {}),
       businessRequired:businessValue.length < 2, modelRequired:modelNeedsSelection, providerKeyRequired, configuredFields,
       apiKeyCleared
-    }, message:modelNeedsSelection
+    }, message:(modelNeedsSelection
       ? (requestedModel ? 'The requested model is not available in the current catalog. No model was selected; fetch models locally.' : 'The form was populated. Select an available model locally before generating or deploying.')
-      : 'El formulario Crear se completó. No se generaron archivos del proyecto ni se realizó ningún despliegue en Cloudflare.' };
+      : 'El formulario Crear se completó. No se generaron archivos del proyecto ni se realizó ningún despliegue en Cloudflare.') + keyNote };
   }
 
   function setSidebar(open) {
@@ -1054,12 +961,70 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       kit.textContent = 'Export frontend kit ↓';
       kit.title = 'Download neutral HTML/CSS/JS integration ZIP for your website agent';
       kit.addEventListener('click', () => void exportFrontendKit(item, kit));
+      const logs = document.createElement('button'); logs.type = 'button'; logs.className = 'remote-export';
+      logs.textContent = 'Download logs ↓';
+      logs.title = 'Download every log Cloudflare still has for this Falco (up to 7 days)';
+      logs.addEventListener('click', () => void downloadWorkerLogs(item, logs));
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remote-delete';
       remove.textContent = 'Delete';
       remove.title = 'Permanently delete this Worker on Cloudflare';
       remove.addEventListener('click', () => void deleteRemoteWorker(item, remove));
-      buttonRow.append(chat,btn,kit,remove);
+      buttonRow.append(chat,btn,kit,logs,remove);
       actions.append(badge, buttonRow); card.append(glyph, info, actions); list.append(card);
+    }
+  }
+  async function downloadWorkerLogs(item, button) {
+    if (!item?.accountId || !item.name) return;
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Downloading…';
+    setManageError('');
+    try {
+      const target = { accountId:item.accountId, authProfile:item.authProfile || '', workerName:item.name };
+      const access = await logAccessUi.status(target);
+      let granted = null;
+      const askAccess = async problem => (granted = await connectionUi.setupLogAccess({ ...target, persistent:access.persistent, ...(problem ? { problem } : {}) }));
+      // Ask for the missing token first instead of letting Cloudflare refuse the download.
+      if (access.state || connectionUi.logsVerified(target)) {
+        if (!window.confirm(`Download the last 7 days of Cloudflare logs for ${item.name}?\n\nThe file can contain real customer conversations. Store it safely.`)) return;
+      } else if (!await askAccess()) {
+        cloudStatus('Log download cancelled. Nothing was downloaded.');
+        return;
+      }
+      for (;;) {
+        cloudStatus(`Reading Cloudflare logs for ${item.name}. This can take a few minutes…`);
+        const resp = await fetch('/api/cloudflare/workers/logs', { method:'POST', cache:'no-store',
+          headers:{ 'Content-Type':'application/json', 'X-Falco-Local-Token':token },
+          body:JSON.stringify({ accountId:item.accountId, authProfile:item.authProfile, name:item.name }) });
+        if (!resp.ok) {
+          const problem = await resp.json().catch(() => ({}));
+          if (problem.code === 'cloudflare_logs_permission_denied') {
+            cloudStatus(problem.error, { error:true });
+            if (await askAccess(problem.error)) continue;
+            cloudStatus('Log download cancelled. Nothing was downloaded.');
+            return;
+          }
+          throw new Error(problem.error || `Log download failed (HTTP ${resp.status}).`);
+        }
+        const count = Number(resp.headers.get('X-Falco-Log-Count')), complete = resp.headers.get('X-Falco-Log-Complete') === 'true';
+        const blob = await resp.blob();
+        if (!count) { cloudStatus(`${item.name}: Cloudflare has no logs from the last 7 days. Logging may be off, or nobody used this Falco.`); return; }
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = `${item.name}-logs-${new Date().toISOString().slice(0,10)}.json`;
+        document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+        cloudStatus(`${item.name}: ${count.toLocaleString()} log events downloaded.${complete ? '' : ' The download reached its safety limit, so this file is NOT complete.'}${access.persistent && granted?.state === 'session' ? ' Windows could not save the log token, so Studio will ask for it again next time.' : ''}`, complete ? {} : { error:true });
+        sounds.play('success');
+        return;
+      }
+    } catch(err) {
+      setManageError(err.message);
+      cloudStatus(err.message, { error:true });
+    } finally {
+      button.disabled = false;
+      button.textContent = original;
     }
   }
   async function exportFrontendKit(item, button) {
@@ -1205,7 +1170,21 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('linkTargetMessage').hidden = false;
     $('remoteSelection').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest' });
   }
-  async function refreshRemoteWorkers({ notify = false } = {}) {
+  const workerTargetKey = (authProfile, accountId) => `${authProfile || ''}|${(accountId || '').toLowerCase()}`;
+  // The Worker list follows the Falco being loaded: same connection, same account, same Workers.
+  function matchWorkerListTo(project, { always = false } = {}) {
+    if (!/^[a-f0-9]{32}$/i.test(project?.accountId || '')) return;
+    if (connectionUi.selectRemote(project.authProfile || '', project.accountId)) {
+      remoteRows = []; remoteAccount = '';
+      $('remoteWorkerCount').textContent = '—';
+      const loading = document.createElement('div'); loading.className = 'remote-empty';
+      loading.textContent = `Loading the Workers in the same account as ${project.name}…`;
+      $('remoteWorkerList').replaceChildren(loading);
+    }
+    // Opening a Falco is never a reason to offer deleting local copies, for example one that is not deployed yet.
+    if (always || remoteTargetKey !== workerTargetKey(project.authProfile, project.accountId)) void refreshRemoteWorkers({ offerCleanup:false });
+  }
+  async function refreshRemoteWorkers({ notify = false, offerCleanup = true } = {}) {
     const requestId = ++remoteFetchSerial;
     remoteFetching = true;
     $('refreshCloudWorkers').disabled = true;
@@ -1216,6 +1195,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       if (requested && !/^[a-f0-9]{32}$/i.test(requested)) throw new Error('Cloudflare Account ID must be 32 hexadecimal characters.');
       const params = new URLSearchParams({ authProfile: $('remoteAuthProfile').value });
       if (requested) params.set('accountId', requested);
+      remoteTargetKey = workerTargetKey($('remoteAuthProfile').value, requested);
       const query = '?' + params;
       const data = await api(`/api/cloudflare/workers${query}`);
       if (requestId !== remoteFetchSerial) return;
@@ -1227,9 +1207,10 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       renderRemoteWorkers();
       const selectedWorker = selectedCloudflareWorker();
       if (selectedWorker) void refreshCloudflareWorkerDetails(selectedWorker);
-      maybePromptStaleLocalProjects(data.staleLocalProjects, data.accountId, { force: notify });
+      if (offerCleanup) maybePromptStaleLocalProjects(data.staleLocalProjects, data.accountId, { force: notify });
     } catch (err) {
       if (requestId !== remoteFetchSerial) return;
+      remoteTargetKey = '';
       remoteRows = [];
       $('remoteWorkerCount').textContent = '—';
       $('remoteWorkerList').replaceChildren();
@@ -1247,6 +1228,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     staleLocalPending = null;
   }
   function maybePromptStaleLocalProjects(projects, accountId, { force = false } = {}) {
+    // Unless the operator pressed Refresh, never offer to delete the Falco that is open right now.
+    if (!force && managed && Array.isArray(projects)) projects = projects.filter(project => project.folder !== managed.folder);
     if (!Array.isArray(projects) || !projects.length || !/^[a-f0-9]{32}$/i.test(accountId || '') || $('manageView').hidden) return;
     const ordered = [...projects].sort((a,b) => a.name.localeCompare(b.name));
     const signature = accountId.toLowerCase() + ':' + ordered.map(item => `${item.folder}:${item.name}`).join('|');
@@ -1376,7 +1359,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       chip.classList.toggle('modified', changed);
     }
     const budgetInvalid = renderContentBudget('manage',managed?.knowledgeMode ?? 'embedded');
-    scheduleTokenMeasurement('manage');
     const examplesInvalid=renderExampleEditor('manage');
     let invalid = changes.actionsInvalid || changes.examplesInvalid || examplesInvalid || budgetInvalid;
     const originRows = $('manageOrigins').value.split(/[\n,]/).map(s=>s.trim()).filter(Boolean);
@@ -1455,7 +1437,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       setManageError(error.message);
     } finally { control.disabled = false; }
   }
-  async function loadManagedProject(folder, { force = false, notify = true, refresh = true } = {}) {
+  async function loadManagedProject(folder, { force = false, notify = true, refresh = true, refreshWorkers = false } = {}) {
     if (!testLabUi.allowWorkerSwitch()) return;
     if(!activeQualificationRunId){$('qualificationLiveMonitor').hidden=true;lastLiveQualificationRun=null;}
     tokenThresholdState.manage = null;
@@ -1491,6 +1473,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     setManageError('');
     $('manageLiveLinks').hidden = true;
     $('manageTestChat').hidden = true;
+    const known = projectRows.find(project => project.folder === folder);
+    matchWorkerListTo(known, { always:refreshWorkers });
     try {
       const route = `/api/projects/${encodeURIComponent(folder)}`;
       const local = await api(route);
@@ -1502,6 +1486,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       }
       if (requestId !== manageLoadSerial) return;
       managed = project;
+      matchWorkerListTo(project);
       initializeOperations(project);
       $('manageTestReply').textContent = '';
       $('manageTestSend').disabled = false;
@@ -1603,7 +1588,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
         const name = document.createElement('strong'); name.textContent=project.name;
         const sub = document.createElement('small'); sub.textContent=project.provider+' · '+(project.productionReady?'PROD READY':'DEV')+' · manage →';
         info.append(name,sub); item.append(icon,info);
-        item.addEventListener('click', () => { switchMode('manage'); void loadManagedProject(project.folder); });
+        item.addEventListener('click', () => { switchMode('manage', { refreshWorkers:!project.accountId }); void loadManagedProject(project.folder, { refreshWorkers:true }); });
         const remove = document.createElement('button'); remove.type='button'; remove.className='project-delete';
         remove.setAttribute('aria-label', `Delete local copy of ${project.name}`);
         remove.title = 'Delete local copy only';
@@ -1684,7 +1669,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   function updateQualificationRunButtons(){
     const hasSuite=Boolean(qualification?.suite);
     $('qualificationRunTechnical').disabled=qualificationRunBusy||!hasSuite;
-    $('qualificationRunLive').disabled=qualificationRunBusy||qualification?.technical?.status!=='PASS'||!hasSuite;
+    $('qualificationRunLive').disabled=qualificationRunBusy||!hasSuite||qualification?.status==='STALE';
     $('qualificationRunProviders').disabled=qualificationRunBusy;
     $('qualificationRunRuntime').disabled=qualificationRunBusy;
     $('qualificationRunRegression').disabled=qualificationRunBusy;
@@ -1698,24 +1683,26 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   }
   function renderQualificationGates(q,manualPassed,manualTotal){
     const stale=q.status==='STALE',tech=q.technical?.status||'NOT_RUN',live=q.live?.status||'NOT_RUN';
-    const manualEnabled=['MANUAL_REQUIRED','AWAITING_APPROVAL','PRODUCTION_READY'].includes(q.status);
+    const manualEnabled=!stale&&manualTotal>0;
     const technicalStatus=stale?'STALE':tech==='PASS'?'PASS':tech==='RUNNING'?'RUNNING':['FAIL','ERROR','BLOCKED'].includes(tech)?'FAILED':'WAITING';
     qualificationGate('Technical',technicalStatus,stale?'Candidate changed; automated evidence is stale.':tech==='PASS'?'All required local technical suites passed.':q.technical?.reason||'Run the local Factory test suites.');
-    const liveStatus=stale?'STALE':!q.technical||tech!=='PASS'?'LOCKED':live==='PASS'?'PASS':live==='RUNNING'?'RUNNING':['FAIL','ERROR','BLOCKED'].includes(live)?'FAILED':'READY';
-    qualificationGate('Live',liveStatus,stale?'Candidate changed; automated evidence is stale.':tech!=='PASS'?'Available after Technical passes.':live==='PASS'?'Live AI scenarios passed.':q.live?.reason||'Run Live AI against the saved Copilot configuration.');
-    const manualStatus=stale?'STALE':!manualEnabled?'LOCKED':manualTotal>0&&manualPassed===manualTotal?'PASS':manualPassed>0?'IN_PROGRESS':'READY';
-    qualificationGate('Manual',manualStatus,stale?'Candidate changed; requalify before manual acceptance.':manualEnabled?`${manualPassed} of ${manualTotal} core checks passed.`:'Unlocks after Technical and Live AI pass.');
+    const liveStatus=stale?'STALE':live==='PASS'?'PASS':live==='RUNNING'?'RUNNING':['FAIL','ERROR','BLOCKED'].includes(live)?'FAILED':'READY';
+    qualificationGate('Live',liveStatus,stale?'Candidate changed; automated evidence is stale.':live==='PASS'?(q.live?.reruns?.length?q.live.reason:'Live AI scenarios passed.'):q.live?.reason||'Run Live AI against the saved Copilot configuration.');
+    const manualStatus=stale?'STALE':!manualEnabled?'WAITING':manualPassed===manualTotal?'PASS':manualPassed>0?'IN_PROGRESS':'READY';
+    qualificationGate('Manual',manualStatus,stale?'Candidate changed; requalify before manual acceptance.':manualEnabled?`${manualPassed} of ${manualTotal} core checks passed.`:'Import the test suite to load the manual checks.');
+    // A Live AI pass without the required fallback evidence still leaves the gate open.
+    const liveMissing=live!=='PASS'||q.status==='LIVE_REQUIRED';
     const approvalStatus=q.productionReady?'APPROVED':q.status==='AWAITING_APPROVAL'?'READY':'LOCKED';
-    qualificationGate('Approval',approvalStatus,q.productionReady?'Production approval is recorded for this candidate.':q.status==='AWAITING_APPROVAL'?'All checks passed. Approve this candidate to complete the gate.':'Unlocks after all core manual checks pass.');
-    const next=q.productionReady?'All gates passed. Production Ready is approved.':q.status==='NOT_CONFIGURED'?'Import the Copilot test suite to begin.':q.status==='STALE'?'The candidate changed. Refresh and rerun qualification.':q.status==='TECHNICAL_REQUIRED'?'Next: run the Technical gate.':q.status==='LIVE_REQUIRED'?'Next: run the Live AI gate.':q.status==='MANUAL_REQUIRED'?`Next: complete the ${manualTotal} core manual checks.`:q.status==='AWAITING_APPROVAL'?'Next: approve Production Ready.':q.status==='BLOCKED'?'Resolve the missing qualification coverage before continuing.':'Refresh the qualification status.';
+    qualificationGate('Approval',approvalStatus,q.productionReady?'Production approval is recorded for this candidate.':q.status==='AWAITING_APPROVAL'?'All checks passed. Approve this candidate to complete the gate.':'Unlocks when Technical, Live AI and Manual have all passed.');
+    const next=q.productionReady?'All gates passed. Production Ready is approved.':q.status==='NOT_CONFIGURED'?'Import the Copilot test suite to begin.':q.status==='STALE'?'The candidate changed. Refresh and rerun qualification.':['TECHNICAL_REQUIRED','LIVE_REQUIRED','MANUAL_REQUIRED'].includes(q.status)?`Still needed, in any order: ${[tech!=='PASS'&&'Technical',liveMissing&&'Live AI',manualPassed!==manualTotal&&`Manual (${manualPassed}/${manualTotal})`].filter(Boolean).join(', ')}.`:q.status==='AWAITING_APPROVAL'?'Next: approve Production Ready.':q.status==='BLOCKED'?'Resolve the missing qualification coverage before continuing.':'Refresh the qualification status.';
     $('qualificationState').textContent=next;
   }
   function renderQualificationManualChecklist(q){
     const list=$('qualificationManualChecklist');list.replaceChildren();
-    const cases=q?.suite?.manual||[],manualEnabled=['MANUAL_REQUIRED','AWAITING_APPROVAL','PRODUCTION_READY'].includes(q?.status);
+    const cases=q?.suite?.manual||[],manualEnabled=cases.length>0&&q?.status!=='STALE';
     const passed=cases.filter(c=>q?.manual?.[c.id]?.status==='PASS').length;
     $('qualificationManualProgress').textContent=`${passed} / ${cases.length} passed`;
-    $('qualificationManualHint').textContent=manualEnabled?'Open each check to see what to do and what counts as a pass. Tick it only after you have verified the functionality in Studio.':'Unlocks after Technical and Live AI pass. You can still open each check to review its instructions.';
+    $('qualificationManualHint').textContent=manualEnabled?'Copy a prompt, paste it into Falco Copilot and watch what Studio does. Open a test to see what to expect, and tick it when it worked.':cases.length?'The candidate changed. Import the suite again before recording manual checks.':'Import the test suite to load the manual checks.';
     for(const [index,testCase] of cases.entries()){
       const item=document.createElement('article');item.className='qualification-manual-item';
       const row=document.createElement('div');row.className='qualification-manual-row';
@@ -1723,16 +1710,21 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=q?.manual?.[testCase.id]?.status==='PASS';checkbox.disabled=!manualEnabled||qualificationRunBusy;checkbox.setAttribute('aria-label',`${testCase.title||testCase.id} passed`);
       checkbox.addEventListener('change',()=>void recordManualChecklist(testCase.id,checkbox.checked,checkbox));
       checkboxLabel.append(checkbox);
-      const titleText=testCase.title||testCase.id.replace(/^MAN-\d+-/,'').replaceAll('-',' ').toLowerCase().replace(/\b[a-z]/g,v=>v.toUpperCase());
+      const titleText=testCase.title?`${index+1}. ${testCase.title}`:testCase.id.replace(/^MAN-\d+-/,'').replaceAll('-',' ').toLowerCase().replace(/\b[a-z]/g,v=>v.toUpperCase());
       const detailsId=`qualificationManualDetails-${index}`;
       const toggle=document.createElement('button');toggle.type='button';toggle.className='qualification-manual-toggle';toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls',detailsId);toggle.setAttribute('aria-label',`Show test instructions for ${titleText}`);
       const title=document.createElement('span');title.className='qualification-manual-title';title.textContent=titleText;
       const chevron=document.createElement('span');chevron.className='qualification-manual-chevron';chevron.setAttribute('aria-hidden','true');chevron.textContent='⌄';
       toggle.append(title,chevron);
+      const copy=document.createElement('button');copy.type='button';copy.className='btn outline compact qualification-manual-copy';copy.textContent='Copy prompt';copy.setAttribute('aria-label',`Copy the prompt for ${titleText}`);
+      const prompt=document.createElement('p');prompt.className='qualification-manual-prompt';prompt.textContent=testCase.prompt;
+      copy.addEventListener('click',async()=>{
+        try{await navigator.clipboard.writeText(testCase.prompt);copy.textContent='Copied';window.setTimeout(()=>{copy.textContent='Copy prompt';},2000);}
+        catch{const range=document.createRange();range.selectNodeContents(prompt);const selected=window.getSelection();selected.removeAllRanges();selected.addRange(range);copy.textContent='Press Ctrl+C';}
+      });
       const details=document.createElement('div');details.id=detailsId;details.className='qualification-manual-details';details.hidden=true;details.setAttribute('role','region');details.setAttribute('aria-label',`${titleText} instructions`);
       const sections=[
-        ['What you’ll do',testCase.prompt],
-        ['Pass when',testCase.expected],
+        ['You should see',testCase.expected],
         ['Before you start',testCase.preconditions],
         ['Afterward',testCase.cleanup]
       ];
@@ -1749,7 +1741,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
         toggle.setAttribute('aria-label',`${expanded?'Show':'Hide'} test instructions for ${titleText}`);
         details.hidden=expanded;item.dataset.expanded=String(!expanded);
       });
-      row.append(checkboxLabel,toggle);item.append(row,details);list.append(item);
+      row.append(checkboxLabel,toggle,copy);item.append(row,prompt,details);list.append(item);
     }
     if(!cases.length){const empty=document.createElement('p');empty.className='helper';empty.textContent='No manual checks are loaded.';list.append(empty);}
   }
@@ -1843,7 +1835,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     const state=run.status==='passed'?'success':run.status==='failed'?'failure':['cancelled','interrupted'].includes(run.status)?'paused':phase==='paused'?'paused':['waiting','retry_wait','scenario_wait','scenario_retry_wait','turn_wait','quota_wait','fallback_delay'].includes(phase)?'waiting':running?'running':'idle';
     badge.dataset.state=state;
     badge.textContent=run.liveOutcome==='completed_with_failures'||phase==='completed_with_failures'?'Completed · failures':run.status==='passed'?'Passed':run.status==='failed'?'Stopped · failed':run.liveOutcome==='retryable_interruption'?'Interrupted · resumable':run.status==='interrupted'?'Interrupted':run.status==='cancelled'?'Cancelled':phase.replaceAll('_',' ');
-    $('qualificationLiveMonitorSubtitle').textContent=`${run.worker||managed?.name||'Selected Falco'} · ${run.selection?'DIAGNOSTIC ONLY · gate unchanged · ':''}local isolated runtime · real provider calls · simulated actions · no Cloudflare writes`;
+    $('qualificationLiveMonitorSubtitle').textContent=`${run.worker||managed?.name||'Selected Falco'} · ${run.selection?.counted?'COUNTED RERUN · 3 passes in a row · ':run.selection?'DIAGNOSTIC ONLY · gate unchanged · ':''}local isolated runtime · real provider calls · simulated actions · no Cloudflare writes`;
     $('qualificationLiveScenarioCount').textContent=`${completed} / ${total}`;
     $('qualificationLiveScenarioSub').textContent=`${passed} passed (${summary.aiAssistedPasses||0} AI-assisted) · ${failed} failed · ${summary.scenariosInconclusive||0} inconclusive${summary.scenariosRecovered?` · ${summary.scenariosRecovered} flaky result(s) recovered`:''}`;
     $('qualificationLiveAttemptCount').textContent=`${attempts}${cap?` / ${cap}`:''}`;
@@ -1880,7 +1872,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       const attemptSummary=(lastFailure.attempts||[]).map(attempt=>`${attempt.fallback?'Fallback':'Primary'} ${attempt.provider||'provider'}${attempt.model?`/${attempt.model}`:''}: ${attempt.errorCode||attempt.status||'unknown'}${Number.isFinite(attempt.durationMs)?` (${(attempt.durationMs/1000).toFixed(1)}s)`:''}`).join(' · ');
       detail=`${lastFailure.provider||progress.provider||'Provider'}${lastFailure.model?` · ${lastFailure.model}`:''}${lastFailure.upstreamStatus?` · HTTP ${lastFailure.upstreamStatus}`:''}${lastFailure.quotaType?` · quota: ${lastFailure.quotaType}`:''}. ${attemptSummary?attemptSummary+' · ':''}${lastFailure.fallbackUsed?'Fallback succeeded.':lastFailure.fallbackAttempted?'Fallback was attempted but did not recover.':'No successful fallback was recorded.'}`;
       timer=lastFailure.requestId?`Request ${lastFailure.requestId.slice(0,12)}…`:'Run stopped';
-    }else if(run.status==='passed'){title='All qualification checks passed';detail=run.selection?'Selected scenarios passed. Production qualification is unchanged.':'All live scenarios and configured fallback probes completed successfully.';timer=formatLiveDuration(elapsed);}
+    }else if(run.status==='passed'){title='All qualification checks passed';detail=run.selection?.counted?(qualification?.live?.status==='PASS'?'Every selected scenario passed 3 times in a row. The Live AI gate has passed.':'Every selected scenario passed 3 times in a row and now counts. Other failed scenarios still need a rerun.'):run.selection?'Selected scenarios passed. Production qualification is unchanged.':'All live scenarios and configured fallback probes completed successfully.';timer=formatLiveDuration(elapsed);}
     else if(run.status==='failed'&&!lastFailure){const scenarioFailure=[...events].reverse().find(event=>event.type==='scenario_failed');title=scenarioFailure?'Scenario failed its assertions':'Qualification stopped';detail=scenarioFailure?`${scenarioFailure.caseId||'Scenario'} · ${scenarioFailure.diagnosticCategory||'reasoning'} · ${(scenarioFailure.assertionFailures||[]).join(', ')||scenarioFailure.diagnosticStage||'review trace'}`:(run.output||'The runner stopped before completing the live suite. Open runner diagnostics for more detail.');timer=scenarioFailure?'Review trace':'Stopped';}
     else if(run.status==='cancelled'){title='Run cancelled';detail='Completed PASS, FAIL and INCONCLUSIVE outcomes remain available for a matching resume.';timer='Cancelled';}
     $('qualificationLiveCurrentEyebrow').textContent=['scenario_wait','scenario_retry_wait','turn_wait','quota_wait','fallback_delay'].includes(phase)?'PACING':phase==='request'?'CONVERSATION / PROVIDER':phase==='scenario_started'?'SCENARIO':'CURRENT ACTIVITY';
@@ -1944,19 +1936,20 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       selectedDetail.textContent=lines.join('\n');
     };
     showDetail(scenarioState.get(liveDetailKey));
-    for(let repeat=1;repeat<=repeats;repeat++)for(const item of cases){
+    const scenarioRows=run.selection?.counted?cases.flatMap(item=>Array.from({length:repeats},(_,index)=>[index+1,item])):Array.from({length:repeats},(_,index)=>cases.map(item=>[index+1,item])).flat();
+    for(const [repeat,item] of scenarioRows){
       const event=scenarioState.get(`${repeat}:${item.id}`);
       const current=progress.caseId===item.id&&running;
-      const status=event?.type==='scenario_passed'?'passed':event?.type==='scenario_failed'?'failed':event?.type==='scenario_interrupted'?'interrupted':event?.type==='scenario_started'&&running?'running':!running&&completed===total?'unknown':'queued';
+      const status=event?.type==='scenario_passed'?'passed':event?.type==='scenario_failed'?'failed':event?.type==='scenario_interrupted'?'interrupted':event?.type==='scenario_started'&&running?'running':!running&&run.selection?.counted?'skipped':!running&&completed===total?'unknown':'queued';
       const li=document.createElement('li');li.dataset.state=status;
-      const name=document.createElement('strong');name.textContent=item.id;
-      const label=document.createElement('small');label.textContent=status==='passed'?(event?.flakyRecovered?'PASS · RETRIED':event?.evaluationMethod==='ai'?'PASS · AI':'PASS'):status==='failed'?(event?.status||'FAIL'):status==='running'?'RUNNING':status==='interrupted'?'INTERRUPTED':status==='unknown'?'OUTCOME UNAVAILABLE':'QUEUED';
+      const name=document.createElement('strong');name.textContent=run.selection?.counted?`${item.id} · ${repeat}/${repeats}`:item.id;
+      const label=document.createElement('small');label.textContent=status==='passed'?(event?.flakyRecovered?'PASS · RETRIED':event?.evaluationMethod==='ai'?'PASS · AI':'PASS'):status==='failed'?(event?.status||'FAIL'):status==='running'?'RUNNING':status==='interrupted'?'INTERRUPTED':status==='skipped'?'NOT RUN':status==='unknown'?'OUTCOME UNAVAILABLE':'QUEUED';
       const button=document.createElement('button');button.type='button';button.className='live-scenario-detail-button';button.disabled=!event;button.append(name);button.addEventListener('click',()=>{liveDetailKey=`${repeat}:${item.id}`;showDetail(event);});
       li.append(button,label);scenarioList.append(li);
     }
     scenarioList.scrollTop=scenarioScroll;
     $('qualificationLiveScenarioListCount').textContent=`${completed} / ${total}`;
-    $('qualificationLiveRerunFailed').disabled=running||(failed+(summary.scenariosInconclusive||0))===0||!managed||managed.name!==run.worker;
+    $('qualificationLiveRerunFailed').disabled=running||((failed+(summary.scenariosInconclusive||0))===0&&!countedRerunIds().length)||!managed||managed.name!==run.worker;
 
     const timeline=$('qualificationLiveProviderTimeline');timeline.replaceChildren();
     const visibleTypes=new Set(['provider_transport_retry_scheduled','provider_response_retry_scheduled','provider_retry_wait_started','provider_retry_wait_completed','evaluator_completed','scenario_failed','scenario_retry_scheduled','scenario_wait_started','scenario_wait_completed','scenario_retry_wait_started','scenario_retry_wait_completed','turn_wait_started','turn_wait_completed','quota_wait_started','quota_wait_completed','fallback_delay_started','fallback_delay_completed','provider_cooldown_skipped','conversation_turn_started','conversation_turn_completed','worker_chat_request_started','provider_wait_started','provider_attempt_started','provider_response_received','provider_transport_failed','provider_rate_limited','provider_chat_telemetry','provider_chat_failed','fallback_probe_started','fallback_probe_completed','run_interrupted','run_completed_with_failures']);
@@ -2018,7 +2011,23 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('qualificationLiveEventOutput').textContent=JSON.stringify(events,null,2);
   }
   async function qualificationMutation(operation,body){if(!managed)return;const p=managed;const typed=window.prompt(`Type exact Worker name to confirm ${operation} for ${p.name}.`);if(typed!==p.name){await refreshQualification();return;}try{await api(projectRoute('qualification'),{method:'POST',data:{operation,revision:p.revision,accountId:p.accountId,confirmName:typed,...body}});if(managed===p)await refreshQualification();}catch(e){if(managed===p){await refreshQualification();$('qualificationState').textContent=e.message;}}}
-  async function importQualificationFile(){try{const f=$('qualificationFile').files[0];if(!f||f.size>500000)throw Error('Choose a qualification JSON file under 500 KB.');const suite=JSON.parse(await f.text());if(!window.confirm('Import this suite? Manual checks will reset. Technical and Live AI passes are preserved only if the candidate and automated scenarios are unchanged.'))return;await qualificationMutation('import',{suite});}catch(e){$('qualificationState').textContent=e.message;}}
+  /** Explain a wrong file by name instead of failing with a schema message. */
+  async function readQualificationFile(){
+    const f=$('qualificationFile').files[0];
+    if(!f)throw Error('Choose TESTS.json first.');
+    if(f.size>500000)throw Error(`${f.name} is larger than 500 KB, so it is not a test suite.`);
+    let suite;try{suite=JSON.parse(await f.text());}catch{throw Error(`${f.name} is not a valid JSON file.`);}
+    if(Array.isArray(suite?.live)&&Array.isArray(suite?.manual))return {f,suite};
+    const looksLike=Array.isArray(suite)||Array.isArray(suite?.actions)?'an Actions file':Array.isArray(suite?.examples)?'an Examples library':'a different kind of file';
+    throw Error(`${f.name} looks like ${looksLike}, not a test suite. Choose TESTS.json.`);
+  }
+  async function showQualificationFile(){
+    const label=$('qualificationFileName'),apply=$('qualificationImport');
+    if(!$('qualificationFile').files.length){label.textContent='No file chosen.';apply.disabled=true;return;}
+    try{const {f,suite}=await readQualificationFile();label.textContent=`${f.name}: ${suite.live.length} Live AI scenarios, ${suite.manual.length} manual checks. Click Apply to use it.`;apply.disabled=false;}
+    catch(error){label.textContent=error.message;apply.disabled=true;}
+  }
+  async function importQualificationFile(){try{const {suite}=await readQualificationFile();if(!window.confirm('Import this suite? Manual checks will reset. Technical and Live AI passes are preserved only if the candidate and automated scenarios are unchanged.'))return;await qualificationMutation('import',{suite});}catch(e){$('qualificationState').textContent=e.message;}}
   function renderLiveCredentialFields(requirements){
     const container=$('qualificationLiveCredentialFields');container.replaceChildren();
     const entries=[
@@ -2092,13 +2101,32 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       :resuming?'No saved credential vault is available. Re-enter the same provider credentials below (or reuse credentials already configured in Studio); the verified checkpoint can still be resumed.'
       :`${configured}/${entries.length} required provider credentials already available locally. Missing keys must be entered below. Remote Cloudflare secrets are never retrieved.`;
   }
+  // Failed scenarios of a finished full run for this exact candidate. Only these can be rerun so that they count.
+  // The server applies the same rule (countedRerunCandidates) and is the authority.
+  function countedRerunIds(){
+    const q=qualification,live=q?.live;
+    if(!q?.suite||q.status==='STALE'||!['FAIL','ERROR'].includes(live?.status)||!Array.isArray(live.cases)||live.cases.length<q.suite.live.length*q.suite.repeats)return [];
+    const failed=new Set(live.cases.filter(c=>c.status!=='PASS').map(c=>c.id));
+    return q.suite.live.map(c=>c.id).filter(id=>failed.has(id));
+  }
   function updateLiveSelectionCap(){
     const targeted=$('qualificationLiveScope').value==='selected';
     $('qualificationLiveSelectionWrap').hidden=!targeted;
     const suite=qualification?.suite;if(!suite)return;
+    const eligible=countedRerunIds(),diagnostic=$('qualificationLiveDiagnosticOnly');
+    diagnostic.disabled=!eligible.length;if(!eligible.length)diagnostic.checked=true;
+    const counted=targeted&&!diagnostic.checked;
+    for(const option of $('qualificationLiveSelection').options){option.disabled=counted&&!eligible.includes(option.value);if(option.disabled)option.selected=false;}
+    if(counted&&!$('qualificationLiveSelection').selectedOptions.length)for(const option of $('qualificationLiveSelection').options)option.selected=eligible.includes(option.value);
+    $('qualificationLiveRepeatWrap').hidden=counted;
+    $('qualificationLiveSelectionHelp').textContent=counted
+      ?'Each scenario runs until it fails once or passes 3 times in a row. Three passes replace its failed result. When no failed scenario is left, the Live AI gate passes; fallback is checked at the end.'
+      :eligible.length?'Runs the selected scenarios without changing the Live AI gate. Untick “Diagnostic only” to make a rerun of failed scenarios count.'
+      :'Runs the selected scenarios without changing the Live AI gate. Counted reruns become available after a full Live AI run finishes with failed scenarios for this candidate.';
     const ids=[...$('qualificationLiveSelection').selectedOptions].map(x=>x.value);
-    const repeats=Number($('qualificationLiveRepeat').value);
-    const required=targeted?Math.max(1,repeats*suite.live.filter(c=>ids.includes(c.id)).reduce((n,c)=>n+c.steps.length+1,0)):suite.repeats*suite.live.reduce((n,c)=>n+c.steps.length+1,0)+fallbackQualificationRequestCount(managed);
+    const repeats=counted?3:Number($('qualificationLiveRepeat').value);
+    const probes=counted&&eligible.every(id=>ids.includes(id))?fallbackQualificationRequestCount(managed):0;
+    const required=targeted?Math.max(1,repeats*suite.live.filter(c=>ids.includes(c.id)).reduce((n,c)=>n+c.steps.length+1,0)+probes):suite.repeats*suite.live.reduce((n,c)=>n+c.steps.length+1,0)+fallbackQualificationRequestCount(managed);
     if(liveResumeDialogContext)liveResumeDialogContext.baseMinimum=required;
     $('qualificationLiveRequestCap').min=String(required);$('qualificationLiveRequestCap').value=String(Math.min(500,Math.max(required,required*2)));
     $('qualificationLiveRequestHelp').textContent=`Minimum ${required} provider HTTP attempts. Additional attempts may be needed for fallback and retries.`;
@@ -2106,7 +2134,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   }
   async function openLiveQualificationDialog(preselected=[],{preferResume=false}={}){
     if(!managed||qualificationRunBusy)return;
-    if(qualification?.technical?.status!=='PASS')throw new Error('The technical gate must pass before live AI qualification.');
     const suite=qualification?.suite;if(!suite)throw new Error('Import the qualification suite first.');
     const project=managed;
     const fallbackProbes=fallbackQualificationRequestCount(project);
@@ -2126,6 +2153,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('qualificationLiveWorkerConfirm').value='';
     $('qualificationLiveScope').value=preselected.length?'selected':'full';
     $('qualificationLiveRepeat').value='1';
+    $('qualificationLiveDiagnosticOnly').checked=true;
+    $('qualificationLiveTechnicalNote').hidden=qualification?.technical?.status==='PASS';
     renderOptions($('qualificationLiveSelection'),suite.live.map(c=>[c.id,c.id]));
     for(const option of $('qualificationLiveSelection').options)option.selected=preselected.includes(option.value);
     $('qualificationLiveSelectionWrap').hidden=!preselected.length;
@@ -2156,14 +2185,15 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       :' The interrupted scenario restarts from its beginning.';
     const completedBreakdown=`${resume.completedCases??0} completed (${resume.completedPassed??0} PASS, ${resume.completedFailed??0} FAIL, ${resume.completedInconclusive??0} INCONCLUSIVE)`;
     $('qualificationLiveResumeHelp').textContent=preselected.length
-      ?'Selected-scenario diagnostic runs cannot resume a full qualification checkpoint.'
+      ?'Selected-scenario runs cannot resume a full qualification checkpoint.'
       :resume.available
         ?`Checkpoint ready: ${completedBreakdown}, ${resume.calls} provider HTTP attempts, interrupted at ${resume.currentCase||'the next scenario'}.${resume.legacyFactoryRevision?` Compatible with the saved Factory ${resume.legacyFactoryRevision} run; Worker source, suite and provider settings were verified unchanged.`:''} Resume reuses every verified completed outcome, including FAIL and INCONCLUSIVE, without rerunning it.${retryResume} Saved pacing/evaluator settings are restored.${savedProfile.available?' Securely saved provider credentials are available.':' Provider credentials were not saved; re-enter the same credentials to resume.'}`
         :resume.checkpointFound?`Saved checkpoint: ${completedBreakdown}, ${resume.calls??0} provider attempts${checkpointLocation}. It cannot be resumed: ${resume.reason||'compatibility check failed'}`
         :'No interrupted run is available to resume. A normally completed run has no pending scenarios; start a fresh qualification or choose selected scenarios for diagnostics.';
     $('qualificationLiveAuthorize').checked=false;
     $('qualificationLiveError').hidden=true;$('qualificationLiveError').textContent='';
-    if(preselected.length)updateLiveSelectionCap();
+    const suggestedCap=$('qualificationLiveRequestCap').value;updateLiveSelectionCap();
+    if(!preselected.length)$('qualificationLiveRequestCap').value=suggestedCap;
     $('qualificationLiveDialog').showModal();
   }
   $('qualificationLiveResumeCheckpoint').addEventListener('click',async()=>{
@@ -2179,7 +2209,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
         catch(error){$('qualificationRunStatus').textContent=`Could not prepare Live AI Qualification: ${error.message}`;sounds.play('error');}
         return;
       }
-      if(qualification?.technical?.status!=='PASS')throw new Error('The technical gate must pass before live AI qualification.');
       if(liveAuthorization.confirmName!==project.name)throw new Error('The exact Worker name did not match.');
       maxProviderRequests=liveAuthorization.maxProviderRequests??liveAuthorization.maxChatRequests;
       if(!Number.isInteger(maxProviderRequests)||maxProviderRequests<1||maxProviderRequests>500)throw new Error('Set an explicit live provider HTTP attempt cap from 1 to 500.');
@@ -2251,7 +2280,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     const typed=$('qualificationLiveWorkerConfirm').value;
     if(typed!==project.name){$('qualificationLiveError').textContent='The Worker name must match exactly.';$('qualificationLiveError').hidden=false;return;}
     const targeted=$('qualificationLiveScope').value==='selected';
-    const selection=targeted?{ids:[...$('qualificationLiveSelection').selectedOptions].map(x=>x.value),repeats:Number($('qualificationLiveRepeat').value)}:undefined;
+    const selection=targeted?{ids:[...$('qualificationLiveSelection').selectedOptions].map(x=>x.value),repeats:Number($('qualificationLiveRepeat').value),...($('qualificationLiveDiagnosticOnly').checked?{}:{repeats:3,counted:true})}:undefined;
     if(targeted&&(!selection.ids.length||!Number.isInteger(selection.repeats)||selection.repeats<1||selection.repeats>5)){$('qualificationLiveError').textContent='Select scenarios and 1–5 repetitions.';$('qualificationLiveError').hidden=false;return;}
     const cap=Number($('qualificationLiveRequestCap').value);
     if(!Number.isInteger(cap)||cap<Number($('qualificationLiveRequestCap').min)||cap>500){$('qualificationLiveError').textContent='The request cap must cover the suite minimum and cannot exceed 500.';$('qualificationLiveError').hidden=false;return;}
@@ -2282,8 +2311,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   }
   function updateEvaluatorFields(){const enabled=$('qualificationLiveEvaluatorEnabled').checked,dedicated=$('qualificationLiveEvaluatorSource').value==='dedicated';$('qualificationLiveEvaluatorFields').hidden=!enabled;$('qualificationLiveEvaluatorKeyWrap').hidden=!enabled||!dedicated;if(!enabled||!dedicated)$('qualificationLiveEvaluatorKey').value='';}
   for(const id of ['qualificationLiveEvaluatorEnabled','qualificationLiveEvaluatorSource'])$(id).addEventListener('change',updateEvaluatorFields);
-  for(const id of ['qualificationLiveScope','qualificationLiveSelection','qualificationLiveRepeat'])$(id).addEventListener('change',updateLiveSelectionCap);
-  $('qualificationLiveRerunFailed').addEventListener('click',()=>{const ids=[...new Set((lastLiveQualificationRun?.liveScenarioLedger||[]).filter(e=>e.type==='scenario_failed').map(e=>e.caseId))];if(ids.length)openLiveQualificationDialog(ids).catch(e=>{$('qualificationRunStatus').textContent=e.message;});});
+  for(const id of ['qualificationLiveScope','qualificationLiveSelection','qualificationLiveRepeat','qualificationLiveDiagnosticOnly'])$(id).addEventListener('change',updateLiveSelectionCap);
+  $('qualificationLiveRerunFailed').addEventListener('click',()=>{const ids=[...new Set([...(lastLiveQualificationRun?.liveScenarioLedger||[]).filter(e=>e.type==='scenario_failed').map(e=>e.caseId),...countedRerunIds()])];if(ids.length)openLiveQualificationDialog(ids).catch(e=>{$('qualificationRunStatus').textContent=e.message;});});
   $('qualificationLiveResume').addEventListener('change',syncLiveResumeCredentialFields);
   $('qualificationLiveForm').addEventListener('submit',submitLiveQualification);
   // Make any remaining native validation failure visible even in a long dialog.
@@ -2466,6 +2495,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     renderOptions($('rollbackVersion'), [['','Review remote state to load verified versions']]);
     remoteReview = null; kvState = null; staged = null; compiledSections = undefined; qualification=null;
     for(const id of ['qualificationVersion','qualificationFile'])$(id).value='';
+    void showQualificationFile();
     void refreshQualification();
     $('sectionRows').replaceChildren();
     for (const section of project.sections ?? []) addSection(section);
@@ -2951,7 +2981,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
         updateManageDiff();
       } else {
         if (key === 'actions') updateActionVerificationOptions();
-        else createSections = undefined;
         updateSummary();
       }
       report(`Imported ${file.name} · ${file.size.toLocaleString()} bytes`);
@@ -3030,22 +3059,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       $('soundLabel').textContent = sounds.enabled ? 'Sounds on' : 'Sounds off';
     };
     renderSoundPreference();
-    $('manualShowcaseList').addEventListener('click',async event=>{
-      const button=event.target.closest('button[data-manual-showcase-copy]');
-      if(!button)return;
-      const test=manualShowcaseCases.find(item=>item.id===button.dataset.manualShowcaseCopy);
-      if(!test)return;
-      try{
-        if(!navigator.clipboard?.writeText)throw Error('Clipboard access is unavailable.');
-        await navigator.clipboard.writeText(test.prompt);
-        $('manualShowcaseStatus').textContent=`Copied “${test.title}”. Open Falco Copilot and paste the prompt to run this one-action demonstration.`;
-        button.textContent='Copied';
-      }catch{
-        const details=button.closest('.manual-showcase-card')?.querySelector('.manual-showcase-details');
-        if(details)details.open=true;
-        $('manualShowcaseStatus').textContent='Clipboard access is unavailable. Expand the test, select its prompt and copy it manually.';
-      }
-    });
     for (const button of document.querySelectorAll('[data-dismiss-alert]')) {
       button.addEventListener('click', () => {
         const alert = $(button.dataset.dismissAlert);
@@ -3164,7 +3177,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('loadCreateFallbackModels').addEventListener('click',()=>{const button=$('loadCreateFallbackModels'),automatic=button.dataset.autoFetch==='true';delete button.dataset.autoFetch;void fetchProviderModels({provider:$('createFallbackProvider').value,apiKey:$('createFallbackKey').value.trim(),selectId:'createFallbackModel',statusId:'createFallbackModelStatus',buttonId:'loadCreateFallbackModels',automatic}).catch(()=>{});});
     $('createFallbackModel').addEventListener('change',updateSummary);
     $('createFallbackOnRateLimit').addEventListener('change',updateSummary);
-    $('measureCreateTokens').addEventListener('click', () => void measureTokens('create'));
     $('actions').addEventListener('input', () => { updateSummary(); updateActionVerificationOptions(); });
     for (const r of form.querySelectorAll('input[name="provider"]')) r.addEventListener('change', () => selectedProviderChanged());
     $('force').addEventListener('change', () => { $('confirmationArea').hidden = !$('force').checked; });
@@ -3228,14 +3240,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     }, message => { $('authRecommendation').textContent = message; });
     $('workerSearch').addEventListener('input', renderRemoteWorkers);
     $('remoteAccountSelect').addEventListener('change', () => void checkCloudflare());
-    for (const id of ['faq','instructions']) $(id).addEventListener('input', () => { createSections = undefined; });
     for (const id of ['manageFaq','manageInstructions']) $(id).addEventListener('input', () => { compiledSections = undefined; });
-    bind('applyVertical', async () => {
-      if (($('faq').value || $('instructions').value) && !window.confirm('Replace both knowledge editors with the selected starter?')) return;
-      const { verticals } = await api('/api/verticals');
-      createSections = verticals[$('verticalPreset').value].sections;
-      compileEditors(createSections, 'faq', 'instructions'); updateSummary();
-    }, setError);
     bind('preflightProvider', async () => {
       const d = config();
       if (!window.confirm('Authorize one direct provider call with a short test prompt? This may incur provider usage charges.')) return;
@@ -3259,6 +3264,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     });
     bind('saveTelemetryCandidate',async()=>{if(!managed||operationPoll||pollHandle)return;const p=managed;try{const telemetry=telemetryFromForm('manage');if(!window.confirm('Save Observability only to the local candidate? No remote change. Other unsaved editor fields will be reloaded.'))return;await api(projectRoute('telemetry-settings'),{method:'POST',data:{revision:p.revision,confirmName:p.name,accountId:p.accountId,telemetry}});if(managed===p)await loadManagedProject(p.folder,{force:true,refresh:false});}catch(e){setManageError(e.message);}});
     bind('qualificationImport',importQualificationFile);
+    $('qualificationFile').addEventListener('change',()=>void showQualificationFile());
     bind('qualificationRefresh',refreshQualification);
     bind('qualificationRunTechnical',()=>runQualificationTask('technical'));
     bind('qualificationRunProviders',()=>runQualificationTask('providers'));
@@ -3329,7 +3335,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('loadManagedFallbackModels').addEventListener('click',()=>{const button=$('loadManagedFallbackModels'),automatic=button.dataset.autoFetch==='true';delete button.dataset.autoFetch;void fetchProviderModels({provider:$('managedFallbackProviderEdit').value,
       apiKey:$('managedFallbackKeyEdit').value.trim(),selectId:'managedFallbackModelEdit',statusId:'managedFallbackModelStatus',buttonId:'loadManagedFallbackModels',
       preferred:managed?.fallbackProvider===$('managedFallbackProviderEdit').value?managed.fallbackModel:'',automatic}).catch(()=>{});});
-    $('measureManageTokens').addEventListener('click', () => void measureTokens('manage'));
     function parseManagedFallbackChain() {
       const raw=$('manageFallbackChainJson').value.trim();
       if(!raw)return [];
@@ -3451,6 +3456,19 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     return { accountId:$('authAccountSelect')?.value || '', authProfile:$('authConnectionSelect')?.value || '', source:'selección en Conexiones de Cloudflare' };
   }
 
+  // The connection last verified by Copilot. Used only for its own account, when Studio has
+  // no explicit selection there, so a verified workflow never falls back to another profile.
+  let copilotVerifiedConnection = null;
+  function copilotCloudflareTarget(requestedAccount) {
+    const selected = selectedCopilotCloudflareContext(), verified = copilotVerifiedConnection;
+    const account = (requestedAccount || selected.accountId || verified?.accountId || '').toLowerCase();
+    if (selected.accountId && selected.accountId.toLowerCase() === account && selected.authProfile) return selected;
+    if (verified && verified.accountId.toLowerCase() === account) return {
+      ...(selected.accountId?.toLowerCase() === account ? selected : {}),
+      accountId:verified.accountId, authProfile:verified.authProfile, source:'conexión verificada por Copilot' };
+    return selected;
+  }
+
   function currentStudioCopilotContext() {
     const parts = [];
     const activeView = !$('createView').hidden ? 'Crear' : !$('manageView').hidden ? 'Gestionar' : !$('connectionsView').hidden ? 'Conexiones' : 'Test Lab / otra vista';
@@ -3460,7 +3478,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       if (draft.name) parts.push(`Formulario Crear: Worker ${draft.name}, proyecto ${draft.business || 'sin definir'}, proveedor ${draft.provider}, modelo ${draft.model || 'sin seleccionar'}, cuenta de Cloudflare ${draft.accountId || 'sin seleccionar'}, conexión ${draft.authProfile || 'predeterminada'}, fallback ${draft.fallbackEnabled?'activo':'inactivo'}, mensaje inicial ${draft.welcomeMessage?'configurado':'predeterminado'}`);
     } catch { parts.push('Formulario Crear: la configuración está incompleta o no es válida en este momento.'); }
     if (managed?.name) parts.push(`Proyecto seleccionado en Gestionar: Worker ${managed.name}, carpeta local ${managed.folder}, proveedor ${managed.provider}, modelo ${managed.model}, cuenta de Cloudflare ${managed.accountId || 'sin asignar'}, conexión ${managed.authProfile || 'predeterminada'}`);
-    const target = selectedCopilotCloudflareContext();
+    const target = copilotCloudflareTarget();
     if (target.accountId || target.authProfile || target.workerName) {
       parts.push(`Destino de Cloudflare seleccionado: ${target.workerName ? `Worker ${target.workerName}, ` : ''}cuenta ${target.accountId || 'sin seleccionar'}, conexión ${target.authProfile || 'predeterminada'} (${target.source}).`);
     }
@@ -3498,7 +3516,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       return `Worker: ${params.workerName}\nEsto genera únicamente archivos locales del proyecto; no despliega en Cloudflare.`;
     }
     if (action?.id === 'studio.worker.load') {
-      const target = selectedCopilotCloudflareContext();
+      const target = copilotCloudflareTarget(params.accountId);
       const account = params.accountId || target.accountId || 'ninguna cuenta seleccionada';
       return `Worker: ${params.workerName}\nCuenta: ${account}\nConexión: ${params.authProfile ?? (target.authProfile || 'Predeterminada')}\nEsto crea o vincula el código fuente local en Factory. No modifica el Worker de Cloudflare.`;
     }
@@ -3563,7 +3581,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       return {target:'create-form',draft,keyRevision:copilotCreateKeyRevision,fallbackKeyRevision:copilotCreateFallbackKeyRevision};
     }
     if (action.id === 'studio.worker.load') {
-      const target = selectedCopilotCloudflareContext();
+      const target = copilotCloudflareTarget(params.accountId);
       return {accountId:params.accountId || target.accountId,authProfile:params.authProfile ?? (target.authProfile ?? '')};
     }
     return copilotConfirmationContext(action);
@@ -3585,7 +3603,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       navigate: target => switchMode(target),
       navigateTo: params => uiNavigator.navigateTo(params),
       getSelectedAuthProfile: () => selectedCopilotCloudflareContext().authProfile ?? '',
-      getSelectedCloudflareContext: selectedCopilotCloudflareContext,
+      getSelectedCloudflareContext: copilotCloudflareTarget,
+      onConnectionVerified: connection => { copilotVerifiedConnection = connection; },
       getManagedProject: () => managed,
       getCreateConfig: options => assertLocalConfig(options),
       configureCreate: params => configureStudioCreate(params),
@@ -3698,7 +3717,6 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   async function init() {
     initializeSidePanels();
     listen();
-    void loadManualShowcase();
     intro.start();
     selectedProviderChanged({ clearKey: false });
     updateSummary();

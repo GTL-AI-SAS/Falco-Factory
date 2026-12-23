@@ -11,9 +11,8 @@ Important: `v2` is the local integration and QA-package revision, not a separate
 
 ## Scope
 
-- 15 actions from the Factory canonical manifest: the original 14 Studio actions plus semantic local UI navigation.
-- The importable `TESTS.json` suite contains 36 live scenarios and eight core founder-facing manual checks. The previous 44-case manual catalogue is archived under `falco-qa/archive/` and is not part of the production gate.
-- `MANUAL_SHOWCASE.json` is a separate Studio-only catalogue of ten single-prompt, single-action demonstrations. Studio displays it in Quality & Observability; operators copy a prompt and paste it into Copilot. It is not imported as `TESTS.json`, does not satisfy manual acceptance coverage, and never changes Production Qualification evidence.
+- 16 actions from the Factory canonical manifest, including semantic UI navigation and opening a local project.
+- The importable `TESTS.json` suite contains 45 live scenarios and 14 manual checks. Each manual check is one short prompt for one action. The previous 44-case manual catalogue is archived under `falco-qa/archive/` and is not part of the production gate.
 - 19 stable canonical use cases (15 approved, 4 draft), with deterministic fixtures; the semantic UI navigation case remains draft pending browser acceptance.
 - 56 discovery records and 30 capability gaps carried forward from the previous source-backed discovery baseline. The new integration delta updates account-context and Create-form findings; discovery/product approval remains pending.
 - Contract, handler, deterministic simulation, browser E2E and explicitly gated live-model suites.

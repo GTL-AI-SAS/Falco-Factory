@@ -71,3 +71,7 @@ Choose **Delete connection** on its card. Studio lists assigned local projects a
 To reconnect those projects later, add the same profile name again or explicitly verify and save a different connection for each project. Projects in other Factory installations may also reference the profile; review those installations before deleting a shared Wrangler profile.
 
 Official references: [authentication profiles](https://developers.cloudflare.com/workers/wrangler/profiles/) and [Wrangler authentication commands and secure storage](https://developers.cloudflare.com/workers/wrangler/commands/general/). The adapter is verified against the actual bundled Wrangler 4.166.0 command implementation, including commands that reject `--profile`.
+
+## Log access
+
+A Wrangler sign-in cannot read Worker logs. In Connections, choose **Set up log access** on an account and paste a Cloudflare API token with only **Workers Observability: Read** for that account. Studio checks it, then saves it encrypted by Windows outside the project folder. **Remove log token** deletes the local copy; delete the token in the Cloudflare dashboard to revoke it.

@@ -127,7 +127,7 @@ test('Studio connection verification failures cannot authorize continuation; dis
   const account='a'.repeat(32),calls=[];
   const handlers=createStudioCopilotHandlers({api:async(url)=>{calls.push(url);return url.includes('verify')?{connected:true,selectedAccount:account,permissions:{workersRead:{status:'failed'}}}:{accountId:'b'.repeat(32),workers:[]};},getManagedProject:()=>({name:'falco-other'})});
   const failed=await handlers['studio.connections.verify']({accountId:account});assert.equal(failed.ok,false);
-  await assert.rejects(handlers['studio.workers.discover']({accountId:account}),/account mismatch/);
+  const mismatched=await handlers['studio.workers.discover']({accountId:account});assert.equal(mismatched.ok,false);assert.equal(mismatched.data,undefined);assert.match(mismatched.message,/account mismatch/);
   const count=calls.length;const blocked=await handlers['studio.project.run_current']({workerName:'falco-target',mode:'update'});assert.equal(blocked.ok,false);assert.match(blocked.message,/Open falco-target/);assert.equal(calls.length,count);
 });
 

@@ -69,7 +69,7 @@ test('auth diagnostics reports Observability query permission independently from
   const denied=await getCloudflareAuthDiagnostics({wrangler:wranglerFixture(),cloudflareGet:async()=>({found:true,result:[]}),fetcher:async()=>new Response(null,{status:403})});
   assert.equal(denied.factoryCompatible,true);assert.equal(denied.permissions.workersRead.status,'passed');
   assert.equal(denied.permissions.observabilityQuery.status,'denied');assert.equal(denied.permissions.observabilityQuery.httpStatus,403);
-  assert.match(denied.recommendation,/FALCO_OBSERVABILITY_API_TOKEN/);
+  assert.match(denied.recommendation,/Set up log access/);
   const scoped=await getCloudflareAuthDiagnostics({wrangler:wranglerFixture(),env:{FALCO_OBSERVABILITY_API_TOKEN:'separate-secret',FALCO_OBSERVABILITY_ACCOUNT_ID:ACCOUNT},cloudflareGet:async()=>({found:true,result:[]}),fetcher:async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer separate-secret');return new Response(null,{status:200});}});
   assert.equal(scoped.permissions.observabilityQuery.status,'passed');assert.equal(scoped.permissions.observabilityQuery.source,'dedicated_api_token');assert.doesNotMatch(JSON.stringify(scoped),/separate-secret/);
 });

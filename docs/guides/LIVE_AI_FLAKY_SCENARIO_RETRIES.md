@@ -21,3 +21,12 @@ A provider timeout, HTTP outage, request-budget exhaustion, cancellation or sche
 Every provider HTTP request made by a retry consumes the existing explicit provider HTTP attempt cap. Retries observe configured scenario pacing and provider Retry-After cooldowns. `TESTS.json` `repeats` are independent: every repeat is a separate scenario execution with its own retry sequence.
 
 This policy reduces sensitivity to one-off model variance. It does not weaken deterministic action checks, response assertions, safety requirements or the independent semantic evaluator. A final FAIL or INCONCLUSIVE still blocks the Live AI qualification gate.
+
+## Rerunning failed scenarios
+
+After a full run finishes with failures, **Rerun failed scenarios** offers two modes:
+
+- **Diagnostic only** (default): runs the selected scenarios 1–5 times. The gate does not change.
+- **Counted** (untick Diagnostic only): each scenario runs until it fails once or passes three times in a row, without the retry policy above. Three passes replace its failed result. The gate passes when no failed scenario is left. If a fallback is configured, it is checked at the end; without that proof the last repairs are not saved.
+
+A counted rerun accepts only scenarios that failed in the current full run. Any change to the candidate makes the evidence stale.

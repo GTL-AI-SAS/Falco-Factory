@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyLiveInterruption,transientProviderRetry,modelResponseRetry,runWithLiveProviderRetries,preserveLiveRequestError} from '../../falco-qa/lib/live-recovery.mjs';
-import {callFalcoChat,resetLiveBudgetForTests} from '../../falco-qa/lib/live-client.mjs';
+import fs from 'node:fs/promises';
+import {callFalcoChat,classifyFailureSource,resetLiveBudgetForTests} from '../../falco-qa/lib/live-client.mjs';
 
 test('transient provider outage is resumable independently of prior completed scenario failures',()=>{
   for(const code of ['provider_timeout','provider_upstream_unavailable','provider_unavailable','provider_rate_limit_retry_exhausted']){
@@ -136,4 +137,13 @@ test('Live provider retry runner retries thrown transport errors but preserves n
   const result=await runWithLiveProviderRetries(async()=>{sends++;if(sends===1)throw Object.assign(new Error('temporary'),{code:'provider_timeout'});return {httpStatus:200,body:{reply:'ok'}};},{wait:async retry=>waits.push(retry.waitMs)});
   assert.equal(sends,2);assert.equal(result.body.reply,'ok');assert.deepEqual(waits,[1500]);
   await assert.rejects(runWithLiveProviderRetries(async()=>{throw Object.assign(new Error('auth'),{code:'provider_auth_failed'});}),error=>error.code==='provider_auth_failed');
+});
+
+test('the local Live AI runner treats an unusable completed reply as a scenario failure, never as an outage',async()=>{
+  const body=attempt=>({error:'provider_invalid_response',providerDiagnostics:{attempts:[attempt]}});
+  assert.equal(classifyFailureSource(502,body({reason:'malformed_json',requests:[{requestKind:'initial',input:6167,output:28}]})),'model');
+  assert.equal(classifyFailureSource(502,body({reason:'malformed_json'})),'provider','without a completed generation it stays an outage');
+  assert.equal(classifyFailureSource(503,{error:'provider_upstream_unavailable'}),'provider');
+  const runner=await fs.readFile(new URL('../../falco-qa/qualification-cli.mjs',import.meta.url),'utf8');
+  assert.match(runner,/classifyFailureSource\(result\?\.httpStatus,result\?\.body\)==='model'\?'model':'provider'/);
 });

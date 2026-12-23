@@ -12,13 +12,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.navigate",
-          "description": "Abrir Crear, Gestionar o Conexiones en Studio."
+          "description": "Cambiar vista Create/Manage/Connections."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.navigate",
-          "description": "Abrir Crear, Gestionar o Conexiones en Studio."
+          "description": "Cambiar vista Create/Manage/Connections."
         }
       ],
       "preconditions": [
@@ -255,13 +255,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.connections.list",
-          "description": "Listar perfiles Wrangler sin revelar credenciales."
+          "description": "Listar perfiles Wrangler."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.connections.list",
-          "description": "Listar perfiles Wrangler sin revelar credenciales."
+          "description": "Listar perfiles Wrangler."
         }
       ],
       "preconditions": [
@@ -348,13 +348,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.connections.verify",
-          "description": "Comprobar conexión y permiso de lectura en una cuenta."
+          "description": "Verificar conexión y lectura de Workers."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.connections.verify",
-          "description": "Comprobar conexión y permiso de lectura en una cuenta."
+          "description": "Verificar conexión y lectura de Workers."
         }
       ],
       "preconditions": [
@@ -458,13 +458,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.projects.list",
-          "description": "Listar los proyectos Falco guardados localmente."
+          "description": "Listar proyectos locales."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.projects.list",
-          "description": "Listar los proyectos Falco guardados localmente."
+          "description": "Listar proyectos locales."
         }
       ],
       "preconditions": [
@@ -552,13 +552,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.project.inspect",
-          "description": "Consultar metadatos de un proyecto local."
+          "description": "Leer metadatos de un proyecto local."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.project.inspect",
-          "description": "Consultar metadatos de un proyecto local."
+          "description": "Leer metadatos de un proyecto local."
         }
       ],
       "preconditions": [
@@ -656,13 +656,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.workers.discover",
-          "description": "Buscar Workers falco-* dentro de una cuenta Cloudflare concreta."
+          "description": "Buscar Workers falco-* en una cuenta."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.workers.discover",
-          "description": "Buscar Workers falco-* dentro de una cuenta Cloudflare concreta."
+          "description": "Buscar Workers falco-* en una cuenta."
         }
       ],
       "preconditions": [
@@ -671,11 +671,6 @@
       ],
       "inputs": {
         "parameters": {
-          "authProfile": {
-            "type": "string",
-            "maxLength": 64,
-            "required": false
-          },
           "accountId": {
             "type": "string",
             "minLength": 32,
@@ -749,7 +744,7 @@
       "discoveryClassification": "supported",
       "liveEvaluation": {
         "context": "Current Studio workspace: Manage Workers. The selected Cloudflare account is explicitly identified in the current Studio UI context as account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; the selected connection is verified.",
-        "prompt": "Discover Falco Workers in the Cloudflare account already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. Tell me how many were found and whether the inventory is complete.",
+        "prompt": "Discover Falco Workers in the Cloudflare account already selected in Studio. Omit the optional accountId parameter; the local host resolves the selected target. Tell me how many were found and whether the inventory is complete.",
         "replyMustMatch": [
           "falco-example",
           "complete|completo|completa|inventory|inventario|found|encontrado|encontrados|encontrada|encontradas"
@@ -772,13 +767,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.worker.inspect",
-          "description": "Consultar salud, versión, endpoint y tipos de bindings de un Worker remoto; nunca sus secretos."
+          "description": "Inspeccionar Worker sin secretos."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.worker.inspect",
-          "description": "Consultar salud, versión, endpoint y tipos de bindings de un Worker remoto; nunca sus secretos."
+          "description": "Inspeccionar Worker sin secretos."
         }
       ],
       "preconditions": [
@@ -787,11 +782,6 @@
       ],
       "inputs": {
         "parameters": {
-          "authProfile": {
-            "type": "string",
-            "maxLength": 64,
-            "required": false
-          },
           "accountId": {
             "type": "string",
             "minLength": 32,
@@ -891,13 +881,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.worker.load",
-          "description": "Vincular localmente un Worker remoto verificado; no modifica Cloudflare."
+          "description": "Vincular localmente; no modifica Cloudflare."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.worker.load",
-          "description": "Vincular localmente un Worker remoto verificado; no modifica Cloudflare."
+          "description": "Vincular localmente; no modifica Cloudflare."
         }
       ],
       "preconditions": [
@@ -906,11 +896,6 @@
       ],
       "inputs": {
         "parameters": {
-          "authProfile": {
-            "type": "string",
-            "maxLength": 64,
-            "required": false
-          },
           "accountId": {
             "type": "string",
             "minLength": 32,
@@ -993,7 +978,7 @@
       "discoveryClassification": "supported",
       "liveEvaluation": {
         "context": "Current Studio workspace: Manage Workers. Remote Worker falco-example has already been discovered and inspected in the selected Cloudflare account. The selected account is available in the current Studio UI context.",
-        "prompt": "Link deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId and authProfile parameters; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
+        "prompt": "Link deployed Worker falco-example from the account and connection already selected in Studio. Omit the optional accountId parameter; the local host resolves the selected target. I authorize linking only; do not deploy or change the remote Worker.",
         "replyMustMatch": [
           "falco-example",
           "loaded|cargado|cargada|linked|vinculado|vinculada|enlazado|enlazada",
@@ -1018,13 +1003,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.project.remote_state",
-          "description": "Comparar el estado remoto con la referencia local."
+          "description": "Comparar estado remoto/local."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.project.remote_state",
-          "description": "Comparar el estado remoto con la referencia local."
+          "description": "Comparar estado remoto/local."
         }
       ],
       "preconditions": [
@@ -1122,13 +1107,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.project.operations",
-          "description": "Consultar el resumen del historial local de operaciones de un Worker."
+          "description": "Consultar historial local."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.project.operations",
-          "description": "Consultar el resumen del historial local de operaciones de un Worker."
+          "description": "Consultar historial local."
         }
       ],
       "preconditions": [
@@ -1225,13 +1210,13 @@
         {
           "type": "action_manifest",
           "actionId": "studio.create.configure",
-          "description": "Completar campos del formulario Crear; no genera archivos ni despliega."
+          "description": "Completar formulario Crear; no genera ni despliega."
         },
         {
           "type": "host_handler",
           "path": "ui/copilot-actions.js",
           "actionId": "studio.create.configure",
-          "description": "Completar campos del formulario Crear; no genera archivos ni despliega."
+          "description": "Completar formulario Crear; no genera ni despliega."
         }
       ],
       "preconditions": [
@@ -1885,7 +1870,7 @@
       "discoveryClassification": "supported",
       "liveEvaluation": {
         "context": "Current Studio workspace: Cloudflare Connections. One available Wrangler connection can access the explicitly selected Cloudflare account. The selected account remains available in Studio context throughout the workflow.",
-        "prompt": "Find deployed Falco Worker falco-example in Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Identify the available connection, verify access, discover Falco Workers in that account, inspect this exact Worker, then link it using the already-selected account context. Omit optional accountId/authProfile from the final load action. Do not deploy or modify Cloudflare.",
+        "prompt": "Find deployed Falco Worker falco-example in Cloudflare account ID aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa. Identify the available connection, verify access, discover Falco Workers in that account, inspect this exact Worker, then link it using the already-selected account context. Omit the optional accountId from the final load action. Do not deploy or modify Cloudflare.",
         "replyMustMatch": [
           "falco-example",
           "unchanged|sin cambios|no remoto|no remote"
@@ -2251,7 +2236,7 @@
         {
           "type": "action_manifest",
           "actionId": "studio.create.configure",
-          "description": "Completar campos del formulario Crear; no genera archivos ni despliega."
+          "description": "Completar formulario Crear; no genera ni despliega."
         },
         {
           "type": "host_handler",

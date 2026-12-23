@@ -57,7 +57,7 @@
   },
   {
     "id": "studio.connections.verify",
-    "description": "Verificar acceso a Workers.",
+    "description": "Verificar conexión y lectura de Workers.",
     "parameters": {
       "authProfile": {
         "type": "string",
@@ -81,7 +81,7 @@
   },
   {
     "id": "studio.projects.list",
-    "description": "Listar proyectos.",
+    "description": "Listar proyectos locales.",
     "parameters": {},
     "requiresConfirmation": false,
     "resultFields": [
@@ -91,7 +91,7 @@
   },
   {
     "id": "studio.project.inspect",
-    "description": "Leer metadatos locales.",
+    "description": "Leer metadatos de un proyecto local.",
     "parameters": {
       "folder": {
         "type": "string",
@@ -109,14 +109,25 @@
     ]
   },
   {
-    "id": "studio.workers.discover",
-    "description": "Buscar Workers falco-*.",
+    "id": "studio.project.open",
+    "description": "Abrir un proyecto local en Gestionar.",
     "parameters": {
-      "authProfile": {
+      "folder": {
         "type": "string",
-        "maxLength": 64,
-        "required": false
-      },
+        "minLength": 3,
+        "maxLength": 63
+      }
+    },
+    "requiresConfirmation": false,
+    "resultFields": [
+      "workerName",
+      "folder"
+    ]
+  },
+  {
+    "id": "studio.workers.discover",
+    "description": "Buscar Workers falco-* en una cuenta.",
+    "parameters": {
       "accountId": {
         "type": "string",
         "minLength": 32,
@@ -136,11 +147,6 @@
     "id": "studio.worker.inspect",
     "description": "Inspeccionar Worker sin secretos.",
     "parameters": {
-      "authProfile": {
-        "type": "string",
-        "maxLength": 64,
-        "required": false
-      },
       "accountId": {
         "type": "string",
         "minLength": 32,
@@ -157,6 +163,8 @@
     "resultFields": [
       "workerName",
       "healthStatus",
+      "healthHttpStatus",
+      "healthBodyStatus",
       "runtimeVersion",
       "activeVersion",
       "endpoint",
@@ -167,11 +175,6 @@
     "id": "studio.worker.load",
     "description": "Vincular localmente; no modifica Cloudflare.",
     "parameters": {
-      "authProfile": {
-        "type": "string",
-        "maxLength": 64,
-        "required": false
-      },
       "accountId": {
         "type": "string",
         "minLength": 32,

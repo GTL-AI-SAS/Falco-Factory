@@ -6,8 +6,8 @@
   "actionProtocolVersion": 3,
   "generatedAt": "2026-12-14T22:26:10.607Z",
   "generationSource": "Falco Studio Copilot integration package v2: action contract from the supplied frontend-kit export and the 18 canonical use cases plus carried-forward discovery baseline. The deployed Worker name is falco-studio-copilot; v2 identifies this QA/integration package revision, not a separate Worker.",
-  "actionManifestFingerprint": "fa31ca29b009ac3ed93e45a29d7b8bcd4b1b6a831d363be845017ea7861f63e6",
-  "actionCount": 15,
+  "actionManifestFingerprint": "348ac9d09b8c85e743525f88d28e788a049e5307aee1bcd46578dcae5b8ec9a1",
+  "actionCount": 16,
   "liveTargets": [
     {
       "name": "production",

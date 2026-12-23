@@ -1,10 +1,12 @@
 /* Cloudflare Connections workspace. Only non-secret metadata is rendered; Wrangler credentials stay server-side. */
 import { usable, readVerified, summarizeConnections } from './connection-state.js';
 
-export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChange, onDiagnostics, onOpen, onClose, sounds }) {
+export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChange, onDiagnostics, onOpen, onClose, sounds, logAccessUi }) {
   const $ = id => document.getElementById(id);
   const cache = new Map();
   let connections = [];
+  let logAccess = { accounts: {}, persistent: true };
+  let newProfile = null;
   let polling = false;
   let opening = false;
   let profileManuallyEdited = false;
@@ -37,7 +39,8 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
     select.replaceChildren(option('', accounts.length > 1 ? 'Select an account explicitly' : 'Select an account'));
     for (const account of accounts) select.append(option(account.id, `${account.name} · ${mask(account.id)}`));
     if (chosen && !accounts.some(a => a.id.toLowerCase() === chosen.toLowerCase())) select.append(option(chosen, `Saved account · ${mask(chosen)} (verify access)`));
-    select.value = chosen || (accounts.length === 1 ? accounts[0].id : '');
+    const match = [...select.options].find(o => chosen && o.value.toLowerCase() === chosen.toLowerCase());
+    select.value = match?.value || (accounts.length === 1 ? accounts[0].id : '');
   }
   function updateTarget() {
     const selected = $('createDeploymentTarget')?.selectedOptions?.[0];
@@ -136,12 +139,22 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
         const accountName = document.createElement('strong'); accountName.textContent = account.name + (connection.defaultAccountId?.toLowerCase() === account.id.toLowerCase() ? ' · Default' : '');
         const accountId = document.createElement('code'); accountId.textContent = account.id;
         const permission = document.createElement('small'); permission.textContent = readVerified(status, account.id) ? 'Workers read verified' : 'Workers read not verified';
-        const observabilityStatus=status?.permissions?.observabilityQuery?.status||connection.lastVerifiedObservabilityQuery||'not_tested';
-        const observability = document.createElement('small'); observability.textContent = observabilityStatus === 'passed' ? 'Observability query verified' : observabilityStatus === 'denied' ? 'Observability query permission missing' : 'Observability query not verified';
-        observability.className=observabilityStatus==='passed'?'auth-good':observabilityStatus==='denied'?'auth-bad':'auth-warn';
+        const logState = logAccess.accounts[account.id.toLowerCase()];
+        const logsReady = logState || logsVerified({ authProfile: profile, accountId: account.id });
+        const logs = document.createElement('small');
+        logs.textContent = logState === 'session' ? 'Log access ready until Studio closes' : logState ? 'Log access saved' : logsReady ? 'Log access ready' : 'Log access not set up';
+        logs.className = logsReady ? 'auth-good' : 'auth-warn';
         permission.className = readVerified(status, account.id) ? 'auth-good' : 'auth-warn';
-        main.append(accountName, accountId, permission, observability);
+        main.append(accountName, accountId, permission, logs);
         item.append(main, action('Copy ID', async () => { await navigator.clipboard.writeText(account.id); notice('Account ID copied.'); }, 'btn ghost compact'));
+        item.append(action(logState ? 'Replace log token' : 'Set up log access', async () => {
+          if (await setupLogAccess({ accountId: account.id, authProfile: profile, accountName: account.name })) notice(`Log access is ready for ${account.name}.`);
+        }, logsReady ? 'btn ghost compact' : 'btn outline compact'));
+        if (logState) item.append(action('Remove log token', async () => {
+          if (!window.confirm(`Remove the saved log token for ${account.name}? Log downloads will ask for a new one. The token itself stays active in Cloudflare until you delete it there.`)) return;
+          await logAccessUi.remove({ accountId: account.id, authProfile: profile });
+          delete logAccess.accounts[account.id.toLowerCase()]; render(); notice(`Log token removed for ${account.name}.`);
+        }, 'btn ghost compact'));
         accountList.append(item);
       }
       if (status?.accounts?.length) card.append(accountList);
@@ -189,6 +202,21 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
     }
     renderSummary();
   }
+  // True only if this connection itself was verified as able to read logs in this exact account.
+  function logsVerified({ authProfile = '', accountId }) {
+    const status = cache.get(authProfile);
+    return status?.permissions?.observabilityQuery?.status === 'passed' && status.selectedAccount?.toLowerCase() === accountId.toLowerCase();
+  }
+  async function setupLogAccess(target) {
+    const access = await logAccessUi.setup({ persistent: logAccess.persistent, ...target });
+    if (access?.state) { logAccess.accounts[target.accountId.toLowerCase()] = access.state; render(); sounds?.play('success'); }
+    return access;
+  }
+  async function offerLogAccess(profile) {
+    const accounts = (cache.get(profile)?.accounts || []).filter(account => !logAccess.accounts[account.id.toLowerCase()]);
+    if (accounts.length === 1) await setupLogAccess({ accountId: accounts[0].id, authProfile: profile, accountName: accounts[0].name });
+    else if (accounts.length) notice('Connected. To download logs later, choose “Set up log access” on each account you need.');
+  }
   async function verify(profile, accountId = '') {
     try {
       const result = await api('/api/connections/verify', { method: 'POST', data: { authProfile: profile, ...(accountId ? { accountId } : {}) } });
@@ -196,6 +224,7 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
       const connection = connections.find(c => c.authProfile === profile);
       if (connection && result.factoryCompatible && result.connected) connection.lastVerifiedAt = result.checkedAt;
       render(); populateSelectors(); populateCreateTargets();
+      if ($('remoteAuthProfile').value === profile && $('remoteAccountSelect').value) fillAccounts('remoteAccountSelect', profile, $('remoteAccountSelect').value);
       return result;
     } catch (error) {
       cache.set(profile, { status: /override/i.test(error.message) ? 'environment-override' : 'authentication-failed', connected: false, factoryCompatible: false, recommendation: error.message, accounts: [] });
@@ -214,6 +243,7 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
       notice(message); return { ready: false, install };
     }
     const data = await api('/api/connections'); connections = data.connections;
+    if (data.logAccess) logAccess = data.logAccess;
     for (const profile of cache.keys()) if (!connections.some(c => c.available && c.authProfile === profile)) cache.delete(profile);
     populateSelectors(); render(); populateCreateTargets();
     if (data.operation?.status === 'working') void poll();
@@ -250,6 +280,8 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
           await refresh({ verifyAll: true });
           notice(operation?.message || 'Authentication finished.');
           sounds?.play(operation?.status === 'connected' ? 'success' : operation?.status === 'cancelled' ? 'warning' : 'error');
+          if (operation?.status === 'connected' && newProfile !== null && newProfile === operation.authProfile) void offerLogAccess(newProfile);
+          newProfile = null;
           break;
         }
         await new Promise(resolve => setTimeout(resolve, 1000));
@@ -259,6 +291,7 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
   }
   async function authenticate(authProfile, name, newConnection = false) {
     await api('/api/connections/authenticate', { method: 'POST', data: { authProfile, name, newConnection } });
+    newProfile = newConnection ? authProfile : null;
     if (newConnection) {
       $('connectionName').value = '';
       $('connectionProfile').value = '';
@@ -324,7 +357,17 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
     $('projectConnectionStatus').textContent = 'Connection and account verified. Local assignment saved; no deployment was made.';
     await onAssigned(result.project); await refresh();
   });
-  return { refresh, open: openManager, label, updateTarget, selectCreateTarget,
+  return { refresh, open: openManager, label, updateTarget, selectCreateTarget, setupLogAccess, logsVerified,
+    /** Point the Manage Worker list at one exact connection and account. Returns whether the selection changed. */
+    selectRemote(profile, accountId) {
+      const profileSelect = $('remoteAuthProfile'), manual = $('remoteAccountManual');
+      const current = manual.value.trim() || $('remoteAccountSelect').value;
+      if (profileSelect.value === profile && current.toLowerCase() === accountId.toLowerCase()) return false;
+      if (![...profileSelect.options].some(o => o.value === profile)) profileSelect.append(option(profile, label(profile)));
+      profileSelect.value = profile; manual.value = '';
+      fillAccounts('remoteAccountSelect', profile, accountId);
+      return true;
+    },
     async loadProject(project) {
       const profile = project.authProfile || '';
       if (![...$('managedAuthProfile').options].some(o => o.value === profile)) $('managedAuthProfile').append(option(profile, profile + ' (unavailable)'));

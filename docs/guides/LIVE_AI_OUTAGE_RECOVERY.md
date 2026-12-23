@@ -40,7 +40,3 @@ The v1.12.25 compatibility bridge is narrow: it verifies the exact old candidate
 ## Request budget and pacing
 
 The provider HTTP attempt cap is cumulative across the resumed run. Increase it above the number already consumed. Saved pacing and evaluator settings are restored. Transient provider timeouts, upstream 5xx responses and transport failures receive at most two bounded retries (1.5s, then 4s) before the run is interrupted and checkpointed; there is no unbounded retry storm. The interrupted scenario is restarted only after the normal scenario cooldown. A 1.12.27 checkpoint is not migrated into 1.12.28 because the older writer did not retain terminal FAIL/INCONCLUSIVE outcomes; rerun Technical Qualification and start a fresh Live run after upgrading.
-
-## Intelligence experiments
-
-The **Compare Copilot intelligence** button opens the Test Lab experiment planner. It compares how many retrieved examples (0, 1, 3 or 5) affect Copilot response quality across a canonical baseline or held-out wording cases, with configurable repetitions and context budget. Planning does not call a provider. Real provider requests require explicit live authorization. All actions are simulated; the experiment does not deploy or write to Cloudflare.

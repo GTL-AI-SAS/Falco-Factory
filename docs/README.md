@@ -46,6 +46,7 @@
 
 ## Current releases
 
+- [Release AZ — long workflow goals keep every step](releases/RELEASE_1.12.48.md)
 - [Release AY — Live AI model-failure recovery](releases/RELEASE_1.12.47.md)
 - [Release AX — Remote Examples recovery compatibility](releases/RELEASE_1.12.46.md)
 - [Release AW — Live AI retry and recovery reliability](releases/RELEASE_1.12.45.md)
