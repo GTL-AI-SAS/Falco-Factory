@@ -43,7 +43,7 @@ const { reply } = await falco.send('Hola, ¿qué ofrecen?');
 6. Respect mobile viewports, error/loading states, disable duplicate submissions.
 7. Read `ALLOWED_ORIGINS.md` before deploying: only the exact listed website origins may call `/chat` from browsers. If the target origin is missing, update Allowed Origins in Factory first, then re-export. Never authorize `Origin: null` or use `*` as a workaround.
 8. Test: `/health`, `/chat`, mobile, keyboard, CORS preflight in the browser, timeout, HTTP 429 and malformed messages. A successful curl test does not prove browser CORS works.
-9. Keep backend prompt/FAQ edits in **Falco Factory Studio**, not the widget.
+9. Keep backend prompt/FAQ edits in **Samy Studio**, not the widget.
 10. Include final README instructions for end users: `ABRIR_DEMO.cmd` → `http://localhost:3000/` → keep terminal open. For HTTPS GitHub/Cloudflare Pages, authorize the real published origin separately.
 
 ## Framework freedom
@@ -70,7 +70,7 @@ You may wrap the client in React, Next.js, Vue or Svelte — the kit itself deli
 
 The Discovery Agent must work backwards from user goals and inspect Instructions, Knowledge, product/user requirements, the Actions manifest, handler implementations, host APIs and existing workflows. Do not mechanically rename each action into a use case. Discover end-to-end user outcomes, combine capabilities into conceptual multi-step workflows, identify ambiguity/recovery/safety paths, and record missing capabilities.
 
-It must produce `falco-qa/<worker>/discovery/discovery-catalog.json`, `capability-gaps.json`, `discovery-notes.md` and the sibling `product-spec.json`. Every discovery record must be typed as a user journey, supporting capability, cross-cutting requirement or negative scenario. Map all records to recommended scope dispositions (`copilot_core`, `ui_assisted`, `defer`, `out_of_scope`) and priorities (P0–P3), identify umbrella/duplicate relationships, and produce a prioritized implementation roadmap. These are recommendations only; keep product approval pending. Every candidate must be classified as `supported`, `proposed` or `unsupported`, with evidence, confidence and a separate review status. New candidates start as `draft`; the Discovery Agent cannot approve its own findings.
+It must produce `samy-qa/<worker>/discovery/discovery-catalog.json`, `capability-gaps.json`, `discovery-notes.md` and the sibling `product-spec.json`. Every discovery record must be typed as a user journey, supporting capability, cross-cutting requirement or negative scenario. Map all records to recommended scope dispositions (`copilot_core`, `ui_assisted`, `defer`, `out_of_scope`) and priorities (P0–P3), identify umbrella/duplicate relationships, and produce a prioritized implementation roadmap. These are recommendations only; keep product approval pending. Every candidate must be classified as `supported`, `proposed` or `unsupported`, with evidence, confidence and a separate review status. New candidates start as `draft`; the Discovery Agent cannot approve its own findings.
 
 **Human review gate:** pause after discovery and present the catalog and capability gaps for approval before implementation begins. Implement only explicitly approved scope. If an autonomous task has explicit authority to proceed without a review round-trip, limit implementation to evidence-backed `supported` goals and leave all `proposed`/uncertain items as drafts. Never silently expand scope.
 
@@ -78,15 +78,15 @@ The Integration Agent then maps approved discovery IDs to canonical `UC-*` entri
 
 ## Mandatory per-Falco QA package
 
-The exported kit now includes `falco-qa/`. **Do not omit it from the host application's repository.** It contains a persistent QA specification generated from the exact exported action manifest.
+The exported kit now includes `samy-qa/`. **Do not omit it from the host application's repository.** It contains a persistent QA specification generated from the exact exported action manifest.
 
 The initial `use-cases.json` contains action-derived `draft` capability candidates, not approved product requirements. First complete the mandatory discovery package in `discovery/` using `USE_CASE_DISCOVERY_AGENT.md`. Then map human-approved discovery goals into canonical user goals; combine actions into ordered multi-step workflows where appropriate; document branches, preconditions, intermediate states, final assertions and recovery behavior. The Actions manifest alone is never sufficient product evidence. Product-scope recommendations must distinguish Copilot-owned work from UI-assisted, deferred and out-of-scope behavior. Mark a use case `approved` only after the workflow and deterministic tests are complete. Every approved step needs a specific observable `expectedResult`, and its simulation fixture must include one explicit `expectedResults` assertion per step. Preserve existing approved cases when regenerating the package.
 
 The integration delivery MUST include:
 
-- `falco-qa/<worker>/falco-spec.json`
-- `falco-qa/<worker>/use-cases.json`
-- `falco-qa/<worker>/action-coverage.json`
+- `samy-qa/<worker>/falco-spec.json`
+- `samy-qa/<worker>/use-cases.json`
+- `samy-qa/<worker>/action-coverage.json`
 - Deterministic fixtures and executable contract/simulation tests.
 - Host-specific Playwright tests in `tests/browser/` for the real integration UI.
 - Optional live evaluations in `tests/live/`, gated as described in the QA README.
@@ -94,11 +94,11 @@ The integration delivery MUST include:
 Use the QA CLI explicitly:
 
 ```bash
-node falco-qa/cli.mjs list
-node falco-qa/cli.mjs validate --worker __WORKER_NAME__
-node falco-qa/cli.mjs contract --worker __WORKER_NAME__
-node falco-qa/cli.mjs simulate --worker __WORKER_NAME__
-node falco-qa/cli.mjs browser --worker __WORKER_NAME__
+node samy-qa/cli.mjs list
+node samy-qa/cli.mjs validate --worker __WORKER_NAME__
+node samy-qa/cli.mjs contract --worker __WORKER_NAME__
+node samy-qa/cli.mjs simulate --worker __WORKER_NAME__
+node samy-qa/cli.mjs browser --worker __WORKER_NAME__
 ```
 
 Contract and simulation tests use no model calls. Browser tests must mock `/chat` and host APIs by default. Live tests are NEVER part of ordinary `npm test`, builds, deployment or chat. They require a configured staging/isolated endpoint, the dedicated `live` command, a request budget, `--confirm-live` and typing the exact Worker name in an interactive terminal.

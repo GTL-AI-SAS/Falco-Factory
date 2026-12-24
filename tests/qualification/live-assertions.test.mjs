@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateReplyAssertion, evaluateLiveScenarioAssertions, evaluateLiveScenarioAssertionsDetailed, matchExpectedParams } from '../../falco-qa/lib/live-assertions.mjs';
+import { evaluateReplyAssertion, evaluateLiveScenarioAssertions, evaluateLiveScenarioAssertionsDetailed, matchExpectedParams } from '../../samy-qa/lib/live-assertions.mjs';
 
 test('semantic cancellation assertions accept natural English and Spanish wording',()=>{
   for (const reply of [

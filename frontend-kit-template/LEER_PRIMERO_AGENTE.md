@@ -34,13 +34,13 @@ Debes **crear/adaptar `ABRIR_DEMO.cmd` en la raíz del proyecto** para iniciar s
 
 - Por ejemplo, con Vite: ejecutar su `npm run dev -- --host localhost --port 3000 --strictPort` si ese script existe; resolver las dependencias de manera segura.
 - Para Next.js u otro framework, utilizar sus comandos y flags reales. No copiar ciegamente el servidor estático, porque no compila ni ejecuta el framework.
-- Si el framework no puede utilizar el puerto 3000, coordinar la adición del origen exacto (incluido el puerto) en Falco Factory **antes de dar la integración por terminada**.
+- Si el framework no puede utilizar el puerto 3000, coordinar la adición del origen exacto (incluido el puerto) en Samy Studio **antes de dar la integración por terminada**.
 
 ## CORS y hosting: lo que NO puedes hacer
 
 - **PROHIBIDO usar `file://`** para probar un widget que hace `fetch('/chat')` en Cloudflare; los navegadores suelen mandar `Origin: null` y el Worker responde 403.
 - **PROHIBIDO habilitar `Origin: null`, `Access-Control-Allow-Origin: *`, desactivar seguridad del navegador o introducir una API key del proveedor en el frontend.**
-- Lee `ALLOWED_ORIGINS.json`: `http://localhost:3000` debe figurar si quieres que funcione durante el desarrollo. Si falta, solicita configurarlo en Falco Factory → Manage Existing → Allowed website origins → Save & Deploy Changes.
+- Lee `ALLOWED_ORIGINS.json`: `http://localhost:3000` debe figurar si quieres que funcione durante el desarrollo. Si falta, solicita configurarlo en Samy Studio → Manage Existing → Allowed website origins → Save & Deploy Changes.
 - En **GitHub Pages o Cloudflare Pages**, el hosting sirve la web por HTTPS sin necesitar `.cmd` en producción. Se debe autorizar el origen HTTPS real del sitio, **no** una ruta de repositorio ni el nombre de un proyecto.
 - El `.cmd` es solo para ejecución local en Windows. No es requisito para que GitHub Pages o Cloudflare Pages funcionen.
 
@@ -74,7 +74,7 @@ Lee `ACTIONS_MANIFEST.json` y `ACTION_INTEGRATION_GUIDE.md`. Las acciones son pr
 
 El agente debe descubrir objetivos reales de usuario a partir del producto, requisitos, Instructions, Knowledge, manifiesto Actions, handlers, APIs confiables y flujos existentes. No basta con convertir cada Action en un caso de uso: debe identificar tareas completas, combinar capacidades en workflows conceptuales, registrar ramas, ambigüedades, recuperación, seguridad y capacidades faltantes.
 
-Entregables obligatorios en `falco-qa/<worker>/discovery/`:
+Entregables obligatorios en `samy-qa/<worker>/discovery/`:
 
 - `discovery-catalog.json`: objetivos de usuario clasificados como `supported`, `proposed` o `unsupported`, con evidencia, confianza y estado de revisión.
 - `capability-gaps.json`: acciones, handlers, APIs, permisos, reglas de negocio o decisiones de producto faltantes.
@@ -87,18 +87,18 @@ El agente integrador recibe los objetivos aprobados y los mapea a acciones/handl
 
 ## Infraestructura QA obligatoria por cada Falco
 
-El ZIP exportado incluye `falco-qa/`. Debes conservar esa carpeta en el repositorio de la web final. Contiene la especificación del Worker, el snapshot del manifest, los casos de uso iniciales, cobertura de acciones, fixtures y pruebas deterministas.
+El ZIP exportado incluye `samy-qa/`. Debes conservar esa carpeta en el repositorio de la web final. Contiene la especificación del Worker, el snapshot del manifest, los casos de uso iniciales, cobertura de acciones, fixtures y pruebas deterministas.
 
 Los casos derivados del manifest son `draft`: no son requisitos aprobados. Debes revisar las instrucciones/conocimiento disponibles, los handlers y los contratos del host; convertir capacidades atómicas en objetivos reales de usuario; definir workflows multi-paso, ramas, estados intermedios/finales, confirmaciones y recuperación. No inventes capacidades ni marques casos como aprobados sin pruebas.
 
 Comandos explícitos, desde la raíz del sitio:
 
 ```bash
-node falco-qa/cli.mjs list
-node falco-qa/cli.mjs validate --worker falco-nombre
-node falco-qa/cli.mjs contract --worker falco-nombre
-node falco-qa/cli.mjs simulate --worker falco-nombre
-node falco-qa/cli.mjs browser --worker falco-nombre
+node samy-qa/cli.mjs list
+node samy-qa/cli.mjs validate --worker falco-nombre
+node samy-qa/cli.mjs contract --worker falco-nombre
+node samy-qa/cli.mjs simulate --worker falco-nombre
+node samy-qa/cli.mjs browser --worker falco-nombre
 ```
 
 Los tests de contrato y simulación no llaman modelos. Los E2E usan `/chat` y APIs mock por defecto. Las evaluaciones live están separadas y nunca deben ejecutarse automáticamente: requieren target staging/aislado, suite, presupuesto obligatorio, `--confirm-live` y escribir el nombre exacto del Worker en terminal interactiva. Nunca agregues live QA a `npm test`, build o deploy.

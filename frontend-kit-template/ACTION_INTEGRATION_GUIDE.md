@@ -6,7 +6,7 @@ Falco actions let the model propose a specific capability declared in `ACTIONS_M
 
 Before coding, execute `USE_CASE_DISCOVERY_AGENT.md` as a separate read-only phase. Prefer a dedicated Discovery subagent; if unavailable, the Integration Agent must perform the same isolated stage without changing code. Inspect product requirements, Instructions/Knowledge, existing UI flows, Actions manifest, action handlers, host API contracts and documented safety boundaries. Start from user outcomes, not action IDs. Combine capabilities into end-to-end conceptual workflows and identify missing actions, handlers, APIs, business rules and permissions.
 
-Write the required discovery outputs to `falco-qa/<worker>/discovery/`: `discovery-catalog.json`, `capability-gaps.json` and `discovery-notes.md`. Classify each candidate as `supported`, `proposed` or `unsupported`, attach evidence and confidence, and keep `reviewStatus: draft` until a human explicitly approves it. A declared action is not proof that a user goal is supported end-to-end; verify the host handler and real API behavior.
+Write the required discovery outputs to `samy-qa/<worker>/discovery/`: `discovery-catalog.json`, `capability-gaps.json` and `discovery-notes.md`. Classify each candidate as `supported`, `proposed` or `unsupported`, attach evidence and confidence, and keep `reviewStatus: draft` until a human explicitly approves it. A declared action is not proof that a user goal is supported end-to-end; verify the host handler and real API behavior.
 
 Stop for human scope review before implementation. Once approved, map accepted discovery IDs to canonical `UC-*` cases and actual action/handler workflows. The QA Agent derives executable tests from those approved cases and implemented contracts, not from the Actions manifest alone. See `USE_CASE_DISCOVERY_AGENT.md` for the complete role and schema requirements.
 
@@ -79,11 +79,11 @@ The Cloudflare Worker validates and proposes an action. The website controller v
 
 ## 5. Use cases and deterministic workflow QA
 
-Every integration must preserve the exported `falco-qa/` package. Its action-derived use cases start as `draft`. Review the host application's real behavior and convert those capability drafts into user goals. A workflow may contain multiple sequential action steps and conditional branches. Each step must reference a real action ID and valid parameters; every write must retain its confirmation requirement.
+Every integration must preserve the exported `samy-qa/` package. Its action-derived use cases start as `draft`. Review the host application's real behavior and convert those capability drafts into user goals. A workflow may contain multiple sequential action steps and conditional branches. Each step must reference a real action ID and valid parameters; every write must retain its confirmation requirement.
 
-Generate executable deterministic fixtures for the full action sequence. Tests must assert the exact sequence, intermediate results, confirmation gates, final state and safe stop behavior. Do not call a model in contract or simulation tests. Browser tests should mock `/chat` and the host API. Live model evaluations belong only in `tests/live/` and must use `falco-qa/lib/live-client.mjs` so the explicit CLI request budget is enforced.
+Generate executable deterministic fixtures for the full action sequence. Tests must assert the exact sequence, intermediate results, confirmation gates, final state and safe stop behavior. Do not call a model in contract or simulation tests. Browser tests should mock `/chat` and the host API. Live model evaluations belong only in `tests/live/` and must use `samy-qa/lib/live-client.mjs` so the explicit CLI request budget is enforced.
 
-Use `node falco-qa/cli.mjs validate --worker falco-name`, then `contract`, `simulate` and `browser` when intentionally running those suites. Do not add QA suites to the host application's default `npm test` script. Live tests must never run automatically.
+Use `node samy-qa/cli.mjs validate --worker falco-name`, then `contract`, `simulate` and `browser` when intentionally running those suites. Do not add QA suites to the host application's default `npm test` script. Live tests must never run automatically.
 
 
 ## 6. Sequential workflows (action protocol v3)

@@ -1,4 +1,4 @@
-# Local-only runtime repair — Falco Factory v1.12.20
+# Local-only runtime repair — Samy Studio v1.12.20
 
 This procedure updates only the local `falco-studio-copilot` project source. It does **not** call Cloudflare, Wrangler, a provider API, or deploy a Worker.
 
@@ -8,7 +8,7 @@ The reviewed candidate has three exact pre-quota-classification runtime fingerpr
 
 ## Prerequisites
 
-1. Extract Falco Factory v1.12.20 into a fresh sibling directory.
+1. Extract Samy Studio v1.12.20 into a fresh sibling directory.
 2. Copy the existing `.generated/falco-studio-copilot` project folder from the old Factory directory into the new Factory directory's `.generated` folder. Do not delete the old copy.
 3. Keep the existing Factory installation and local project untouched until the new candidate is verified.
 4. Install the pinned dependencies in the new Factory directory with `npm ci`. The repair command runs locally after installation.
@@ -17,7 +17,7 @@ The reviewed candidate has three exact pre-quota-classification runtime fingerpr
 ## Step 1 — Preview only
 
 ```powershell
-npm run falco:runtime:repair-local
+npm run samy:runtime:repair-local
 ```
 
 Expected result: `PLAN_READY`, with exactly these three files listed:
@@ -33,7 +33,7 @@ The script may additionally list `src/examples-data.mjs` only if that optional l
 After reviewing the preview, run:
 
 ```powershell
-npm run falco:runtime:repair-local -- --apply
+npm run samy:runtime:repair-local -- --apply
 ```
 
 The script:

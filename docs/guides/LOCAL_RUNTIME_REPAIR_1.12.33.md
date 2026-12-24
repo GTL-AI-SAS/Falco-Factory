@@ -1,4 +1,4 @@
-# Local-only Copilot runtime migration — Falco Factory 1.12.33
+# Local-only Copilot runtime migration — Samy Studio 1.12.33
 
 This procedure updates only the local `falco-studio-copilot` candidate. It does **not** call Cloudflare, Wrangler, a provider API or deploy a Worker. It exists to migrate exact, reviewed Factory runtime predecessors while keeping Technical Qualification's byte-for-byte template verification strict.
 
@@ -24,7 +24,7 @@ The repair command also retains the previously reviewed three-file legacy pre-qu
 ## Step 1 — Preview only
 
 ```powershell
-npm run falco:runtime:repair-local
+npm run samy:runtime:repair-local
 ```
 
 For an exact Factory 1.12.31 predecessor, the expected result is `PLAN_READY` with:
@@ -44,7 +44,7 @@ If the profile is not recognized, if the files differ from the expected set, or 
 After reviewing the preview, run:
 
 ```powershell
-npm run falco:runtime:repair-local -- --apply
+npm run samy:runtime:repair-local -- --apply
 ```
 
 The script:

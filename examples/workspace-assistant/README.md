@@ -1,6 +1,6 @@
 # Example Workspace starter
 
-A neutral starter project for Falco Factory. It demonstrates a knowledgebase, concise assistant instructions, and four registered API action patterns:
+A neutral starter project for Samy Studio. It demonstrates a knowledgebase, concise assistant instructions, and four registered API action patterns:
 
 | Action | HTTP pattern | Safety |
 |---|---|---|

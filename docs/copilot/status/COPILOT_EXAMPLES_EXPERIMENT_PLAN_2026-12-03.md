@@ -17,7 +17,7 @@ All other inputs must remain identical: provider, model, system instructions, kn
 Command:
 
 ```powershell
-npm run falco:qa:experiment -- --reference --provider gemini --model gemini-3.1-flash-lite --library spanish-candidate --arms 0,3 --repeats 1 --context-budget 2000 --max-requests 1500 --plan
+npm run samy:qa:experiment -- --reference --provider gemini --model gemini-3.1-flash-lite --library spanish-candidate --arms 0,3 --repeats 1 --context-budget 2000 --max-requests 1500 --plan
 ```
 
 Result:

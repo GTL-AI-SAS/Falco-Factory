@@ -515,7 +515,7 @@ test('remote recovery refuses unsupported bindings, unknown runtime and existing
   };
   await assert.rejects(recoverRemoteProject(root,{accountId,name},{reader:withUnknown}),/additional bindings/);
   await assert.rejects(recoverRemoteProject(root,{accountId,name},{reader:async project=>({...await base.reader(project),settings:{...(await base.reader(project)).settings,routes:[{pattern:'example.com/*',zone_id:'z'}]}})}),/additional deployment settings/);
-  await assert.rejects(recoverRemoteProject(root,{accountId,name},{reader:async project=>({...await base.reader(project),runtimeVersion:null})}),/recognizable Falco Factory runtime/);
+  await assert.rejects(recoverRemoteProject(root,{accountId,name},{reader:async project=>({...await base.reader(project),runtimeVersion:null})}),/recognizable Samy Studio runtime/);
   assert.deepEqual(await fs.readdir(root),[]);
   const config=normalizeConfig({name,business:'Local existing',provider:'gemini',origin:'https://local.example'},root);
   await generate(config);

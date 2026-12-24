@@ -1,4 +1,4 @@
-# Falco Studio diagnostics
+# Samy Studio diagnostics
 
 ## Validate a saved local bundle without deploying
 

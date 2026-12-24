@@ -98,7 +98,7 @@ try {
   assert.equal(await introPage.locator('#studioIntro').isVisible(), true);
   assert.equal(await introPage.locator('#studioApp').evaluate(app => app.inert), true);
   assert.equal(await introPage.locator('#introVideo').evaluate(video => video.muted), true);
-  assert.equal(await introPage.locator('#introVideo').evaluate(video => video.playbackRate), 1.25);
+  assert.equal(await introPage.locator('#introVideo').evaluate(video => video.playbackRate), 1);
   await introPage.waitForFunction(() => document.querySelector('#studioIntro').hidden, null, { timeout: 10000 });
   assert.equal(await introPage.locator('#introVideo').evaluate(video => video.ended), true, 'the complete opening film plays before revealing Studio');
   assert.equal(await introPage.locator('#studioApp').evaluate(app => app.inert), false);
@@ -107,7 +107,7 @@ try {
   assert.equal(await introPage.locator('details.side-panel[open]').count(), 0, 'all optional side panels start collapsed');
   await introPage.close();
   const fallbackPage = await browser.newPage({ reducedMotion: 'no-preference' });
-  await fallbackPage.route('**/falco-brushstroke-cinematic.mp4', route => route.abort());
+  await fallbackPage.route('**/samy-intro.mp4', route => route.abort());
   await fallbackPage.goto(ui);
   await fallbackPage.waitForFunction(() => document.querySelector('#studioIntro').hidden);
   assert.equal(await fallbackPage.locator('#studioApp').evaluate(app => app.inert), false, 'an unavailable video never prevents Studio from opening');
@@ -130,11 +130,11 @@ try {
   await page.goto(ui);
   await page.waitForFunction(() => document.querySelector('#studioIntro').hidden);
   assert.equal(await page.locator('#introVideo').getAttribute('src'), null, 'reduced-motion sessions skip autoplay');
-  assert.equal(await page.title(), 'Falco Studio');
+  assert.equal(await page.title(), 'Samy Studio');
   await page.locator('.brand-logo').evaluate(image => image.decode());
-  assert.equal(await page.locator('.brand-logo').getAttribute('alt'), 'FALCO');
+  assert.equal(await page.locator('.brand-logo').getAttribute('alt'), 'Samy Studio');
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mint').trim()), '#68e2c3');
-  assert.equal(await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute('href'), '/assets/falco-app-icon.svg');
+  assert.equal(await page.locator('link[rel="icon"][type="image/svg+xml"]').getAttribute('href'), '/assets/samy-app-icon.svg');
   assert.equal(await page.evaluate(() => window.__soundStarts), 0, 'page load does not autoplay audio');
   await page.locator('#toggleSidebar').click();
   await page.locator('#soundToggle').click();

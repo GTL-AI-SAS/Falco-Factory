@@ -1,6 +1,6 @@
 # Release W — Create/Edit manual retest guide
 
-**Candidate:** Falco Factory v1.12.19 / Release W  
+**Candidate:** Samy Studio v1.12.19 / Release W  
 **Purpose:** verify the redesigned Create/Edit workflows on the native Windows build before the remaining Factory and Copilot acceptance campaign.  
 **Important:** these are test definitions, not execution results. No test is PASS until the operator observes the expected result on the exact candidate ZIP.
 

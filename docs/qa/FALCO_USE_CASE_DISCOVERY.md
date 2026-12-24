@@ -25,16 +25,16 @@ Classification is separate from `reviewStatus` (`draft`, `approved`, `deferred`,
 Each exported Worker receives a discovery package plus a sibling product specification:
 
 ```text
-falco-qa/<worker>/discovery/
+samy-qa/<worker>/discovery/
 ├── README.md
 ├── discovery-catalog.json
 ├── capability-gaps.json
 └── discovery-notes.md
 ```
 
-Schemas are in `falco-qa/schemas/discovery-catalog.schema.json`, `capability-gaps.schema.json` and `product-spec.schema.json`. Schema v2 requires each record to be typed as `user_journey`, `supporting_capability`, `cross_cutting_requirement` or `negative_scenario`. The product spec maps every record to a recommended `copilot_core`, `ui_assisted`, `defer` or `out_of_scope` disposition and P0–P3 priority. The root exported kit contains the complete role prompt in `USE_CASE_DISCOVERY_AGENT.md`.
+Schemas are in `samy-qa/schemas/discovery-catalog.schema.json`, `capability-gaps.schema.json` and `product-spec.schema.json`. Schema v2 requires each record to be typed as `user_journey`, `supporting_capability`, `cross_cutting_requirement` or `negative_scenario`. The product spec maps every record to a recommended `copilot_core`, `ui_assisted`, `defer` or `out_of_scope` disposition and P0–P3 priority. The root exported kit contains the complete role prompt in `USE_CASE_DISCOVERY_AGENT.md`.
 
-The discovery catalog and sibling `product-spec.json` are product-scope proposals. Their priorities and scope dispositions are recommendations, not approvals. The product spec fingerprints both discovery source files so stale recommendations are detectable. The canonical `falco-qa/<worker>/use-cases.json` remains the executable QA specification, generated/updated only after approved discovery goals are mapped to real actions and handlers. Keep the discovery ID as `discoveryId` in the canonical record to preserve traceability.
+The discovery catalog and sibling `product-spec.json` are product-scope proposals. Their priorities and scope dispositions are recommendations, not approvals. The product spec fingerprints both discovery source files so stale recommendations are detectable. The canonical `samy-qa/<worker>/use-cases.json` remains the executable QA specification, generated/updated only after approved discovery goals are mapped to real actions and handlers. Keep the discovery ID as `discoveryId` in the canonical record to preserve traceability.
 
 ## Human review gate
 

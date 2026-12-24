@@ -1,3 +1,11 @@
+## v1.13.0 — Release BA: Falco Studio becomes Samy Studio
+
+- New name, identity and opening film; Falcos are blue and Foxes are orange.
+- Create offers Falco or Fox. Only the Worker-name prefix differs.
+- Refuses to delete a `fox-*` Worker that this Studio has not loaded.
+
+See [Release BA](RELEASE_1.13.0.md).
+
 ## v1.12.48 — Release AZ: long workflow goals keep every step
 
 - Worker runtime 1.16.1 rejoins an original request that the client split into several history items. Previously only the last fragment was used to choose the next action.

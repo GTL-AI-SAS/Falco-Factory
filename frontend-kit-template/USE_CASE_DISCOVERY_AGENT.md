@@ -20,7 +20,7 @@ Inspect all sources available in the integration workspace, including:
 4. Host application source, existing UI flows, route/state definitions and trusted API clients.
 5. Existing action handlers, including their preconditions, side effects, result shapes and failure behavior.
 6. User stories, acceptance criteria, support examples, workflow notes and explicit scope constraints.
-7. Existing `falco-qa/<worker>/use-cases.json`, tests and reports when updating an existing integration.
+7. Existing `samy-qa/<worker>/use-cases.json`, tests and reports when updating an existing integration.
 
 Do not claim to have inspected a source that is unavailable. Record unavailable or ambiguous evidence as an open question. Use external documentation only when it is relevant and accessible; identify it explicitly as external evidence. Never invent user research, personas, business rules, API behavior or product requirements.
 
@@ -98,7 +98,7 @@ Every candidate needs at least one concrete evidence entry: a file/path, API con
 
 ## 4. Required deliverables
 
-Complete these files in `falco-qa/<worker>/discovery/`:
+Complete these files in `samy-qa/<worker>/discovery/`:
 
 1. `discovery-catalog.json` — product summary, intended users, reviewed sources, candidate user goals, classifications, conceptual workflows, evidence, confidence and review state.
 2. `capability-gaps.json` — missing or unresolved capabilities, their impact, affected goals and suggested resolution.
@@ -106,7 +106,7 @@ Complete these files in `falco-qa/<worker>/discovery/`:
 4. `../product-spec.json` — map every discovery record to a recommended scope disposition and priority; identify the highest-value user journeys, product boundaries, implementation initiatives, dependencies and owner decisions. Keep its approval status `pending`.
 5. `../PRODUCT_SPEC.md` (or an equivalent documented product-spec artifact) — human-readable scope and roadmap summary.
 
-Use the schemas shipped in `falco-qa/schemas/` as the format authority, including `discovery-catalog.schema.json` and `product-spec.schema.json`. Preserve stable IDs when updating an existing discovery catalog. Do not delete previously approved, deferred or rejected records; update them with a traceable rationale.
+Use the schemas shipped in `samy-qa/schemas/` as the format authority, including `discovery-catalog.schema.json` and `product-spec.schema.json`. Preserve stable IDs when updating an existing discovery catalog. Do not delete previously approved, deferred or rejected records; update them with a traceable rationale.
 
 ## 5. Human review gate — do not skip
 

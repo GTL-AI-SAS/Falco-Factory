@@ -8,7 +8,7 @@ import {normalizeExamples,assertExampleBudget} from '../templates/worker/src/exa
 import {exampleHash} from '../lib/runtime/examples.mjs';
 import {falcoActions} from '../copilot/actions.manifest.js';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const QA='falco-qa/falco-studio-copilot-v2';
+const QA='samy-qa/falco-studio-copilot-v2';
 const normalizeText=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const draftActions=new Set(['studio.project.run_current','studio.project.delete_local','studio.test_lab.start']);
 const workerPattern=/^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/;

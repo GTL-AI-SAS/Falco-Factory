@@ -6,7 +6,7 @@ Release Y (Factory 1.12.21) adds a structured operator view to **Manage → Qual
 
 The Factory's Live AI Qualification is a local, isolated execution of the verified Worker runtime source. It makes real HTTP requests to the configured AI provider(s), but simulates Copilot/Studio action results locally. It does not call Cloudflare APIs, deploy or update a Worker, change secrets, or execute host actions.
 
-This is distinct from the separate `falco-qa` production/staging live suite that calls a deployed Worker endpoint.
+This is distinct from the separate `samy-qa` production/staging live suite that calls a deployed Worker endpoint.
 
 ## Event sources
 

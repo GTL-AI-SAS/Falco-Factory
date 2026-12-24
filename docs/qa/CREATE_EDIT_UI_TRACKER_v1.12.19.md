@@ -1,6 +1,6 @@
 # Release W — Create/Edit redesign retest tracker
 
-**Candidate:** Falco Factory v1.12.19 / Release W  
+**Candidate:** Samy Studio v1.12.19 / Release W  
 **Baseline:** v1.12.18 / Release V  
 **Rule:** historical status is immutable; current candidate status is separate. No manual case is marked PASS from source inspection, static screenshots or automated source tests.
 

@@ -5,7 +5,7 @@ The `faq.md` and `instructions.md` in this directory are synthetic placeholder b
 Example project:
 
 ```powershell
-npm.cmd run falco:new -- --name falco-gallinas --business "Gallinas y Valientes" --provider mock --origin http://localhost:3000 --faq .\examples\gallinas\faq.md --instructions .\examples\gallinas\instructions.md --deploy
+npm.cmd run samy:new -- --name falco-gallinas --business "Gallinas y Valientes" --provider mock --origin http://localhost:3000 --faq .\examples\gallinas\faq.md --instructions .\examples\gallinas\instructions.md --deploy
 ```
 
 This demo is independent of the repository at https://github.com/GTL-AI-SAS/Gallinas-Valientes-Demo. No frontend or GitHub integration is performed.

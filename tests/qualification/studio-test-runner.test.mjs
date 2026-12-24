@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {buildStudioTestTask,testEnvironment,sanitizeTestOutput,normalizeTestDirectory,liveCredentialRequirements,createLiveQualificationEnvironment} from '../../falco-qa/lib/studio-test-runner.mjs';
-import {formatTapResult,parseTapFailures,tapSummary} from '../../falco-qa/lib/tap-diagnostics.mjs';
+import {buildStudioTestTask,testEnvironment,sanitizeTestOutput,normalizeTestDirectory,liveCredentialRequirements,createLiveQualificationEnvironment} from '../../samy-qa/lib/studio-test-runner.mjs';
+import {formatTapResult,parseTapFailures,tapSummary} from '../../samy-qa/lib/tap-diagnostics.mjs';
 
 async function fixture(t){
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'falco-studio-runner-'));

@@ -36,10 +36,10 @@ test('Cloudflare list normalizes Worker IDs and excludes API token or unknown fi
   const result=normalizeCloudflareWorkers([
     {id:'falco-example',token:'SECRET_DO_NOT_EXPOSE',created_on:'2026-11-21T12:00:00Z'},
     {id:'falco-example'}, {id:'falco-bakery',created_on:'bad'},
-    {id:'fox-factory-worker'}, {id:'falcoold'}, {id:'falco'}, {id:'Falco-uppercase'},
+    {id:'fox-example'}, {id:'foxold'}, {id:'falcoold'}, {id:'falco'}, {id:'Falco-uppercase'},
     {id:'../../invalid'}, {}, null,
   ]);
-  assert.deepEqual(result.map(x=>x.name), ['falco-bakery','falco-example']);
+  assert.deepEqual(result.map(x=>x.name), ['falco-bakery','falco-example','fox-example']);
   assert.equal(result[0].createdOn,null);
   assert.ok(!JSON.stringify(result).includes('SECRET_DO_NOT_EXPOSE'));
   assert.throws(()=>normalizeCloudflareWorkers({result:[]}),/unexpected/);
@@ -84,10 +84,10 @@ test('Worker discovery refuses to claim completeness when pagination fails',asyn
 });
 
 test('Studio inventory excludes unrelated Cloudflare Workers even if a discovery adapter returns them',async t=>{
-  const e=await makeServer(t,{workerList:[...mock(),{name:'fox-factory-worker'},{name:'falcoold'},{name:'falco'}]});
+  const e=await makeServer(t,{workerList:[...mock(),{name:'fox-example'},{name:'foxold'},{name:'other-worker'},{name:'falcoold'},{name:'falco'}]});
   const response=await e.get('/api/cloudflare/workers');
   assert.equal(response.status,200);
-  assert.deepEqual(response.body.workers.map(worker=>worker.name),['falco-example','falco-example-workspace']);
+  assert.deepEqual(response.body.workers.map(worker=>worker.name),['falco-example','falco-example-workspace','fox-example']);
 });
 
 test('remote-only Workers still display even with no local projects',async t=>{
@@ -118,7 +118,7 @@ test('stale local detection is account-scoped and ignores remote Falco projects'
     {folder:'falco-live',name:'falco-live',accountId:ID,business:'Live'},
     {folder:'falco-other',name:'falco-other',accountId:OTHER,business:'Other account'},
     {folder:'falco-unassigned',name:'falco-unassigned',accountId:'',business:'Unassigned'},
-    {folder:'foreign-worker',name:'fox-worker',accountId:ID,business:'Not Falco'},
+    {folder:'foreign-worker',name:'other-worker',accountId:ID,business:'Not a Falco or Fox'},
   ];
   const stale=findStaleLocalFalcoProjects([{name:'falco-live'}],locals,ID);
   assert.deepEqual(stale,[{folder:'falco-gone',name:'falco-gone',business:'Gone',provider:null}]);
@@ -269,7 +269,7 @@ test('Worker inspection separates HTTP transport success from an unhealthy healt
 });
 
 test('Cloudflare Worker inspection refuses invalid names and account mismatches before reading metadata',async()=>{
-  await assert.rejects(inspectCloudflareWorker({accountId:ID,name:'fox-worker'}),/valid Falco Worker/);
+  await assert.rejects(inspectCloudflareWorker({accountId:ID,name:'other-worker'}),/valid Falco Worker/);
   await assert.rejects(inspectCloudflareWorker({accountId:ID,name:'falco-example',sessionProvider:async()=>({accountId:OTHER,token:'secret'})}),/account mismatch/);
 });
 
@@ -277,5 +277,6 @@ test('read-only Cloudflare Worker inspection route validates identity and return
   const e=await makeServer(t,{inspectWorker:async input=>({name:input.name,accountId:input.accountId,endpoint:'https://falco-example.demo.workers.dev',health:{status:'healthy'}})});
   const good=await e.get(`/api/cloudflare/workers/inspect?accountId=${ID}&name=falco-example&authProfile=team`);
   assert.equal(good.status,200);assert.equal(good.body.health.status,'healthy');
-  assert.equal((await e.get(`/api/cloudflare/workers/inspect?accountId=${ID}&name=fox-worker`)).status,400);
+  assert.equal((await e.get(`/api/cloudflare/workers/inspect?accountId=${ID}&name=other-worker`)).status,400);
+  assert.equal((await e.get(`/api/cloudflare/workers/inspect?accountId=${ID}&name=fox-example`)).status,200);
 });

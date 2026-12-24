@@ -78,6 +78,6 @@ Primary regression coverage:
 - `tests/projects/project-refresh.test.mjs`
 - `tests/cloudflare/lifecycle.test.mjs`
 - `tests/projects/roadmap.test.mjs`
-- `falco-qa/falco-studio-copilot-v2/tests/handler/actions.test.mjs`
+- `samy-qa/falco-studio-copilot-v2/tests/handler/actions.test.mjs`
 
 The tests cover embedded and KV Knowledge, Actions, Examples checksum, account/profile, remote baseline, provider secret presence, runtime source consistency marker, unsupported bindings, existing local folder protection, the Studio Load API and Copilot reporting. Real Cloudflare integration still requires an explicitly authorized manual test against a disposable Worker.

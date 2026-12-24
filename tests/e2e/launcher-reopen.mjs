@@ -13,7 +13,7 @@ if (process.platform!=='win32') throw new Error('This regression checks the Wind
 const execute=promisify(execFile),root=await fs.mkdtemp(path.join(os.tmpdir(),'falco reopen browser '));
 const children=[];let browser;
 const compiler=path.join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
-const executable=path.join(root,'Falco Studio.exe'),handoffs=path.join(root,'browser-handoffs.txt');
+const executable=path.join(root,'Samy Studio.exe'),handoffs=path.join(root,'browser-handoffs.txt');
 async function waitFor(check,label) {
   const deadline=Date.now()+10000;
   do {const result=await check();if(result)return result;await pause(25);} while(Date.now()<deadline);
@@ -35,7 +35,7 @@ class BrowserHandoff { static int Main(string[] args) {
   const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
   const url=`http://127.0.0.1:${port}`;
   await fs.writeFile(path.join(root,'package.json'),'{}');
-  await fs.writeFile(path.join(root,'run-studio.mjs'),`import fs from 'node:fs';fs.appendFileSync(${JSON.stringify(path.join(root,'cli-pids.txt'))},String(process.pid)+'\\n');await import(${JSON.stringify(pathToFileURL(path.resolve('bin/falco-ui.mjs')).href)});`);
+  await fs.writeFile(path.join(root,'run-studio.mjs'),`import fs from 'node:fs';fs.appendFileSync(${JSON.stringify(path.join(root,'cli-pids.txt'))},String(process.pid)+'\\n');await import(${JSON.stringify(pathToFileURL(path.resolve('bin/samy-ui.mjs')).href)});`);
   await fs.writeFile(path.join(root,'main.cmd'),`@echo off\r\n"${process.execPath}" "%~dp0run-studio.mjs" --root "%~dp0." --port ${port} --exit-on-close\r\nexit /b %errorlevel%\r\n`);
   const launch=()=>{
     const child=spawn(executable,[],{cwd:root,windowsHide:true,stdio:'ignore'});

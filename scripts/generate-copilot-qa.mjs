@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createWorkerQaArtifacts, generateActionCoverage, generateSimulationFixtures, mergeGeneratedUseCases } from '../falco-qa/lib/manifest.mjs';
+import { createWorkerQaArtifacts, generateActionCoverage, generateSimulationFixtures, mergeGeneratedUseCases } from '../samy-qa/lib/manifest.mjs';
 import { falcoActions } from '../copilot/actions.manifest.js';
 import { normalizeActions } from '../frontend-kit-template/actions/action-contract.js';
 
@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = JSON.parse(await fs.readFile(path.join(ROOT, 'copilot/ACTIONS_MANIFEST.json'), 'utf8'));
 const worker = source.worker;
 const actions = normalizeActions(falcoActions);
-if (JSON.stringify(normalizeActions(source.actions)) !== JSON.stringify(actions)) throw new Error('copilot/ACTIONS_MANIFEST.json is stale. Run npm run falco:sync-actions before generating QA.');
+if (JSON.stringify(normalizeActions(source.actions)) !== JSON.stringify(actions)) throw new Error('copilot/ACTIONS_MANIFEST.json is stale. Run npm run samy:sync-actions before generating QA.');
 const accountId = 'a'.repeat(32);
 const workerName = 'falco-example';
 const folder = 'falco-example';
@@ -137,7 +137,7 @@ composite.push(
 );
 
 const base = createWorkerQaArtifacts({ worker, endpoint: source.endpoint, actions, actionProtocolVersion: source.actionProtocolVersion ?? 2, exportedAt: new Date().toISOString(), extraUseCases: composite });
-const packageDir = path.join(ROOT, 'falco-qa', worker);
+const packageDir = path.join(ROOT, 'samy-qa', worker);
 await fs.mkdir(packageDir, { recursive: true });
 let priorUseCases = [];
 try { priorUseCases = JSON.parse(await fs.readFile(path.join(packageDir, 'use-cases.json'), 'utf8')).useCases ?? []; } catch {}
@@ -154,7 +154,7 @@ for (const [sourceFile, destination] of [
   ['templates/tests/browser/widget-workflow.test.mjs', 'tests/browser/widget-workflow.test.mjs'],
   ['templates/tests/live/README.md', 'tests/live/README.md']
 ]) {
-  const content = (await fs.readFile(path.join(ROOT, 'falco-qa', sourceFile), 'utf8')).replaceAll('__WORKER__', worker);
+  const content = (await fs.readFile(path.join(ROOT, 'samy-qa', sourceFile), 'utf8')).replaceAll('__WORKER__', worker);
   const target = path.join(packageDir, destination);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, content);
@@ -170,7 +170,7 @@ for (const [sourceFile, destination] of [
 ]) {
   const target = path.join(packageDir, destination);
   if (await fs.access(target).then(() => true, () => false)) continue;
-  const content = (await fs.readFile(path.join(ROOT, 'falco-qa', sourceFile), 'utf8')).replaceAll('__WORKER__', worker);
+  const content = (await fs.readFile(path.join(ROOT, 'samy-qa', sourceFile), 'utf8')).replaceAll('__WORKER__', worker);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, content);
 }
@@ -190,7 +190,7 @@ await Promise.all([
   fs.writeFile(fixturesFile, JSON.stringify(fixturesDocument, null, 2) + '\n'),
   fs.writeFile(coverageFile, JSON.stringify(coverageDocument, null, 2) + '\n')
 ]);
-const registryFile = path.join(ROOT, 'falco-qa/registry.json');
+const registryFile = path.join(ROOT, 'samy-qa/registry.json');
 let registry = { schemaVersion:1, workers:[] };
 try { registry = JSON.parse(await fs.readFile(registryFile, 'utf8')); } catch {}
 const registryWorkers = new Map((registry.workers ?? []).filter(item => item?.worker).map(item => [item.worker, item]));

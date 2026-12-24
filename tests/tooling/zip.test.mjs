@@ -4,7 +4,7 @@ import { inflateRawSync } from 'node:zlib';
 import { zipFiles } from '../../lib/shared/zip.mjs';
 
 test('release ZIP preserves the Studio launcher name with spaces and its binary content', () => {
-  const name = 'Falco Studio.exe';
+  const name = 'Samy Studio.exe';
   const content = Buffer.from([0x4d, 0x5a, 0, 255]);
   const zip = zipFiles(new Map([[name, content]]));
   const nameSize = zip.readUInt16LE(26);

@@ -238,7 +238,7 @@ export function createConnectionsUi({ api, getProject, onAssigned, onRemoteChang
     if (!install.wranglerReady) {
       cache.clear(); connections = []; populateSelectors(); populateCreateTargets(); render();
       const message = !install.cliPresent
-        ? 'Wrangler CLI is missing from this Falco installation. Close Studio and reopen Falco Studio to repair dependencies.'
+        ? 'Wrangler CLI is missing from this Falco installation. Close Studio and reopen Samy Studio to repair dependencies.'
         : `Wrangler ${install.installedVersion || 'unknown'} is installed; Falco requires ${install.version || '4.166.0'}. Reinstall the pinned Falco dependencies.`;
       notice(message); return { ready: false, install };
     }

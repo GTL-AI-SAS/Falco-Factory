@@ -6,7 +6,7 @@ import path from 'node:path';
 import {
   liveCheckpointPath, liveConfigurationFingerprint, liveProviderConfigurationFingerprint, liveScheduleFingerprint, readLiveCheckpoint,
   writeLiveCheckpoint, validateLiveCheckpoint, inspectLiveCheckpoint, normalizeCompletedScenario, restoreLiveScenarioState
-} from '../../falco-qa/lib/live-checkpoint.mjs';
+} from '../../samy-qa/lib/live-checkpoint.mjs';
 
 const project={folder:'falco-studio-copilot',name:'falco-studio-copilot',provider:'gemini',model:'gemini-3.5-flash-lite',
   fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-4.1-mini',fallbackOnRateLimit:false,fallbackChain:[]};

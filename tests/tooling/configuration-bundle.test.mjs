@@ -22,7 +22,7 @@ test('the import package matches its canonical sources', async () => {
   for (const name of ['ACTIONS.json','WORKER_INSTRUCTIONS.md','WORKER_KNOWLEDGE.md','TESTS.json']) {
     assert.equal(await read(`falco_configuration/${name}`), await read(`copilot/${name}`), `${name} differs from copilot/${name}`);
   }
-  assert.equal(await read('falco_configuration/TESTS.json'), await read('falco-qa/falco-studio-copilot-v2/TESTS.json'));
+  assert.equal(await read('falco_configuration/TESTS.json'), await read('samy-qa/falco-studio-copilot-v2/TESTS.json'));
   assert.deepEqual(normalizeActions(await readJson('falco_configuration/ACTIONS.json')), normalizeActions(falcoActions));
 });
 

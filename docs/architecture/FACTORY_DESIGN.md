@@ -1,6 +1,6 @@
-# Falco Factory design
+# Samy Studio design
 
-**Purpose.** This document describes how Falco Factory works, written from its code. GTL AI plans to reuse its pattern, "one control program that deploys and manages many independent pieces", for MT1. So the focus is on how the pattern works and where it stops working, not just on listing files.
+**Purpose.** This document describes how Samy Studio works, written from its code. GTL AI plans to reuse its pattern, "one control program that deploys and manages many independent pieces", for MT1. So the focus is on how the pattern works and where it stops working, not just on listing files.
 
 **Basis.**
 - Commit `f82b2ed` ("FF-005: cleanup") on branch `docs/factory-design`.
@@ -29,11 +29,11 @@ Every claim about behaviour cites `path:line` at this commit.
 
 ## 1. What it is
 
-Falco Factory is a control program that runs on an operator's machine. It generates, deploys and manages many AI assistants. Each assistant, a "Falco", is a separate Cloudflare Worker with its own configuration, secrets and resources.
+Samy Studio is a control program that runs on an operator's machine. It generates, deploys and manages many AI assistants. Each assistant, a "Falco", is a separate Cloudflare Worker with its own configuration, secrets and resources.
 
 | Part | What it is | Where it runs | Main code |
 |---|---|---|---|
-| **Studio and CLI** | The control program: a local Node HTTP server with a browser UI, plus the `falco` CLI. It owns the local project folders and reaches Cloudflare through a pinned Wrangler and the Cloudflare REST API. | Operator's machine. Studio binds to 127.0.0.1 only (`lib/studio/ui-server.mjs:419`). | `lib/studio/ui-server.mjs`, `ui/`, `bin/falco.mjs`, `bin/falco-ui.mjs` |
+| **Studio and CLI** | The control program: a local Node HTTP server with a browser UI, plus the `falco` CLI. It owns the local project folders and reaches Cloudflare through a pinned Wrangler and the Cloudflare REST API. | Operator's machine. Studio binds to 127.0.0.1 only (`lib/studio/ui-server.mjs:419`). | `lib/studio/ui-server.mjs`, `ui/`, `bin/samy.mjs`, `bin/samy-ui.mjs` |
 | **Worker runtime** | The managed piece: 16 runtime files copied from the template into every project, with only their line endings normalized (`lib/runtime/runtime-manifest.mjs:4-8`; `lib/projects/generate.mjs:113`), plus two generated content modules (`lib/projects/generate.mjs:116-117`). | Cloudflare, one Worker per Falco. | `templates/worker/src/` |
 | **Integration Kit** | Browser client, workflow runner, action controller and chat widget for a client's website. Exported per Worker as a ZIP. | The client's website. | `frontend-kit-template/`, `lib/runtime/frontend-kit.mjs` |
 | **Copilot** | A Falco whose actions are Studio operations. The Worker is `falco-studio-copilot`, at a fixed URL (`copilot/config.js:3`), with a 15-action manifest (`copilot/actions.manifest.js`). Studio forwards chat to it, and the Studio browser runs the actions the user confirms. | The Worker on Cloudflare; the actions in Studio. | `copilot/`, `lib/studio/ui-server.mjs:1102-1257`, `ui/copilot-actions.js` |
@@ -49,13 +49,13 @@ How the parts relate:
   - a rate-limit namespace derived from its name (`lib/shared/args.mjs:66`);
   - an optional KV namespace (`lib/runtime/knowledge-kv.mjs:42-63`);
   - an optional budget Durable Object (`lib/projects/generate.mjs:41-58`).
-- **The Copilot is a Falco like the others,** with one difference: Studio is its client. Its QA package `falco-qa/falco-studio-copilot-v2/` is a local QA revision, not a second Worker (`docs/REPOSITORY_STRUCTURE.md:94`).
+- **The Copilot is a Falco like the others,** with one difference: Studio is its client. Its QA package `samy-qa/falco-studio-copilot-v2/` is a local QA revision, not a second Worker (`docs/REPOSITORY_STRUCTURE.md:94`).
 
 ```mermaid
 flowchart LR
   subgraph OP["Operator machine"]
     UI["Studio UI (ui/)"] -->|"POST + local token"| S["Studio server, 127.0.0.1 only"]
-    CLI["CLI (bin/falco.mjs)"]
+    CLI["CLI (bin/samy.mjs)"]
     S --> PF[("Project folders .generated/NAME/")]
     CLI --> PF
     S --> WR["Wrangler 4.166.0"]
@@ -188,7 +188,7 @@ Where the guard is weaker:
 ### 3.1 Generation
 
 `generate()` and its `plan()` step build a project folder from the template (`plan()` at `lib/projects/generate.mjs:94-160`; `generate()` at `:174-207`, under the project lock from `:179`). Its callers:
-- CLI `falco new` (`bin/falco.mjs:142-169`);
+- CLI `falco new` (`bin/samy.mjs:142-169`);
 - Studio Create (`lib/studio/ui-server.mjs:947-996`);
 - managed regeneration (`lib/projects/projects.mjs:215-237`);
 - remote recovery (`lib/projects/project-refresh.mjs:354`).
@@ -313,7 +313,7 @@ How each component is protected:
 Entry points:
 - **Studio Create + Deploy** (`lib/studio/ui-server.mjs:947-996`). It generates, then deploys with the form's `force` flag. `force` needs the exact name typed: "To replace an existing Worker, type its exact name in the confirmation field." (`lib/studio/ui-server.mjs:189-191`).
 - **Studio "deploy" of an existing local project** (`lib/studio/ui-server.mjs:631-671`).
-- **CLI** `falco new --deploy` (`bin/falco.mjs:142-190`).
+- **CLI** `falco new --deploy` (`bin/samy.mjs:142-190`).
 
 Steps inside `deployLocked` (`lib/cloudflare/deploy.mjs:118-223`), all enforced:
 1. **Lock.** Take the project lock unless the caller holds it, and refuse a pending local transaction (`lib/cloudflare/deploy.mjs:118-126`).
@@ -326,9 +326,9 @@ Steps inside `deployLocked` (`lib/cloudflare/deploy.mjs:118-223`), all enforced:
    - The Worker is missing but a ledger exists: "A previously tracked Worker is missing. Review Cloudflare before recreating it."
 5. **Prepare.** Check `wrangler.json` identity (`lib/cloudflare/deploy.mjs:162-164`), stamp versions (`:168`), then handle the KV namespace and the bundle-size dry run (`:171-178`).
 6. **Re-check just before publishing.** `assertRemote` again, or "Worker name became occupied during deployment preflight." (`lib/cloudflare/deploy.mjs:179-180`).
-7. **Publish.** `wrangler deploy --config wrangler.json --message 'Falco Factory <uuid>'`, with the secrets file (`lib/cloudflare/deploy.mjs:182-189`). A non-zero exit gives "Wrangler deployment failed (exit N). Review Cloudflare before retrying.", with redacted diagnostics (`:196-206`).
+7. **Publish.** `wrangler deploy --config wrangler.json --message 'Samy Studio <uuid>'`, with the secrets file (`lib/cloudflare/deploy.mjs:182-189`). A non-zero exit gives "Wrangler deployment failed (exit N). Review Cloudflare before retrying.", with redacted diagnostics (`:196-206`).
 8. **Confirm.** Read Cloudflare until the reported version is the only one, at 100% (`lib/cloudflare/deploy.mjs:210-214`). If that can't be confirmed, the result is `unconfirmed_deployment`, and Studio reports it as `partial` (`:215-217`; `lib/studio/ui-server.mjs:554-559`).
-9. **Verify.** Smoke-check the URL. A *verified* baseline is saved only when health, CORS and chat all pass (`lib/studio/ui-server.mjs:589-596`; CLI `bin/falco.mjs:176-185`). If the smoke check fails, the job stays `deployed` with "post-deployment verification is incomplete" (`lib/studio/ui-server.mjs:601-611`).
+9. **Verify.** Smoke-check the URL. A *verified* baseline is saved only when health, CORS and chat all pass (`lib/studio/ui-server.mjs:589-596`; CLI `bin/samy.mjs:176-185`). If the smoke check fails, the job stays `deployed` with "post-deployment verification is incomplete" (`lib/studio/ui-server.mjs:601-611`).
 
 **How it avoids overwriting.** Three layers:
 1. **Studio probes first.** On the first deploy of a saved project, Studio checks Cloudflare and refuses if the name exists: "This Worker already exists in the selected Cloudflare account. Use Manage → Update instead; no deployment was attempted." (`lib/studio/ui-server.mjs:661-662`). It then deploys with `force: false` (`:665`).
@@ -408,7 +408,7 @@ Both save the baseline with `fromFactory: false` (`lib/studio/ui-server.mjs:1927
 - Promotion supports only embedded knowledge without a budget: "This configuration is not supported by the current qualification adapter." (`lib/projects/qualification.mjs:181`).
 
 **CLI updates.**
-- `falco new --force --deploy` regenerates and deploys (`bin/falco.mjs:147-169`).
+- `falco new --force --deploy` regenerates and deploys (`bin/samy.mjs:147-169`).
 - No typed name is asked for (`lib/shared/args.mjs:77`). The only guard is the recorded baseline (`lib/cloudflare/deploy.mjs:156-157`).
 
 ### 4.3 Preview and Test Lab
@@ -508,7 +508,7 @@ An upgrade reaches Cloudflare only through the normal guarded deploy.
 - Their purpose: "Pairing prevents a mixture of individually-known but unrelated historical modules from being treated as a reviewed release." (`lib/runtime/runtime-upgrades.mjs:96-98`).
 - A match needs every file in the profile with its exact hash, and nothing extra except a newly added `src/examples-data.mjs` (`lib/runtime/runtime-upgrades.mjs:117-142`).
 
-**The local repair script.** `npm run falco:runtime:repair-local` runs `scripts/repair-local-runtime.mjs`, which:
+**The local repair script.** `npm run samy:runtime:repair-local` runs `scripts/repair-local-runtime.mjs`, which:
 - accepts only `falco-studio-copilot` (`scripts/repair-local-runtime.mjs:20-22`);
 - plans by default and applies only with `--apply` (`:56-63`);
 - then checks the result against the template (`lib/projects/qualification.mjs:176`);
@@ -644,7 +644,7 @@ How the code applies them:
   3. writes;
   4. marks it `committed`, or on error restores the old files and marks it `reverted`.
 
-  A pending journal from a regeneration or a retarget blocks every later guarded write until someone runs `falco recover <path> <backup-id>` (`lib/projects/project-files.mjs:111-126`; `bin/falco.mjs:118-124`).
+  A pending journal from a regeneration or a retarget blocks every later guarded write until someone runs `falco recover <path> <backup-id>` (`lib/projects/project-files.mjs:111-126`; `bin/samy.mjs:118-124`).
 - **Gap: only those journals are checked.**
   - The pending check and `falco recover` look only at `before-regenerate` journals (`lib/projects/project-files.mjs:119`, `:131`). Regeneration and retarget write those (`lib/projects/generate.mjs:185`; `lib/cloudflare/project-connection.mjs:44`).
   - A refresh and an Examples update write journals of other kinds (`lib/projects/project-refresh.mjs:488`; `lib/runtime/examples.mjs:29`). If one of them is interrupted, nothing blocks the next write and `falco recover` can't restore it (Inferred).
@@ -698,7 +698,7 @@ Code:
 Gaps:
 - **Plain `sk-` keys slip through.** The format pattern needs a hyphen after the optional `ant` or `proj`, so it doesn't match a plain `sk-…` key (`lib/shared/diagnostics.mjs:37`). Such a key is still caught after `Bearer`, in an `Authorization` header, after `--api-key` or `--token`, in a query parameter, with a `NAME=` label, or when it is in the environment (`lib/shared/diagnostics.mjs:28-36`). Anywhere else in the output, a bare key is not.
 - **Keys typed into Studio rely on patterns alone.** They aren't in the environment, and Studio doesn't pass them as explicit `secrets` (`lib/shared/diagnostics.mjs:70-84`; `lib/studio/ui-server.mjs:926-929`).
-- **The Windows launcher logs raw output.** It writes Studio's stdout and stderr to `.falco-operations/studio-launcher-<pid>.log`, with no redaction and no pruning (`scripts/studio-launcher.cs:46-64`). Studio itself never prints its token (`bin/falco-ui.mjs:30`).
+- **The Windows launcher logs raw output.** It writes Studio's stdout and stderr to `.falco-operations/studio-launcher-<pid>.log`, with no redaction and no pruning (`scripts/studio-launcher.cs:46-64`). Studio itself never prints its token (`bin/samy-ui.mjs:30`).
 
 ---
 
@@ -706,7 +706,7 @@ Gaps:
 
 ### 6.1 QA registry
 
-`falco-qa/registry.json` (`falco-qa/registry.json:1-11`) lists one Worker:
+`samy-qa/registry.json` (`samy-qa/registry.json:1-11`) lists one Worker:
 - `falco-studio-copilot`;
 - its QA package `falco-studio-copilot-v2`;
 - the manifest `copilot/ACTIONS_MANIFEST.json`;
@@ -750,14 +750,14 @@ Limits:
 
 ### 6.3 Technical and Live runs
 
-- **Local child processes.** Studio starts runs as local child processes (`lib/studio/ui-server.mjs:1603-1808`), chosen from a fixed task list (`falco-qa/lib/studio-test-runner.mjs:113-155`). The Technical run is `node falco-qa/qualification-cli.mjs technical <folder>` (`falco-qa/lib/studio-test-runner.mjs:119-121`).
+- **Local child processes.** Studio starts runs as local child processes (`lib/studio/ui-server.mjs:1603-1808`), chosen from a fixed task list (`samy-qa/lib/studio-test-runner.mjs:113-155`). The Technical run is `node samy-qa/qualification-cli.mjs technical <folder>` (`samy-qa/lib/studio-test-runner.mjs:119-121`).
 - **Live runs call real AI providers** through a local copy of the runtime. They don't use Cloudflare (`docs/guides/LIVE_AI_OPERATIONS_CENTER.md:7`). A Live run needs:
-  - explicit authorization and the exact name (`lib/studio/ui-server.mjs:1643`; `falco-qa/lib/studio-test-runner.mjs:123`);
-  - a request cap (`falco-qa/lib/studio-test-runner.mjs:124`).
+  - explicit authorization and the exact name (`lib/studio/ui-server.mjs:1643`; `samy-qa/lib/studio-test-runner.mjs:123`);
+  - a request cap (`samy-qa/lib/studio-test-runner.mjs:124`).
 
-  Only the selected provider keys reach the child process (`falco-qa/lib/studio-test-runner.mjs:58-82`).
-- **Saved Live credentials** are encrypted with Windows DPAPI for the current user (`falco-qa/lib/live-resume-profile.mjs:13-34`).
-- **The QA CLI's live mode has its own gate** (`falco-qa/lib/cli.mjs:37-63`):
+  Only the selected provider keys reach the child process (`samy-qa/lib/studio-test-runner.mjs:58-82`).
+- **Saved Live credentials** are encrypted with Windows DPAPI for the current user (`samy-qa/lib/live-resume-profile.mjs:13-34`).
+- **The QA CLI's live mode has its own gate** (`samy-qa/lib/cli.mjs:37-63`):
   - `--confirm-live`, an interactive terminal, the typed name, a suite and a request cap;
   - for production, also `--allow-production` and the typed word `PRODUCTION`, with a cap of 60 chat HTTP requests.
 
@@ -768,8 +768,8 @@ Limits:
 
 ### 6.5 Release workflow
 
-`.github/workflows/release.yml` ("Falco Factory CI") runs on every push and pull request, with read-only repository permissions (`.github/workflows/release.yml:3-14`). Its jobs:
-- **core** (Ubuntu, Node 22 and 24): `npm ci`, `falco:doctor`, `npm test` (`:22-38`).
+`.github/workflows/release.yml` ("Samy Studio CI") runs on every push and pull request, with read-only repository permissions (`.github/workflows/release.yml:3-14`). Its jobs:
+- **core** (Ubuntu, Node 22 and 24): `npm ci`, `samy:doctor`, `npm test` (`:22-38`).
 - **integration** (Node 24): the Playwright browser tests and the Worker end-to-end test (`:40-55`).
 - **windows-release** (`:57-86`):
   - tests and browser tests;
@@ -781,10 +781,10 @@ Limits:
 What CI does not do:
 - **It deploys nothing.** Not found: any Wrangler call against Cloudflare in `release.yml`. "Release" means a ZIP of the Factory source.
 - **It doesn't run `npm run check`.**
-  - So the falco-qa `validate`, `contract`, `handler` and `simulate` steps never run in CI (`package.json:41`, `:48`).
-  - The rest of `check` is covered another way. `npm test` validates both Examples files with the same function as `falco:check-examples` (`tests/copilot/release-c.test.mjs:15-16`), and asserts action-manifest parity (`tests/copilot/copilot.test.mjs:73`, `:75`).
+  - So the samy-qa `validate`, `contract`, `handler` and `simulate` steps never run in CI (`package.json:41`, `:48`).
+  - The rest of `check` is covered another way. `npm test` validates both Examples files with the same function as `samy:check-examples` (`tests/copilot/release-c.test.mjs:15-16`), and asserts action-manifest parity (`tests/copilot/copilot.test.mjs:73`, `:75`).
   - `npm run release` adds the full manifest drift check before packaging (`scripts/package-release.mjs:9-10`).
-- **It doesn't run `falco:qa:browser:v2`,** which AGENTS.md lists as required validation (`AGENTS.md:87`).
+- **It doesn't run `samy:qa:browser:v2`,** which AGENTS.md lists as required validation (`AGENTS.md:87`).
 
 **Packaging** (`scripts/package-release.mjs`):
 - It leaves out `.generated`, `.wrangler`, the `.falco-*` state files, `.env*`, `.dev.vars*`, logs and local QA reports (`scripts/package-release.mjs:11`, `:29-32`).
@@ -931,7 +931,7 @@ Ordered by risk. All of these are static findings; confirm each with a test befo
    - an implicit account from the environment or the only account;
    - `--force` without a typed name;
    - no operation history and no qualification;
-   - no expected-runtime check in its smoke test (`bin/falco.mjs:179`, compared with `lib/studio/ui-server.mjs:586-587`).
+   - no expected-runtime check in its smoke test (`bin/samy.mjs:179`, compared with `lib/studio/ui-server.mjs:586-587`).
 
    Is the CLI a supported production path?
 8. **Workers are public by design.**
@@ -954,7 +954,7 @@ Ordered by risk. All of these are static findings; confirm each with a test befo
 | Document says | Code does |
 |---|---|
 | "Choose **Delete connection** on its card…" (`docs/guides/CLOUDFLARE_CONNECTIONS.md:69`) | No such route or button. A test asserts it is absent (`tests/cloudflare/connections.test.mjs:357`). The manager method is unreachable from Studio (`lib/cloudflare/cloudflare-auth.mjs:264-275`). |
-| "Falco Factory 1.7.0…" (`docs/guides/CLOUDFLARE_CONNECTIONS.md:3`) | `1.12.39` (`lib/shared/args.mjs:10`) |
+| "Samy Studio 1.7.0…" (`docs/guides/CLOUDFLARE_CONNECTIONS.md:3`) | `1.12.39` (`lib/shared/args.mjs:10`) |
 | The example profile name is `gtl-ai` (`docs/guides/CLOUDFLARE_CONNECTIONS.md:8`) | New profiles must start with `falco-` (`lib/studio/ui-server.mjs:1303`) |
 | The marker covers `src/` and recovery compares it with the template (`docs/architecture/REMOTE_PROJECT_RECOVERY.md:63`) | The two sides are computed differently (section 3.4) |
 | A missing primary secret blocks update (`docs/architecture/REMOTE_PROJECT_RECOVERY.md:47`) | Only `deploy()` checks it (`lib/cloudflare/deploy.mjs:130-132`) |
@@ -1003,8 +1003,8 @@ These come from reading the test sources; nothing was run.
 
 | Module | What it owns |
 |---|---|
-| `bin/falco.mjs` | CLI: `new`, `smoke`, `doctor`, `auth`, `recover`, `qa` |
-| `bin/falco-ui.mjs` | Studio process entry: port and options |
+| `bin/samy.mjs` | CLI: `new`, `smoke`, `doctor`, `auth`, `recover`, `qa` |
+| `bin/samy-ui.mjs` | Studio process entry: port and options |
 | `lib/cloudflare/cloudflare-api.mjs` | The shared REST GET helper: account-scoped, 404 as "not found". Recovery has its own reader (`lib/projects/project-refresh.mjs:136`). |
 | `lib/cloudflare/cloudflare-auth.mjs` | Profiles, environment guards, the Wrangler runner, sessions and account selection, the connections file |
 | `lib/cloudflare/wrangler-process.mjs` | Wrangler child processes: timeout, kill, output cap, stdin |
@@ -1054,9 +1054,9 @@ These come from reading the test sources; nothing was run.
 | `frontend-kit-template/widget/falco-widget.js` | Chat widget and confirmation card |
 | `ui/app.js`, `ui/copilot-actions.js` | Studio browser UI; Copilot action handlers |
 | `copilot/config.js`, `copilot/actions.manifest.js` | Copilot endpoint; the canonical 15-action manifest |
-| `falco-qa/registry.json` | Maps the Copilot Worker to its QA package |
-| `falco-qa/lib/cli.mjs`, `falco-qa/lib/studio-test-runner.mjs`, `falco-qa/lib/live-resume-profile.mjs` | QA CLI gates; qualification child tasks; DPAPI credential vault |
+| `samy-qa/registry.json` | Maps the Copilot Worker to its QA package |
+| `samy-qa/lib/cli.mjs`, `samy-qa/lib/studio-test-runner.mjs`, `samy-qa/lib/live-resume-profile.mjs` | QA CLI gates; qualification child tasks; DPAPI credential vault |
 | `scripts/package-release.mjs` | Release ZIP packaging |
 | `scripts/repair-local-runtime.mjs` | Local-only Copilot runtime repair |
-| `scripts/studio-launcher.cs` | Source of the Windows `Falco Studio.exe` launcher |
+| `scripts/studio-launcher.cs` | Source of the Windows `Samy Studio.exe` launcher |
 | `.github/workflows/release.yml` | CI: tests, browser tests, Windows packaging, opt-in staging smoke test |

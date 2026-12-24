@@ -1,6 +1,6 @@
-# Falco Studio Create/Edit field inventory — v1.12.19 / Release W
+# Samy Studio Create/Edit field inventory — v1.12.19 / Release W
 
-**Source baseline:** `GTL_AI_Falco_Factory_v1.12.18.zip` (verified package version 1.12.18; ZIP integrity passed).  
+**Source baseline:** `GTL_AI_Samy_Studio_v1.12.18.zip` (verified package version 1.12.18; ZIP integrity passed).  
 **Scope:** Create and Edit/Manage configuration UI only.  
 **Contract rule:** Existing control IDs, project schema, generated Worker runtime, frontend-kit contract, Cloudflare target checks and Copilot action protocol remain unchanged. The new grouping is a presentation and guidance change; no field is silently removed.
 

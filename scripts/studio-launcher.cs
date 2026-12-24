@@ -4,10 +4,10 @@ using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("FALCO Factory Studio")]
-[assembly: AssemblyProduct("FALCO Factory Studio")]
+[assembly: AssemblyTitle("Samy Studio")]
+[assembly: AssemblyProduct("Samy Studio")]
 [assembly: AssemblyCompany("GTL AI")]
-[assembly: AssemblyDescription("Opens the Falco Studio launcher in this folder")]
+[assembly: AssemblyDescription("Opens the Samy Studio launcher in this folder")]
 [assembly: AssemblyVersion("1.12.11.0")]
 [assembly: AssemblyFileVersion("1.12.11.0")]
 
@@ -18,14 +18,14 @@ internal static class StudioLauncher
     {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string launcher = Path.Combine(root, "main.cmd");
-        if (!File.Exists(launcher)) launcher = Path.Combine(root, "ABRIR_FALCO_STUDIO.cmd");
+        if (!File.Exists(launcher)) launcher = Path.Combine(root, "ABRIR_SAMY_STUDIO.cmd");
         bool available = File.Exists(launcher) && File.Exists(Path.Combine(root, "package.json"));
         if (args.Length == 1 && args[0] == "--launcher-check") return available ? 0 : 1;
 
         if (!available)
         {
-            MessageBox.Show("No se encontro el lanzador de Studio. Manten este archivo junto a main.cmd y package.json, dentro de la carpeta completa de Falco Factory.",
-                "FALCO Factory Studio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("No se encontro el lanzador de Studio. Manten este archivo junto a main.cmd y package.json, dentro de la carpeta completa de Samy Studio.",
+                "Samy Studio", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 1;
         }
         string launchArguments = "";
@@ -59,7 +59,7 @@ internal static class StudioLauncher
                     RedirectStandardOutput = true,
                     RedirectStandardError = true
                 };
-                process.StartInfo.EnvironmentVariables["FALCO_STUDIO_BACKGROUND"] = "1";
+                process.StartInfo.EnvironmentVariables["SAMY_STUDIO_BACKGROUND"] = "1";
                 process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
                 process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
                 process.Start();
@@ -68,14 +68,14 @@ internal static class StudioLauncher
                 process.WaitForExit();
                 if (process.ExitCode != 0)
                     MessageBox.Show("Studio no pudo iniciarse o se detuvo con un error. Revisa el registro:\n" + logPath,
-                        "FALCO Factory Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        "Samy Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return process.ExitCode;
             }
         }
         catch
         {
             MessageBox.Show("No se pudo abrir Studio. Abre main.cmd directamente para revisar el inicio.",
-                "FALCO Factory Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                "Samy Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

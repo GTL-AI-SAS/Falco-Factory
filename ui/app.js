@@ -10,7 +10,7 @@ import { createStudioCopilotHandlers } from './copilot-actions.js';
 import { createCopilotUiNavigator } from './copilot-navigation.js';
 import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/fallback-chain.mjs';
 
-/* Falco Factory Studio — local-only client. Only the sound preference is stored. */
+/* Samy Studio — local-only client. Only the sound preference is stored. */
 (() => {
   const $ = id => document.getElementById(id);
   const form = $('builderForm');
@@ -112,11 +112,27 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 53).replace(/-+$/,'');
   }
   function workerSuffix(value) {
-    return String(value ?? '').trim().replace(/^(?:falco-)+/i, '');
+    return String(value ?? '').trim().replace(/^(?:(?:falco|fox)-)+/i, '');
+  }
+  /** Falco and Fox assistants differ only in their Worker-name prefix and emblem. */
+  const familyOf = name => /^fox-/i.test(name || '') ? 'fox' : 'falco';
+  const emblemOf = name => `/assets/${familyOf(name)}-emblem.svg`;
+  const createFamily = () => form.querySelector('input[name="family"]:checked')?.value === 'fox' ? 'fox' : 'falco';
+  function showCreateFamily() {
+    const family = createFamily(), title = family === 'fox' ? 'Fox' : 'Falco';
+    $('createView').dataset.family = family;
+    $('createHeading').textContent = `Create a ${title}`;
+    $('createHeroEmblem').src = `/assets/${family}-app-icon.svg`;
+    $('createNamePrefix').textContent = $('createPrefixHint').textContent = `${family}-`;
+    for (const card of document.querySelectorAll('.family-card')) card.classList.toggle('selected', card.dataset.family === family);
+  }
+  function selectCreateFamily(family) {
+    form.querySelector(`input[name="family"][value="${family}"]`).checked = true;
+    showCreateFamily();
   }
   function workerName() {
     const suffix = workerSuffix($('name').value);
-    return suffix ? `falco-${suffix}` : '';
+    return suffix ? `${createFamily()}-${suffix}` : '';
   }
   function setError(msg, { notify = true } = {}) {
     if (msg && notify && $('formErrorMessage').textContent !== msg) sounds.play('error');
@@ -338,7 +354,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     const business = $('business').value.trim();
     const origins = $('origin').value.split(/[\n,]/).map(value => value.trim()).filter(Boolean);
     const validOrigins = origins.length > 0 && origins.length <= 20 && origins.every(value => /^https?:\/\/[^/?#\s]+$/.test(value));
-    const identityReady = business.length >= 2 && /^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/.test(name) && validOrigins;
+    const identityReady = business.length >= 2 && /^(?:falco|fox)-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/.test(name) && validOrigins;
     const fallbackReady = !$('createFallbackEnabled').checked || Boolean($('createFallbackModel').value.trim());
     const intelligenceReady = Boolean($('model').value.trim()) && fallbackReady;
     let contentReady = true;
@@ -362,7 +378,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       if (node) { node.textContent = value; node.dataset.state = value === 'Ready' || value === 'Ready to build' || value === 'Added' || value === 'Chat-only' || /^\d+ action/.test(value) || value === 'Optional' ? 'ready' : value === 'Needs info' || value === 'Choose model' || value === 'Check limits' || value === 'Check' || value === 'Needs attention' ? 'attention' : 'optional'; }
     }
     $('createProgressStatus').textContent = ready ? 'Ready for local generation' : !identityReady ? 'Complete identity and origins' : !intelligenceReady ? 'Choose a compatible AI model' : 'Review content limits and examples';
-    $('createContextWorker').textContent = name || 'falco-…';
+    $('createContextWorker').textContent = name || `${createFamily()}-…`;
     $('createContextModel').textContent = $('model').selectedOptions[0]?.textContent?.trim() || 'Choose a model';
     const target = $('createDeploymentTarget').selectedOptions[0];
     $('createContextTarget').textContent = target?.dataset.accountId ? target.textContent.trim() : 'Not selected';
@@ -848,14 +864,14 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
   }
   function configureStudioCreate({ workerName, provider: requestedProvider, model, business } = {}) {
     if ($('createView').hidden) return { ok:false, code:'create_view_required', message:'Open the Create workspace first with studio.navigate(view=create).' };
-    if (typeof workerName !== 'string' || !/^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/.test(workerName)) {
-      return { ok:false, code:'invalid_worker_name', message:'Worker name must use the falco- prefix and lowercase letters, numbers and hyphens.' };
+    if (typeof workerName !== 'string' || !/^(?:falco|fox)-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/.test(workerName)) {
+      return { ok:false, code:'invalid_worker_name', message:'Worker name must use the falco- or fox- prefix and lowercase letters, numbers and hyphens.' };
     }
     if (!['anthropic','openai','gemini'].includes(requestedProvider)) return { ok:false, code:'invalid_provider', message:'Choose Anthropic, OpenAI or Gemini.' };
     const providerInput = form.querySelector(`input[name="provider"][value="${requestedProvider}"]`);
     if (!providerInput) return { ok:false, code:'provider_unavailable', message:'Ese proveedor no está disponible en el formulario Crear.' };
     const previousProvider = provider();
-    if (workerName === `falco-${workerSuffix($('name').value)}` && previousProvider !== requestedProvider && ($('model').value || $('apiKey').value.trim())) {
+    if (workerName === `${createFamily()}-${workerSuffix($('name').value)}` && previousProvider !== requestedProvider && ($('model').value || $('apiKey').value.trim())) {
       return {ok:false,code:'existing_provider_preserved',message:'El borrador ya tiene proveedor/modelo o credencial. Para cambiar el proveedor, hazlo explícitamente en Crear y vuelve a solicitar la operación.'};
     }
     const hadApiKey = Boolean($('apiKey').value.trim());
@@ -864,7 +880,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       providerInput.checked = true;
       selectedProviderChanged({ clearKey:true });
     }
-    $('name').value = workerName.slice('falco-'.length);
+    selectCreateFamily(familyOf(workerName));
+    $('name').value = workerSuffix(workerName);
     userEditedName = true;
     lastAutoName = '';
     if (typeof business === 'string' && business.trim()) $('business').value = business.trim().slice(0,100);
@@ -935,7 +952,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     for (const item of rows) {
       const card = document.createElement('div');
       card.className = 'remote-worker-card';
-      const glyph = document.createElement('img'); glyph.className = 'remote-glyph'; glyph.src = '/assets/falco-emblem.svg'; glyph.alt = ''; glyph.width = 33; glyph.height = 33;
+      const glyph = document.createElement('img'); glyph.className = 'remote-glyph'; glyph.src = emblemOf(item.name); glyph.alt = ''; glyph.width = 33; glyph.height = 33;
       const info = document.createElement('div'); info.className = 'remote-worker-detail';
       const title = document.createElement('strong'); title.textContent = item.name;
       const subtitle = document.createElement('small');
@@ -967,7 +984,9 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       logs.addEventListener('click', () => void downloadWorkerLogs(item, logs));
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'remote-delete';
       remove.textContent = 'Delete';
-      remove.title = 'Permanently delete this Worker on Cloudflare';
+      const foreignFox = familyOf(item.name) === 'fox' && !item.editable;
+      remove.disabled = foreignFox;
+      remove.title = foreignFox ? 'Load this Fox first. Samy Studio only deletes foxes it recognizes.' : 'Permanently delete this Worker on Cloudflare';
       remove.addEventListener('click', () => void deleteRemoteWorker(item, remove));
       buttonRow.append(chat,btn,kit,logs,remove);
       actions.append(badge, buttonRow); card.append(glyph, info, actions); list.append(card);
@@ -1083,11 +1102,11 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       const recovered = data.source === 'remote-reconstructed';
       const runtimeNote = data.runtimeUpgradeRequired
         ? data.sourceIntegrity === 'known-legacy'
-          ? ' The deployed Worker matches the exact known official Factory 1.12.31 source. The recovered local project uses the current official runtime template; review this source upgrade before updating.'
+          ? ' The deployed Worker matches the exact known official Studio 1.12.31 source. The recovered local project uses the current official runtime template; review this source upgrade before updating.'
           : ` Its local source uses runtime ${data.localRuntimeVersion}; the deployed runtime is ${data.runtimeVersion}, so review the runtime difference before updating.`
         : '';
       const secretNote = data.providerSecretConfigured === false ? ' The primary provider secret is not configured; enter a key before deploying updates.' : '';
-      const integrityNote = ['legacy-unverified','versioned-legacy','custom-unverified'].includes(data.sourceIntegrity) ? ' The deployed runtime source cannot be compared with an exact historical Factory template, so custom runtime edits cannot be verified as identical; review before updating.' : '';
+      const integrityNote = ['legacy-unverified','versioned-legacy','custom-unverified'].includes(data.sourceIntegrity) ? ' The deployed runtime source cannot be compared with an exact historical Studio template, so custom runtime edits cannot be verified as identical; review before updating.' : '';
       cloudStatus(recovered
         ? `${item.name} was reconstructed from Cloudflare into a new local project. Settings, Knowledge, Actions and Examples were restored. No redeployment happened.${runtimeNote}${secretNote}${integrityNote}`
         : `${item.name} loaded from its existing local source. No redeployment happened.`);
@@ -1107,7 +1126,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     const typed = window.prompt(`PERMANENT DELETE on Cloudflare\n\nWorker: ${item.name}\nAccount: ${item.accountId.slice(0,6)}…${item.accountId.slice(-4)}\n\nThis removes the remote Worker and its URL. The local project will be kept.\n\nType the EXACT Worker name to continue:`);
     if (typed === null) return;
     if (typed !== item.name) { setManageError('Worker name did not match. Nothing was deleted.'); return; }
-    if (!window.confirm(`LAST CONFIRMATION\n\nDelete ${item.name} from Cloudflare permanently?\n\nThis cannot be undone by Falco Studio.`)) return;
+    if (!window.confirm(`LAST CONFIRMATION\n\nDelete ${item.name} from Cloudflare permanently?\n\nThis cannot be undone by Samy Studio.`)) return;
     button.disabled = true;
     button.textContent = 'Deleting…';
     setManageError('');
@@ -1124,7 +1143,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
         $('manageEditorPanel').hidden = true;
         $('manageProjectInfo').hidden = true;
         $('historyList').replaceChildren();
-        $('manageIdentityName').textContent = 'Choose a Falco';
+        $('manageIdentityName').textContent = 'Choose an assistant';
+      $('manageIdentityEmblem').src = '/assets/samy-emblem.svg';
         $('manageIdentitySub').textContent = 'Worker deleted remotely; local source retained.';
       }
       remoteSelected = null;
@@ -1156,6 +1176,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('manageProjectInfo').hidden = true;
     $('historyList').replaceChildren();
     $('manageIdentityName').textContent = item.name;
+    $('manageIdentityEmblem').src = emblemOf(item.name);
     $('manageIdentitySub').textContent = 'Cloudflare remote · not linked to this Studio';
     updateManageDiff();
     remoteSelected = { name: item.name, accountId: item.accountId, authProfile: item.authProfile, source:item.source };
@@ -1165,7 +1186,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('remoteSelectedName').textContent = item.name;
     $('remoteSelectedMessage').textContent = item.source === 'account-mismatch'
       ? 'A local project with this name targets a different account. Studio will refuse an unsafe link.'
-      : 'Found on Cloudflare. Load Worker will reconstruct its local editable Factory project from the deployed configuration and content. No redeployment or remote changes are performed.';
+      : 'Found on Cloudflare. Load Worker will reconstruct its local editable Studio project from the deployed configuration and content. No redeployment or remote changes are performed.';
     $('linkTargetMessage').textContent = `Linking Cloudflare Worker: ${item.name}`;
     $('linkTargetMessage').hidden = false;
     $('remoteSelection').scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest' });
@@ -1451,7 +1472,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       clearCloudflareWorkerPanel();
       $('testLabEligibility').textContent = '';
       for (const id of ['manageEditorPanel', 'manageProjectInfo', 'manageTargetLink', 'manageAiLink', 'manageEditLink', 'manageClientLink', 'manageReviewLink', 'manageOpsLink', 'manageQualityLink', 'manageLiveLinks', 'manageTestChat']) $(id).hidden = true;
-      $('manageIdentityName').textContent = 'Choose a Falco';
+      $('manageIdentityName').textContent = 'Choose an assistant';
+      $('manageIdentityEmblem').src = '/assets/samy-emblem.svg';
       $('manageIdentitySub').textContent = 'Load a deployment or select a linked project.';
       const empty = document.createElement('div');
       empty.className = 'history-empty';
@@ -1517,10 +1539,11 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       void connectionUi.loadProject(project);
       $('managedAccount').textContent = project.accountId ? project.accountId.slice(0,6)+'…'+project.accountId.slice(-4) : 'Not set';
       $('manageIdentityName').textContent = project.name;
+      $('manageIdentityEmblem').src = emblemOf(project.name);
       const recovery = project.recovery?.source === 'cloudflare' ? project.recovery : null;
       const recoveryRuntimeNote = recovery?.runtimeUpgradeRequired
         ? recovery.sourceIntegrity === 'known-legacy'
-          ? ' · known Factory 1.12.31 source → current template'
+          ? ' · known Studio 1.12.31 source → current template'
           : ` · runtime ${recovery.remoteRuntimeVersion} → ${recovery.localRuntimeVersion}`
         : '';
       const recoveryIntegrityNote = recovery && !['manifest-matched','known-legacy'].includes(recovery.sourceIntegrity)
@@ -1576,14 +1599,14 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       const placeholder = document.createElement('option'); placeholder.value=''; placeholder.textContent='Select an existing Falco...'; select.append(placeholder);
       if (!projects.length) {
         const empty = document.createElement('div'); empty.className = 'project-empty';
-        empty.textContent = 'No projects yet. Create or import a Falco.'; list.append(empty);
+        empty.textContent = 'No projects yet. Create or import a Falco or Fox.'; list.append(empty);
       }
       for (const project of projects) {
         const option = document.createElement('option'); option.value=project.folder;
         option.textContent=`${project.business} · ${project.name}`; select.append(option);
         const row = document.createElement('div'); row.className='project-row';
         const item = document.createElement('button'); item.type='button'; item.className='project-item project-click';
-        const icon = document.createElement('img'); icon.className='project-icon'; icon.src='/assets/falco-emblem.svg'; icon.alt=''; icon.width=28; icon.height=28;
+        const icon = document.createElement('img'); icon.className='project-icon'; icon.src=emblemOf(project.name); icon.alt=''; icon.width=28; icon.height=28;
         const info = document.createElement('div'); info.className='project-text';
         const name = document.createElement('strong'); name.textContent=project.name;
         const sub = document.createElement('small'); sub.textContent=project.provider+' · '+(project.productionReady?'PROD READY':'DEV')+' · manage →';
@@ -1685,7 +1708,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     const stale=q.status==='STALE',tech=q.technical?.status||'NOT_RUN',live=q.live?.status||'NOT_RUN';
     const manualEnabled=!stale&&manualTotal>0;
     const technicalStatus=stale?'STALE':tech==='PASS'?'PASS':tech==='RUNNING'?'RUNNING':['FAIL','ERROR','BLOCKED'].includes(tech)?'FAILED':'WAITING';
-    qualificationGate('Technical',technicalStatus,stale?'Candidate changed; automated evidence is stale.':tech==='PASS'?'All required local technical suites passed.':q.technical?.reason||'Run the local Factory test suites.');
+    qualificationGate('Technical',technicalStatus,stale?'Candidate changed; automated evidence is stale.':tech==='PASS'?'All required local technical suites passed.':q.technical?.reason||'Run the local Studio test suites.');
     const liveStatus=stale?'STALE':live==='PASS'?'PASS':live==='RUNNING'?'RUNNING':['FAIL','ERROR','BLOCKED'].includes(live)?'FAILED':'READY';
     qualificationGate('Live',liveStatus,stale?'Candidate changed; automated evidence is stale.':live==='PASS'?(q.live?.reruns?.length?q.live.reason:'Live AI scenarios passed.'):q.live?.reason||'Run Live AI against the saved Copilot configuration.');
     const manualStatus=stale?'STALE':!manualEnabled?'WAITING':manualPassed===manualTotal?'PASS':manualPassed>0?'IN_PROGRESS':'READY';
@@ -1783,7 +1806,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       const primaryBinding={openai:'OPENAI_API_KEY',gemini:'GEMINI_API_KEY',anthropic:'ANTHROPIC_API_KEY'}[p.provider]||'PROVIDER_API_KEY';
       const fallbackBindings=p.fallbackEnabled?(p.fallbackChain?.length?p.fallbackChain.map(entry=>entry.secretBinding):['FALLBACK_API_KEY']):[];
       const envHint=`\nStudio asks for missing credentials before a Live AI run. Direct CLI execution still requires local process variables: ${[primaryBinding,...fallbackBindings].join(', ')}. Remote Cloudflare secrets are never retrieved.`;
-      $('qualificationCommands').textContent=`npm run falco:qualify -- technical ${p.folder}\nnpm run falco:qualify -- live ${p.folder} ${p.name} ${required||'<max-chat-requests>'}${fallbackProbes?'  # includes '+fallbackProbes+' fallback provider attempt(s)':''}${envHint}`;
+      $('qualificationCommands').textContent=`npm run samy:qualify -- technical ${p.folder}\nnpm run samy:qualify -- live ${p.folder} ${p.name} ${required||'<max-chat-requests>'}${fallbackProbes?'  # includes '+fallbackProbes+' fallback provider attempt(s)':''}${envHint}`;
       $('qualificationReady').checked=q.productionReady===true;$('qualificationReady').disabled=!q.productionReady&&q.status!=='AWAITING_APPROVAL';updateQualificationPromotion();
     }catch(e){if(managed===p){updateQualificationRunButtons();$('qualificationState').textContent=e.message;$('qualificationProductionState').dataset.state='not-ready';$('qualificationProductionLabel').textContent='STATUS UNAVAILABLE · NOT PROD READY';$('qualificationProductionBoolean').textContent='Production Ready: false';for(const id of ['Technical','Live','Manual','Approval'])qualificationGate(id,'FAILED','Qualification status unavailable.');$('qualificationManualHint').textContent='Qualification status unavailable.';}}
   }
@@ -2187,7 +2210,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('qualificationLiveResumeHelp').textContent=preselected.length
       ?'Selected-scenario runs cannot resume a full qualification checkpoint.'
       :resume.available
-        ?`Checkpoint ready: ${completedBreakdown}, ${resume.calls} provider HTTP attempts, interrupted at ${resume.currentCase||'the next scenario'}.${resume.legacyFactoryRevision?` Compatible with the saved Factory ${resume.legacyFactoryRevision} run; Worker source, suite and provider settings were verified unchanged.`:''} Resume reuses every verified completed outcome, including FAIL and INCONCLUSIVE, without rerunning it.${retryResume} Saved pacing/evaluator settings are restored.${savedProfile.available?' Securely saved provider credentials are available.':' Provider credentials were not saved; re-enter the same credentials to resume.'}`
+        ?`Checkpoint ready: ${completedBreakdown}, ${resume.calls} provider HTTP attempts, interrupted at ${resume.currentCase||'the next scenario'}.${resume.legacyFactoryRevision?` Compatible with the saved Studio ${resume.legacyFactoryRevision} run; Worker source, suite and provider settings were verified unchanged.`:''} Resume reuses every verified completed outcome, including FAIL and INCONCLUSIVE, without rerunning it.${retryResume} Saved pacing/evaluator settings are restored.${savedProfile.available?' Securely saved provider credentials are available.':' Provider credentials were not saved; re-enter the same credentials to resume.'}`
         :resume.checkpointFound?`Saved checkpoint: ${completedBreakdown}, ${resume.calls??0} provider attempts${checkpointLocation}. It cannot be resumed: ${resume.reason||'compatibility check failed'}`
         :'No interrupted run is available to resume. A normally completed run has no pending scenarios; start a fresh qualification or choose selected scenarios for diagnostics.';
     $('qualificationLiveAuthorize').checked=false;
@@ -2583,8 +2606,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
 
   function diagnosticsText(diagnostics) {
     const rows = [
-      'FALCO STUDIO — RAW DIAGNOSTICS',
-      `Tool: ${diagnostics.tool || 'Falco Studio'}`,
+      'SAMY STUDIO — RAW DIAGNOSTICS',
+      `Tool: ${diagnostics.tool || 'Samy Studio'}`,
       `Stage: ${diagnostics.stage || 'operation'}`,
       `Captured: ${diagnostics.capturedAt || 'unknown'}`,
       `Exit code: ${diagnostics.exitCode === null || diagnostics.exitCode === undefined ? 'not available' : diagnostics.exitCode}`,
@@ -2597,7 +2620,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       '', '===== STDOUT =====', diagnostics.stdout || '(empty)',
       '', '===== STDERR =====', diagnostics.stderr || '(empty)',
       '', '===== ERROR / STACK =====', diagnostics.error || '(none)',
-      '', '[Known credentials and secret patterns are redacted by Falco Studio.]'
+      '', '[Known credentials and secret patterns are redacted by Samy Studio.]'
     ];
     return rows.join('\n');
   }
@@ -2785,7 +2808,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     setManageError('');
     const sourcePath=$('importPath').value.trim();
     if (!sourcePath) { setManageError('Paste the complete path to the original generated project.'); return; }
-    if (!window.confirm('Copy this existing Falco project into this Factory installation?')) return;
+    if (!window.confirm('Copy this existing Falco project into this Studio installation?')) return;
     try {
       const { project }=await api('/api/projects/import',{method:'POST',data:{sourcePath,
         ...(remoteSelected ? { expectedWorker: remoteSelected.name, expectedAccountId: remoteSelected.accountId, authProfile: remoteSelected.authProfile } : {}) }});
@@ -3193,6 +3216,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     $('manageInstructionsFile').addEventListener('change', () => importText('instructions', $('manageInstructionsFile'), 'manage'));
     $('manageActionsFile').addEventListener('change', () => importText('actions', $('manageActionsFile'), 'manage'));
     $('manageHistoryEnabled').addEventListener('change', () => void setManagedHistoryEnabled());
+    for (const input of form.querySelectorAll('input[name="family"]')) input.addEventListener('change', () => { showCreateFamily(); updateSummary(); });
     $('previewBtn').addEventListener('click', runPreview);
     $('generateBtn').addEventListener('click', () => runBuild('generate'));
     $('deployBtn').addEventListener('click', () => runBuild('deploy'));
@@ -3235,8 +3259,8 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       Promise.resolve().then(action).catch(error => { sounds.play('error'); output(error.message); }));
     bind('refreshAuthDiagnostics', () => checkCloudflare({ manual: true }), message => { $('authRecommendation').textContent = message; });
     bind('copyAuthSecureCommand', async () => {
-      await navigator.clipboard.writeText('npm.cmd run falco:auth:secure');
-      $('authRecommendation').textContent = 'Copied: npm.cmd run falco:auth:secure. Run it in PowerShell from the Falco Factory folder.';
+      await navigator.clipboard.writeText('npm.cmd run samy:auth:secure');
+      $('authRecommendation').textContent = 'Copied: npm.cmd run samy:auth:secure. Run it in PowerShell from the Samy Studio folder.';
     }, message => { $('authRecommendation').textContent = message; });
     $('workerSearch').addEventListener('input', renderRemoteWorkers);
     $('remoteAccountSelect').addEventListener('change', () => void checkCloudflare());
@@ -3302,9 +3326,9 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     bind('cloneProject', async () => {
       const business = window.prompt('Cloned project organization name');
       if (!business) return;
-      const suffix = window.prompt('New Worker name suffix (falco- is added automatically)', slug(business));
+      const suffix = window.prompt('New Worker name suffix (' + familyOf(managed.name) + '- is added automatically)', slug(business));
       if (!suffix) return;
-      const name = `falco-${workerSuffix(suffix)}`;
+      const name = `${familyOf(managed.name)}-${workerSuffix(suffix)}`;
       const origins = window.prompt('Allowed website origins, separated by commas', managed.origins.join(', '));
       if (!origins) return;
       await api(projectRoute('clone'), { method: 'POST', data: { name, business, origins } });
@@ -3518,7 +3542,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
     if (action?.id === 'studio.worker.load') {
       const target = copilotCloudflareTarget(params.accountId);
       const account = params.accountId || target.accountId || 'ninguna cuenta seleccionada';
-      return `Worker: ${params.workerName}\nCuenta: ${account}\nConexión: ${params.authProfile ?? (target.authProfile || 'Predeterminada')}\nEsto crea o vincula el código fuente local en Factory. No modifica el Worker de Cloudflare.`;
+      return `Worker: ${params.workerName}\nCuenta: ${account}\nConexión: ${params.authProfile ?? (target.authProfile || 'Predeterminada')}\nEsto crea o vincula el código fuente local en Studio. No modifica el Worker de Cloudflare.`;
     }
     if (action?.id === 'studio.project.delete_local') {
       return `Worker: ${params.workerName}\nSOLO LOCAL: esto elimina la copia editable del proyecto y el historial local que corresponda. No modifica Cloudflare. Si existe un Worker remoto, no se elimina; su existencia o estado en línea no se verifican aquí.`;
@@ -3658,7 +3682,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       inputLabel:'Tu mensaje',
       sendLabel:'Enviar',
       confirmationAriaLabel:'Confirmación de operación',
-      welcomeMessage:'Soy Falco Studio Copilot. Puedo revisar tus proyectos locales de Falco, las conexiones de Cloudflare y los Workers falco-* desplegados; explicar diagnósticos y ayudarte con operaciones que requieren tu confirmación.',
+      welcomeMessage:'Soy Falco Copilot, el asistente de Samy Studio. Puedo revisar tus proyectos locales de Falco, las conexiones de Cloudflare y los Workers falco-* desplegados; explicar diagnósticos y ayudarte con operaciones que requieren tu confirmación.',
       placeholder:'Pregunta por tus proyectos, Workers o Studio…',
       timeoutMs:60000,
       actionTimeoutMs:120000,
@@ -3682,7 +3706,7 @@ import { normalizeFallbackChain, normalizeFallbackChainKeys } from '/lib/shared/
       confirmationTitle:'Confirmar operación en Studio',
       confirmLabel:'Confirmar operación',
       cancelLabel:'Cancelar',
-      confirmingMessage:'Ejecutando en Falco Studio…',
+      confirmingMessage:'Ejecutando en Samy Studio…',
       cancelledMessage:'Acción cancelada; no se realizó ningún cambio.',
       respondingMessage:'Preparando respuesta…',
       preparingResultMessage:'Preparando el resultado…',

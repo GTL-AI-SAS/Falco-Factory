@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initializeLiveLedger,recordLiveEvent,liveRunSummary,LIVE_VIEW_LIMIT,LIVE_JOURNAL_LIMIT} from '../../falco-qa/lib/live-run-ledger.mjs';
-import {normalizeLiveDiagnosticEvent} from '../../falco-qa/lib/live-diagnostics.mjs';
+import {initializeLiveLedger,recordLiveEvent,liveRunSummary,LIVE_VIEW_LIMIT,LIVE_JOURNAL_LIMIT} from '../../samy-qa/lib/live-run-ledger.mjs';
+import {normalizeLiveDiagnosticEvent} from '../../samy-qa/lib/live-diagnostics.mjs';
 const event=(type,extra={})=>normalizeLiveDiagnosticEvent({type,source:'scenario',...extra});
 test('602 diagnostic events retain all 32 outcomes, totals and first event after 250-entry view rollover',()=>{
   const run={};initializeLiveLedger(run);

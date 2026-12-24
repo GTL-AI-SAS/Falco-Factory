@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeLiveDiagnosticEvent, normalizeRuntimeLogEvent } from '../../falco-qa/lib/live-diagnostics.mjs';
+import { normalizeLiveDiagnosticEvent, normalizeRuntimeLogEvent } from '../../samy-qa/lib/live-diagnostics.mjs';
 
 test('Live diagnostics accept only the bounded event vocabulary and safe metadata',()=>{
   const event=normalizeLiveDiagnosticEvent({

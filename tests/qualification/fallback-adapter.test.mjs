@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveFallbackQualification,fallbackProbeRequestCount,assertFallbackProbeResult,assertRateLimitFallbackResult} from '../../falco-qa/lib/fallback-adapter.mjs';
-import {createLiveRequestScheduler} from '../../falco-qa/lib/live-scheduler.mjs';
+import {resolveFallbackQualification,fallbackProbeRequestCount,assertFallbackProbeResult,assertRateLimitFallbackResult} from '../../samy-qa/lib/fallback-adapter.mjs';
+import {createLiveRequestScheduler} from '../../samy-qa/lib/live-scheduler.mjs';
 
 test('fallback adapter resolves legacy single fallback without exposing credentials',()=>{
   const plan=resolveFallbackQualification({fallbackEnabled:true,fallbackProvider:'openai',fallbackModel:'gpt-4.1-mini',fallbackOnRateLimit:false},{FALLBACK_API_KEY:'fallback-secret'});
@@ -49,7 +49,7 @@ test('fallback rate-limit diagnostics require a primary 429 and an opted-in fall
 test('local qualification arm forces primary outage and verifies a real fallback adapter response without external calls',async()=>{
   const fs=await import('node:fs/promises');const path=await import('node:path');
   const {runtimeFiles}=await import('../../lib/runtime/runtime-manifest.mjs');
-  const {createLocalArm}=await import('../../falco-qa/lib/experiment.mjs');
+  const {createLocalArm}=await import('../../samy-qa/lib/experiment.mjs');
   const {emptyExamples}=await import('../../lib/runtime/examples.mjs');
   const root=process.cwd();const runtimeSources=Object.fromEntries(await Promise.all(runtimeFiles.map(async file=>[file,await fs.readFile(path.join(root,'templates/worker',file),'utf8')])));
   const data={name:'falco-qualification-fixture',business:'Qualification fixture',provider:'gemini',model:'gemini-2.5-flash',knowledgeMode:'embedded',
@@ -68,7 +68,7 @@ test('local qualification arm forces primary outage and verifies a real fallback
 test('local qualification arm routes primary and fallback provider HTTP attempts through one serialized scheduler without timeout-consuming pacing',async()=>{
   const fs=await import('node:fs/promises');const path=await import('node:path');
   const {runtimeFiles}=await import('../../lib/runtime/runtime-manifest.mjs');
-  const {createLocalArm}=await import('../../falco-qa/lib/experiment.mjs');
+  const {createLocalArm}=await import('../../samy-qa/lib/experiment.mjs');
   const {emptyExamples}=await import('../../lib/runtime/examples.mjs');
   const root=process.cwd();const runtimeSources=Object.fromEntries(await Promise.all(runtimeFiles.map(async file=>[file,await fs.readFile(path.join(root,'templates/worker',file),'utf8')])));
   const data={name:'falco-qualification-scheduled',business:'Scheduled qualification fixture',provider:'gemini',model:'gemini-2.5-flash',knowledgeMode:'embedded',
@@ -114,7 +114,7 @@ test('local qualification arm routes primary and fallback provider HTTP attempts
 test('cancellation during fallback delay prevents the fallback HTTP request from starting or consuming the cap',async()=>{
   const fs=await import('node:fs/promises');const path=await import('node:path');
   const {runtimeFiles}=await import('../../lib/runtime/runtime-manifest.mjs');
-  const {createLocalArm}=await import('../../falco-qa/lib/experiment.mjs');
+  const {createLocalArm}=await import('../../samy-qa/lib/experiment.mjs');
   const {emptyExamples}=await import('../../lib/runtime/examples.mjs');
   const root=process.cwd();const runtimeSources=Object.fromEntries(await Promise.all(runtimeFiles.map(async file=>[file,await fs.readFile(path.join(root,'templates/worker',file),'utf8')])));
   const data={name:'falco-qualification-cancel-fallback',business:'Cancellation fixture',provider:'gemini',model:'gemini-2.5-flash',knowledgeMode:'embedded',
@@ -151,7 +151,7 @@ test('cancellation during fallback delay prevents the fallback HTTP request from
 test('adaptive quota handling skips a fallback provider while its Retry-After cooldown is active',async()=>{
   const fs=await import('node:fs/promises');const path=await import('node:path');
   const {runtimeFiles}=await import('../../lib/runtime/runtime-manifest.mjs');
-  const {createLocalArm}=await import('../../falco-qa/lib/experiment.mjs');
+  const {createLocalArm}=await import('../../samy-qa/lib/experiment.mjs');
   const {emptyExamples}=await import('../../lib/runtime/examples.mjs');
   const root=process.cwd();const runtimeSources=Object.fromEntries(await Promise.all(runtimeFiles.map(async file=>[file,await fs.readFile(path.join(root,'templates/worker',file),'utf8')])));
   const data={name:'falco-qualification-cooldown',business:'Cooldown fixture',provider:'gemini',model:'gemini-2.5-flash',knowledgeMode:'embedded',
@@ -180,7 +180,7 @@ test('adaptive quota handling skips a fallback provider while its Retry-After co
 test('local qualification captures sanitized provider timeout diagnostics and the existing Worker failure log',async()=>{
   const fs=await import('node:fs/promises');const path=await import('node:path');
   const {runtimeFiles}=await import('../../lib/runtime/runtime-manifest.mjs');
-  const {createLocalArm}=await import('../../falco-qa/lib/experiment.mjs');
+  const {createLocalArm}=await import('../../samy-qa/lib/experiment.mjs');
   const {emptyExamples}=await import('../../lib/runtime/examples.mjs');
   const root=process.cwd();const runtimeSources=Object.fromEntries(await Promise.all(runtimeFiles.map(async file=>[file,await fs.readFile(path.join(root,'templates/worker',file),'utf8')])));
   const data={name:'falco-qualification-timeout-fixture',business:'Timeout fixture',provider:'gemini',model:'gemini-2.5-flash',knowledgeMode:'embedded',

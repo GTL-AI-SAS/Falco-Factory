@@ -60,7 +60,7 @@ test('Spanish and English intent retrieves the remote Worker playbook with stabl
 
 test('ordinary questions receive only the relevant business sections and mandatory policy', () => {
   const plan = buildPromptContext({
-    businessName:'Falco Studio',instructions,faq:knowledge,
+    businessName:'Samy Studio',instructions,faq:knowledge,
     message:'How do I inspect a remote Worker?',fixedPromptTokens:500,budgetTokens:8000
   });
   assert.equal(plan.diagnostics.instructions.fullFallback,false);
@@ -92,8 +92,8 @@ test('general and policy-only questions retain always-on rules without operation
 });
 
 test('broad business questions and low-confidence retrieval fall back instead of guessing a narrow section', () => {
-  const broad = buildPromptContext({instructions,faq:knowledge,message:'What is Falco Factory?',budgetTokens:8000});
-  assert.equal(isBroadBusinessQuery('What is Falco Factory?'),true);
+  const broad = buildPromptContext({instructions,faq:knowledge,message:'What is Samy Studio?',budgetTokens:8000});
+  assert.equal(isBroadBusinessQuery('What is Samy Studio?'),true);
   assert.equal(broad.diagnostics.broadBusinessQuery,true);
   assert.equal(broad.diagnostics.instructions.fullFallback,true);
   assert.equal(broad.diagnostics.knowledge.fullFallback,true);
@@ -304,7 +304,7 @@ test('separate short user messages are not merged into one workflow goal',()=>{
 });
 
 test('every step of every qualification scenario is selectable through the real client history',async()=>{
-  const {runSimulatedWorkflow}=await import('../../falco-qa/lib/live-client.mjs');
+  const {runSimulatedWorkflow}=await import('../../samy-qa/lib/live-client.mjs');
   const suite=JSON.parse(read('falco_configuration/TESTS.json'));
   let checked=0;
   for(const scenario of suite.live){

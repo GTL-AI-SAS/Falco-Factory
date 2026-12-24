@@ -1,6 +1,6 @@
 # Deliver TESTS.json — mandatory Factory qualification suite
 
-Every Falco integration must deliver a reviewed **TESTS.json** in the final integration root, alongside its approved use cases and action manifest. This is separate from the portable `falco-qa/` contract, browser, simulation and discovery tests. It is the suite imported in Factory Studio → Manage → Production Qualification → Import suite. Use the included `QUALIFICATION_TESTS.schema.json` and `TESTS.example.json` as references; the example is not an approved suite and must not be renamed blindly.
+Every Falco integration must deliver a reviewed **TESTS.json** in the final integration root, alongside its approved use cases and action manifest. This is separate from the portable `samy-qa/` contract, browser, simulation and discovery tests. It is the suite imported in Factory Studio → Manage → Production Qualification → Import suite. Use the included `QUALIFICATION_TESTS.schema.json` and `TESTS.example.json` as references; the example is not an approved suite and must not be renamed blindly.
 
 ## Author from the approved product, not from assumptions
 

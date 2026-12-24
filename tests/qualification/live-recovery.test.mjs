@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {classifyLiveInterruption,transientProviderRetry,modelResponseRetry,runWithLiveProviderRetries,preserveLiveRequestError} from '../../falco-qa/lib/live-recovery.mjs';
+import {classifyLiveInterruption,transientProviderRetry,modelResponseRetry,runWithLiveProviderRetries,preserveLiveRequestError} from '../../samy-qa/lib/live-recovery.mjs';
 import fs from 'node:fs/promises';
-import {callFalcoChat,classifyFailureSource,resetLiveBudgetForTests} from '../../falco-qa/lib/live-client.mjs';
+import {callFalcoChat,classifyFailureSource,resetLiveBudgetForTests} from '../../samy-qa/lib/live-client.mjs';
 
 test('transient provider outage is resumable independently of prior completed scenario failures',()=>{
   for(const code of ['provider_timeout','provider_upstream_unavailable','provider_unavailable','provider_rate_limit_retry_exhausted']){
@@ -144,6 +144,6 @@ test('the local Live AI runner treats an unusable completed reply as a scenario 
   assert.equal(classifyFailureSource(502,body({reason:'malformed_json',requests:[{requestKind:'initial',input:6167,output:28}]})),'model');
   assert.equal(classifyFailureSource(502,body({reason:'malformed_json'})),'provider','without a completed generation it stays an outage');
   assert.equal(classifyFailureSource(503,{error:'provider_upstream_unavailable'}),'provider');
-  const runner=await fs.readFile(new URL('../../falco-qa/qualification-cli.mjs',import.meta.url),'utf8');
+  const runner=await fs.readFile(new URL('../../samy-qa/qualification-cli.mjs',import.meta.url),'utf8');
   assert.match(runner,/classifyFailureSource\(result\?\.httpStatus,result\?\.body\)==='model'\?'model':'provider'/);
 });

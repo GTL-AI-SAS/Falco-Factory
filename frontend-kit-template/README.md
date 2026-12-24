@@ -3,7 +3,7 @@
 > **AGENTE INTEGRADOR: LEE PRIMERO `LEER_PRIMERO_AGENTE.md`.**
 > La entrega de la web final **debe incluir `ABRIR_DEMO.cmd` en la raíz** y funcionar con doble clic en Windows. Si la web es estática, copia el launcher ya incluido en `integration/`.
 
-This package is **public frontend code only**. No Gemini/OpenAI API keys or Cloudflare credentials are included. Falco Factory generated the public Worker endpoint and nothing here deploys or alters the Worker.
+This package is **public frontend code only**. No Gemini/OpenAI API keys or Cloudflare credentials are included. Samy Studio generated the public Worker endpoint and nothing here deploys or alters the Worker.
 
 ## Abrir la demo de Falco con UN clic (Windows)
 
@@ -60,9 +60,9 @@ Read `ACTIONS_MANIFEST.json` and `ACTION_INTEGRATION_GUIDE.md`. Actions are opti
 
 ## Discovery-first integration and per-Falco QA
 
-The exported ZIP includes `USE_CASE_DISCOVERY_AGENT.md` and a per-Worker `falco-qa/` package. Before writing integration code, run the dedicated read-only Discovery Agent stage. It discovers real user goals, multi-capability workflows and product boundaries; classifies candidates as `supported`, `proposed` or `unsupported`; records evidence and capability gaps; and requests human scope approval. Do not infer the product solely from the Actions manifest.
+The exported ZIP includes `USE_CASE_DISCOVERY_AGENT.md` and a per-Worker `samy-qa/` package. Before writing integration code, run the dedicated read-only Discovery Agent stage. It discovers real user goals, multi-capability workflows and product boundaries; classifies candidates as `supported`, `proposed` or `unsupported`; records evidence and capability gaps; and requests human scope approval. Do not infer the product solely from the Actions manifest.
 
-Keep `falco-qa/` in the host repository. Its `discovery/` folder stores the discovery catalog and gap register; `use-cases.json` stores the canonical executable QA specification after implementation. Contract and simulation commands do not call AI providers. Live evaluations are separately gated and never run automatically. See `USE_CASE_DISCOVERY_AGENT.md` and `falco-qa/README.md`.
+Keep `samy-qa/` in the host repository. Its `discovery/` folder stores the discovery catalog and gap register; `use-cases.json` stores the canonical executable QA specification after implementation. Contract and simulation commands do not call AI providers. Live evaluations are separately gated and never run automatically. See `USE_CASE_DISCOVERY_AGENT.md` and `samy-qa/README.md`.
 
 
 ## Factory qualification delivery (mandatory)

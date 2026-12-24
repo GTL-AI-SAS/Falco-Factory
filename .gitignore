@@ -1,4 +1,5 @@
 node_modules/
+__pycache__/
 .wrangler/
 .dev.vars*
 .env*
@@ -6,8 +7,9 @@ node_modules/
 .generated/
 dist/
 *.log
-ABRIR_FALCO_STUDIO.lnk
-ABRIR_FALCO_STUDIO.exe
+ABRIR_SAMY_STUDIO.lnk
+ABRIR_SAMY_STUDIO.exe
+Samy Studio.exe
 Falco Studio.exe
 falco-launcher-*.exe
 
@@ -17,8 +19,8 @@ falco-launcher-*.exe
 .falco-test-lab/
 
 # Falco QA run reports are generated artifacts; keep the directory marker only.
-falco-qa/*/reports/*.json
-!falco-qa/*/reports/.gitkeep
+samy-qa/*/reports/*.json
+!samy-qa/*/reports/.gitkeep
 
 # Local/editor scratch artifacts (never part of a source release).
 *.bak

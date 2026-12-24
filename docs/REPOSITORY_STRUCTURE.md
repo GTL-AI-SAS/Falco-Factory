@@ -5,8 +5,8 @@
 ## Layout
 
 ```text
-Falco Factory/
-├── Falco Studio.exe             # Windows entrypoint; keep at root
+Samy Studio/
+├── Samy Studio.exe             # Windows entrypoint; keep at root
 ├── main.cmd                     # Windows fallback entrypoint
 ├── AGENTS.md                    # Coding agent rules and architecture map
 ├── README.md                    # Start here
@@ -44,7 +44,7 @@ Falco Factory/
 │   ├── e2e/
 │   ├── fixtures/
 │   └── helpers/
-├── falco-qa/
+├── samy-qa/
 │   ├── registry.json            # Active Worker identity mapping
 │   ├── falco-studio-copilot-v2/  # Only active Copilot QA package
 │   │   └── reports/             # New local output, not packaged
@@ -82,16 +82,16 @@ Falco Factory/
 | `Falco_Configuration/` | `falco_configuration/` (lowercase canonical path used by the release packager) |
 | Duplicate root `docs/DOMAIN_PATH_MIGRATION.md` | `docs/archive/DOMAIN_PATH_MIGRATION-legacy-root.md`; canonical architecture copy remains under `docs/architecture/` |
 | `docs/RELEASE_L_CANDIDATE.md` | `docs/archive/release-candidates/` |
-| Legacy QA snapshot `falco-studio-copilot-legacy-root/` | `falco-qa/archive/legacy-snapshots/`; retained outside the discoverable current package |
+| Legacy QA snapshot `falco-studio-copilot-legacy-root/` | `samy-qa/archive/legacy-snapshots/`; retained outside the discoverable current package |
 | Flat Cloudflare and Test Lab docs | `docs/guides/` |
 | Flat Copilot integration and product docs | `docs/copilot/` |
 | Flat Copilot investigation, experiment, status and acceptance docs | `docs/copilot/status/` |
 | Flat QA and discovery docs | `docs/qa/` |
-| `falco-qa/falco-studio-copilot/` inactive package | `falco-qa/archive/falco-studio-copilot-pre-recreation/` |
-| 47 earlier reports in `falco-qa/falco-studio-copilot-v2/reports/` | `falco-qa/archive/reports/falco-studio-copilot-v2/` |
+| `samy-qa/falco-studio-copilot/` inactive package | `samy-qa/archive/falco-studio-copilot-pre-recreation/` |
+| 47 earlier reports in `samy-qa/falco-studio-copilot-v2/reports/` | `samy-qa/archive/reports/falco-studio-copilot-v2/` |
 | `ui/index.html.v193-boot-hotfix.bak` | Omitted from clean source; recoverable from the unchanged input ZIP |
 
-The supplied ZIP remains untouched. Archived evidence preserves recorded original paths and is not an executable active package. The legacy QA snapshot was moved under `falco-qa/archive/legacy-snapshots/` so it remains available without being discoverable as an active QA package. Some historical patch file lists therefore intentionally refer to the layout at the time of that release.
+The supplied ZIP remains untouched. Archived evidence preserves recorded original paths and is not an executable active package. The legacy QA snapshot was moved under `samy-qa/archive/legacy-snapshots/` so it remains available without being discoverable as an active QA package. Some historical patch file lists therefore intentionally refer to the layout at the time of that release.
 
 ## Second pass: domain-based backend and tests
 

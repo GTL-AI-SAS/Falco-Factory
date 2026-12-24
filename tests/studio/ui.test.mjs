@@ -11,10 +11,11 @@ import { randomUUID } from 'node:crypto';
 import { createUiServer, configFromForm } from '../../lib/studio/ui-server.mjs';
 import { createStudioIntro } from '../../ui/intro.js';
 import { VERSION } from '../../lib/shared/args.mjs';
+import { canonicalWorkerName, isStudioWorkerName } from '../../lib/shared/worker-names.mjs';
 import {generate} from '../../lib/projects/generate.mjs';
 import {readProject} from '../../lib/projects/projects.mjs';
 import {importQualification,runQualificationGate} from '../../lib/projects/qualification.mjs';
-import {liveCheckpointPath,writeLiveCheckpoint,liveConfigurationFingerprint,liveProviderConfigurationFingerprint,liveScheduleFingerprint} from '../../falco-qa/lib/live-checkpoint.mjs';
+import {liveCheckpointPath,writeLiveCheckpoint,liveConfigurationFingerprint,liveProviderConfigurationFingerprint,liveScheduleFingerprint} from '../../samy-qa/lib/live-checkpoint.mjs';
 
 const baseline = { name: 'falco-ui-test', business: 'UI Test Business', provider: 'anthropic', model:'claude-sonnet-5-5', origin: 'http://localhost:3000', faq: 'Opening hours: 9 to 5', instructions: 'Only answer documented facts.' };
 
@@ -47,8 +48,8 @@ test('Cloudflare Connections is a dedicated workspace with Wrangler diagnostics 
   const env = await withServer(t, { runner: { connectionStatus: async () => ({ wranglerReady:true,version:'4.166.0',installedVersion:'4.166.0',cliPresent:true,nodeVersion:'v22.16.0',platform:'win32' }) } });
   const html = await (await fetch(env.url)).text();
   assert.match(html, new RegExp(`v${VERSION.replaceAll('.', '\\.')}`));
-  assert.match(html, new RegExp(`Factory Studio v${VERSION.replaceAll('.', '\\.')}`));
-  assert.doesNotMatch(html, /__FALCO_STUDIO_VERSION__/);
+  assert.match(html, new RegExp(`Samy Studio v${VERSION.replaceAll('.', '\\.')}`));
+  assert.doesNotMatch(html, /__SAMY_STUDIO_VERSION__/);
   assert.match(html, /id="sidebarConnections"/);
   assert.match(html, /id="connectionsView" hidden/);
   assert.match(html,/id="welcomeMessage"/);
@@ -199,12 +200,43 @@ test('Create exposes one account-first deployment target selector and no conflic
   assert.match(html, /id="summaryAccount"/);
 });
 
-test('create form renders falco- as a fixed prefix before a suffix-only input', async t => {
+test('create form offers Falco or Fox and shows the matching prefix before a suffix-only input', async t => {
   const env = await withServer(t);
   const html = await (await fetch(env.url)).text();
-  assert.match(html, /<span class=\"prefix-name\">falco-<\/span>/);
+  assert.match(html, /<span class=\"prefix-name\" id=\"createNamePrefix\">falco-<\/span>/);
   assert.match(html, /id=\"name\"[^>]*placeholder=\"example-workspace\"[^>]*maxlength=\"57\"/);
-  assert.match(html, /The <code>falco-<\/code> prefix is fixed/);
+  assert.match(html, /name="family" value="falco" checked/);
+  assert.match(html, /name="family" value="fox" \/>/);
+  assert.equal((html.match(/name="family"/g) || []).length, 2, 'the choice exists only in Create');
+});
+
+test('Falco and Fox names keep one prefix, and a name without one is a Falco', () => {
+  for (const [typed, expected] of [['bakery','falco-bakery'],['falco-bakery','falco-bakery'],['fox-bakery','fox-bakery'],
+    ['FOX-bakery','fox-bakery'],['fox-falco-bakery','fox-bakery'],['falco-falco-bakery','falco-bakery'],['foxy','falco-foxy']]) {
+    assert.equal(canonicalWorkerName(typed), expected, typed);
+    assert.equal(configFromForm({ name:typed, business:'Family test', provider:'gemini', model:'gemini-2.5-flash' }).name, expected);
+  }
+  assert.equal(canonicalWorkerName('copy', 'fox'), 'fox-copy');
+  assert.equal(isStudioWorkerName('other-worker'), false);
+});
+
+test('a Fox generates and opens like a Falco, and an unrecognized Fox cannot be deleted', async t => {
+  const accountId = 'a'.repeat(32), deleted = [];
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'samy-fox-'));
+  const app = createUiServer({ root, port:0, runner:{ cloudWorkers:async () => ({ accountId, workers:[{ name:'fox-bakery' }, { name:'fox-someone-else' }] }),
+    removeCloudflareWorker:async input => { deleted.push(input.name); return { deleted:true }; }, logTokens:{ states:async () => ({}) } } });
+  const url = await app.listen();
+  t.after(async () => { await app.close(); await fs.rm(root, { recursive:true, force:true }); });
+  const config = configFromForm({ name:'fox-bakery', business:'Bakery', provider:'gemini', model:'gemini-2.5-flash', accountId }, { root });
+  await generate(config);
+  const { token } = await (await fetch(url + '/api/bootstrap')).json();
+  const { projects } = await (await fetch(url + '/api/projects', { headers:{ 'X-Falco-Local-Token':token } })).json();
+  assert.deepEqual(projects.map(project => project.name), ['fox-bakery']);
+  const remove = name => fetch(url + '/api/cloudflare/workers/delete', { method:'POST', headers:{ 'Content-Type':'application/json', 'X-Falco-Local-Token':token, Origin:url },
+    body:JSON.stringify({ accountId, name, confirmation:name, acknowledge:'DELETE' }) });
+  assert.equal((await remove('fox-someone-else')).status, 409);
+  assert.equal((await remove('fox-bakery')).status, 200);
+  assert.deepEqual(deleted, ['fox-bakery']);
 });
 
 test('generic starter example loads neutral knowledge and GET/POST/PATCH/archive API actions', async t => {
@@ -324,7 +356,7 @@ test('Studio intro starts playback and Skip Intro restores the application works
   const listeners = new Map();
   const makeElement = () => ({
     hidden: false, inert: false, textContent: '', currentTime: 0, muted: false,
-    defaultPlaybackRate: 1, playbackRate: 1, dataset: { src: '/assets/falco-brushstroke-cinematic.mp4' },
+    defaultPlaybackRate: 1, playbackRate: 1, dataset: { src: '/assets/samy-intro.mp4' },
     attributes: new Map(), classList: {
       values: new Set(), add(value) { this.values.add(value); }, remove(value) { this.values.delete(value); },
     },
@@ -388,7 +420,7 @@ test('Studio serves every transitive browser module imported by the app entrypoi
   assert.ok(visited.has('/context-retrieval.mjs'), 'the Examples dependency must be served to the browser');
 });
 
-test('Studio serves the official Falco identity assets and favicon with the correct media types', async t => {
+test('Studio serves the Samy, Falco and Fox identity assets and favicon with the correct media types', async t => {
   const env = await withServer(t);
   const html = await (await fetch(env.url)).text();
   assert.match(html, /rel="icon" href="\/favicon.ico"/);
@@ -398,8 +430,11 @@ test('Studio serves the official Falco identity assets and favicon with the corr
     ['/favicon.ico', 'favicon.ico', 'image/x-icon'],
     ['/assets/falco-emblem.svg', 'falco-emblem.svg', 'image/svg+xml'],
     ['/assets/falco-app-icon.svg', 'falco-app-icon.svg', 'image/svg+xml'],
-    ['/assets/falco-logo-dark.png', 'falco-logo-dark.png', 'image/png'],
-    ['/assets/falco-logo-compact.png', 'falco-logo-compact.png', 'image/png'],
+    ['/assets/fox-emblem.svg', 'fox-emblem.svg', 'image/svg+xml'],
+    ['/assets/fox-app-icon.svg', 'fox-app-icon.svg', 'image/svg+xml'],
+    ['/assets/samy-emblem.svg', 'samy-emblem.svg', 'image/svg+xml'],
+    ['/assets/samy-app-icon.svg', 'samy-app-icon.svg', 'image/svg+xml'],
+    ['/assets/samy-logo.svg', 'samy-logo.svg', 'image/svg+xml'],
     ['/assets/apple-touch-icon.png', 'apple-touch-icon.png', 'image/png'],
     ['/assets/favicon-32.png', 'favicon-32.png', 'image/png']
   ]) {
@@ -433,8 +468,8 @@ test('existing Worker chat works without a deployment job or local source and us
 
 test('Studio serves the cinematic film with HEAD and byte ranges for native video playback', async t => {
   const env = await withServer(t);
-  const video = await fs.readFile(new URL('../../assets/brand/falco-brushstroke-cinematic.mp4', import.meta.url));
-  const route = env.url + '/assets/falco-brushstroke-cinematic.mp4';
+  const video = await fs.readFile(new URL('../../assets/brand/samy/samy-intro.mp4', import.meta.url));
+  const route = env.url + '/assets/samy-intro.mp4';
   const head = await fetch(route, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal(head.headers.get('content-type'), 'video/mp4');
@@ -486,7 +521,7 @@ test('existing Worker chat rejects invalid targets and messages and preserves Wo
 test('studio serves the frontend and blocks cross-origin mutation or requests missing token', async t => {
   const env = await withServer(t);
   const html = await (await fetch(env.url)).text();
-  assert.match(html, /<title>Falco Studio<\/title>/);
+  assert.match(html, /<title>Samy Studio<\/title>/);
   assert.match(html, /Generate & deploy/);
   assert.match(html, /Authentication &amp; permissions/);
   assert.match(html, /copyAuthSecureCommand/);

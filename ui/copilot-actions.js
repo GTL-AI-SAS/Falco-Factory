@@ -1,5 +1,5 @@
 const ACCOUNT_ID = /^[a-f0-9]{32}$/i;
-const WORKER_NAME = /^falco-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/;
+const WORKER_NAME = /^(?:falco|fox)-[a-z0-9](?:[a-z0-9-]{0,55}[a-z0-9])?$/;
 const FOLDER = /^[a-z][a-z0-9-]{1,61}[a-z0-9]$/;
 const PROFILE = /^(?:[a-zA-Z0-9_][a-zA-Z0-9_-]{0,63})?$/;
 const TERMINAL_JOBS = new Set(['generated','deployed','updated','restored','partial','failed','cancelled','interrupted','ready','checked']);

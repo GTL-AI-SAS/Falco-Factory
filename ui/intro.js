@@ -1,5 +1,5 @@
 /** Play the brand film while Studio boots, with bounded waits and a skip path. */
-export function createStudioIntro({ document, reducedMotion = false, timeoutMs = 8500 } = {}) {
+export function createStudioIntro({ document, reducedMotion = false, timeoutMs = 9500 } = {}) {
   const overlay = document.getElementById('studioIntro');
   const app = document.getElementById('studioApp');
   const video = document.getElementById('introVideo');
@@ -58,8 +58,8 @@ export function createStudioIntro({ document, reducedMotion = false, timeoutMs =
     if (finished) { maybeDismiss(); return; }
     skip.focus({ preventScroll: true });
     video.muted = true;
-    video.defaultPlaybackRate = 1.25;
-    video.playbackRate = 1.25;
+    video.defaultPlaybackRate = 1;
+    video.playbackRate = 1;
     video.src = video.dataset.src;
     video.currentTime = 0;
     video.play().catch(() => { if (active && serial === requestId) { finished = true; maybeDismiss(); } });

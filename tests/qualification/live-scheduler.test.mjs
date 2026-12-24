@@ -4,7 +4,7 @@ import {
   createLiveRequestScheduler,
   normalizeLiveScheduleOptions,
   waitForLiveDelay
-} from '../../falco-qa/lib/live-scheduler.mjs';
+} from '../../samy-qa/lib/live-scheduler.mjs';
 
 const ok = () => ({ httpStatus:200, body:{reply:'ok'} });
 const limited = (extra={}) => ({

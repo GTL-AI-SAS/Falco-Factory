@@ -64,7 +64,7 @@
 .falco__confirmation button:disabled { opacity: .55; cursor: default; }
 
 
-/* Falco Studio dark/mint integration. Keep these after the neutral kit rules:
+/* Samy Studio dark/mint integration. Keep these after the neutral kit rules:
    ui/index.html loads this stylesheet after styles.css. */
 .falco {
   --falco-bg:#151b23; --falco-fg:#f3f4f6; --falco-muted:#aab9c3;

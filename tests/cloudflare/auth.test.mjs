@@ -49,7 +49,7 @@ test('plaintext OAuth storage is reported as a warning and gets a safe next step
   });
   assert.equal(result.credentialStorage, 'plaintext-config-file');
   assert.equal(result.secureStorage, false);
-  assert.match(result.recommendation, /falco:auth:secure/);
+  assert.match(result.recommendation, /samy:auth:secure/);
 });
 
 test('API token diagnostics explain that Wrangler keyring does not protect environment variables', async () => {

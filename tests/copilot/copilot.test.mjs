@@ -73,7 +73,7 @@ test('Studio serves the embedded Copilot widget, manifest, config and handler mo
   assert.deepEqual(normalizeActions(workerManifest.actions),ACTIONS, 'Worker JSON and embedded JavaScript action manifests must remain synchronized.');
   const importReadyActions = JSON.parse(await fs.readFile(new URL('../../copilot/ACTIONS.json', import.meta.url), 'utf8'));
   assert.deepEqual(normalizeActions(importReadyActions), ACTIONS, 'Import-ready Actions.json must be generated from the canonical JavaScript manifest.');
-  const qaManifest = JSON.parse(await fs.readFile(new URL('../../falco-qa/falco-studio-copilot-v2/actions-manifest.json', import.meta.url), 'utf8'));
+  const qaManifest = JSON.parse(await fs.readFile(new URL('../../samy-qa/falco-studio-copilot-v2/actions-manifest.json', import.meta.url), 'utf8'));
   assert.equal(qaManifest.worker,'falco-studio-copilot');
   assert.equal(qaManifest.endpoint,COPILOT_CHAT_ENDPOINT);
   assert.deepEqual(normalizeActions(qaManifest.actions), ACTIONS, 'Per-Falco QA snapshot must match the canonical action contract.');
@@ -89,7 +89,7 @@ test('Spanish-first Copilot presentation is localized while preserving protocol 
   assert.equal(falcoConfig.closeLabel,'Cerrar chat');
   assert.equal(falcoConfig.inputLabel,'Tu mensaje');
   assert.equal(falcoConfig.sendLabel,'Enviar');
-  assert.match(falcoConfig.welcomeMessage,/Soy Falco Studio Copilot/);
+  assert.match(falcoConfig.welcomeMessage,/Soy Falco Copilot, el asistente de Samy Studio/);
   assert.match(falcoConfig.placeholder,/Pregunta por tus proyectos/);
   assert.equal(falcoConfig.timeoutMs,60000);
   assert.equal(falcoConfig.actionTimeoutMs,120000);

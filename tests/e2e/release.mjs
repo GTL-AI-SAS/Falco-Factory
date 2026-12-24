@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 import { VERSION } from '../../lib/shared/args.mjs';
 
 if (process.platform !== 'win32') throw new Error('Packaged native Studio verification requires Windows.');
-const archive = path.resolve(process.argv[2] || `dist/GTL_AI_Falco_Factory_v${VERSION}.zip`);
+const archive = path.resolve(process.argv[2] || `dist/GTL_AI_Samy_Studio_v${VERSION}.zip`);
 const bytes = await fs.readFile(archive), entries = new Map();
 for (let pos = 0; bytes.readUInt32LE(pos) === 0x04034b50;) {
   const size = bytes.readUInt32LE(pos + 18), nameSize = bytes.readUInt16LE(pos + 26), extraSize = bytes.readUInt16LE(pos + 28);
@@ -20,12 +20,12 @@ for (let pos = 0; bytes.readUInt32LE(pos) === 0x04034b50;) {
   entries.set(name, bytes.readUInt16LE(pos + 8) === 8 ? inflateRawSync(body) : body);
   pos = start + size;
 }
-for (const name of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','bin/falco-ui.mjs','lib/cloudflare/cloudflare-auth.mjs',
+for (const name of ['Samy Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','bin/samy-ui.mjs','lib/cloudflare/cloudflare-auth.mjs',
   'lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','ui/log-access.js','lib/cloudflare/log-tokens.mjs','ui/index.html','docs/guides/CLOUDFLARE_CONNECTIONS.md',
   'docs/releases/VALIDATION_v1.7.0.md']) assert.ok(entries.has(name), name + ' is packaged');
 assert.equal(JSON.parse(entries.get('package.json')).version, VERSION);
 assert.ok(![...entries.keys()].some(name => /(?:^|\/)(?:\.generated|\.wrangler|\.falco-operations|\.falco-connections\.json|\.env(?:\.|$)|\.dev\.vars(?:\.|$))/.test(name)));
-assert.equal(entries.get('Falco Studio.exe').subarray(0,2).toString(),'MZ');
+assert.equal(entries.get('Samy Studio.exe').subarray(0,2).toString(),'MZ');
 const root = await fs.mkdtemp(path.join(os.tmpdir(),'falco packaged studio '));
 let browser, child;
 try {
@@ -33,10 +33,10 @@ try {
   // Reuse the exact installed, pinned dependency tree; the release itself excludes node_modules.
   await fs.symlink(path.resolve('node_modules'),path.join(root,'node_modules'),'junction');
   const env = { ...process.env,WRANGLER_LOG_PATH:path.join(root,'.falco-operations','wrangler-check.log') };
-  await promisify(execFile)(path.join(root,'Falco Studio.exe'),['--check'],{cwd:root,windowsHide:true,env,timeout:30000});
+  await promisify(execFile)(path.join(root,'Samy Studio.exe'),['--check'],{cwd:root,windowsHide:true,env,timeout:30000});
   const probe = net.createServer(); await new Promise(resolve => probe.listen(0,'127.0.0.1',resolve));
   const port = probe.address().port; await new Promise(resolve => probe.close(resolve));
-  child = spawn(path.join(root,'Falco Studio.exe'),['--no-open','--port',String(port),'--exit-on-close'],{cwd:root,env,windowsHide:true,stdio:'ignore',shell:false});
+  child = spawn(path.join(root,'Samy Studio.exe'),['--no-open','--port',String(port),'--exit-on-close'],{cwd:root,env,windowsHide:true,stdio:'ignore',shell:false});
   let exitCode; const exited = new Promise(resolve => child.once('exit',code => {exitCode=code;resolve(code);}));
   child.on('error',error => {throw error;});
   const url = `http://127.0.0.1:${port}`; let boot;

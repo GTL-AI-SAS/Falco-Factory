@@ -1,10 +1,10 @@
-# Cloudflare connections in Falco Studio
+# Cloudflare connections in Samy Studio
 
-Falco Factory 1.7.0 lets each local project use its own Cloudflare connection and account. You can keep several identities connected at once. Choosing a connection never logs out another identity or changes Wrangler’s global default login.
+Samy Studio 1.7.0 lets each local project use its own Cloudflare connection and account. You can keep several identities connected at once. Choosing a connection never logs out another identity or changes Wrangler’s global default login.
 
 ## Add an identity
 
-1. Open **Falco Studio.exe**. Open **Authentication & permissions → Manage Cloudflare connections** in the sidebar.
+1. Open **Samy Studio.exe**. Open **Authentication & permissions → Manage Cloudflare connections** in the sidebar.
 2. Choose **Add Cloudflare connection** and enter a friendly name, such as **GTL AI**. Confirm its profile name, such as `gtl-ai`. Profile names use letters, digits, underscores and hyphens; they cannot begin with a hyphen. `default` and `staging` are reserved.
 3. Choose **Connect in browser**. Studio starts Wrangler’s official OAuth flow and opens your default browser. Sign in to the desired Cloudflare identity and authorize the accounts you need. The connection name does not determine which browser identity is signed in: check the identity shown by Cloudflare before approving.
 4. Return to Studio. The progress indicator stays active until authentication and encrypted OS storage have been verified. The connection card then shows accessible accounts and its last successful verification.
@@ -47,7 +47,7 @@ An inherited `CLOUDFLARE_API_TOKEN` takes precedence over OAuth profiles. Factor
 
 Existing projects without `authProfile` continue to use **Legacy default** and retain their Account IDs. Factory explicitly resolves the default identity so a directory binding cannot accidentally select a named identity for a legacy project. Existing scoped API Token support remains available through this legacy selection. Global API Key/email authentication remains unsupported.
 
-For terminal-based legacy recovery, `npm.cmd run falco:auth:status` reports safe diagnostics and `npm.cmd run falco:auth:secure` verifies or starts Wrangler’s secure default OAuth flow. Ordinary Studio OAuth uses the connection card and does not require PowerShell.
+For terminal-based legacy recovery, `npm.cmd run samy:auth:status` reports safe diagnostics and `npm.cmd run samy:auth:secure` verifies or starts Wrangler’s secure default OAuth flow. Ordinary Studio OAuth uses the connection card and does not require PowerShell.
 
 ## Troubleshoot access errors
 

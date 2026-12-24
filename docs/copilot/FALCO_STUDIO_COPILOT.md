@@ -2,7 +2,7 @@
 
 ## Target and preservation boundary
 
-The active local Factory integration targets the recreated Worker **`falco-studio-copilot`**, using the 15-action public contract from the supplied `falco-studio-copilot-frontend-kit` package. The user confirmed that the previous deployment with this exact name was deleted and the new Worker was created through Studio under the same name. Therefore, `v2` identifies only this repository's integration/QA-package revision; it is not a separate Cloudflare Worker. The previous QA package is archived under `falco-qa/archive/` for historical comparison only.
+The active local Factory integration targets the recreated Worker **`falco-studio-copilot`**, using the 15-action public contract from the supplied `falco-studio-copilot-frontend-kit` package. The user confirmed that the previous deployment with this exact name was deleted and the new Worker was created through Studio under the same name. Therefore, `v2` identifies only this repository's integration/QA-package revision; it is not a separate Cloudflare Worker. The previous QA package is archived under `samy-qa/archive/` for historical comparison only.
 
 Canonical endpoint (must pass live preflight before benchmark):
 
@@ -11,14 +11,14 @@ Canonical endpoint (must pass live preflight before benchmark):
 - Required action protocol: v3
 - Factory source archive baseline inspected for UI Intelligence v1: v1.12.33; Worker runtime target: v1.12.0. The live deployment and `/health` response remain unverified until checked in Studio.
 
-If Studio reports a different endpoint, update `copilot/config.js`, `copilot/ACTIONS_MANIFEST.json`, and the active QA package's `falco-spec.json` and `actions-manifest.json` consistently. The active package is `falco-qa/falco-studio-copilot-v2/`; `falco-qa/registry.json` maps the actual Worker name to that directory.
+If Studio reports a different endpoint, update `copilot/config.js`, `copilot/ACTIONS_MANIFEST.json`, and the active QA package's `falco-spec.json` and `actions-manifest.json` consistently. The active package is `samy-qa/falco-studio-copilot-v2/`; `samy-qa/registry.json` maps the actual Worker name to that directory.
 
 The local `WORKER_INSTRUCTIONS.md` and `WORKER_KNOWLEDGE.md` copies are synchronized with the supplied Spanish configuration. The Knowledge identity paragraph now names `falco-studio-copilot`; the `v2` suffix is only a configuration/QA revision label. Verify the remote export before publishing. The 15 canonical action descriptions and QA fingerprint are synchronized with the Factory action manifest.
 
 ## Request architecture
 
 ```text
-Falco Studio UI
+Samy Studio UI
   └─ Embedded Falco widget
        ├─ Falco client + action controller (frontend-kit-template)
        ├─ canonical 15-action manifest (copilot/actions.manifest.js)
@@ -61,7 +61,7 @@ The Worker proposes actions; the embedded widget validates them against the pinn
 
 ## QA package
 
-Active QA package revision: `falco-qa/falco-studio-copilot-v2/` (actual Worker: `falco-studio-copilot`)
+Active QA package revision: `samy-qa/falco-studio-copilot-v2/` (actual Worker: `falco-studio-copilot`)
 
 - 15 actions, fingerprinted against the Factory canonical manifest.
 - 19 canonical use cases (15 approved, 4 draft) with deterministic fixtures.
@@ -73,7 +73,7 @@ Active QA package revision: `falco-qa/falco-studio-copilot-v2/` (actual Worker: 
 - Browser E2E using the real Studio UI and fixed local handlers with mocked chat/Cloudflare APIs.
 - 18 existing real-model live reasoning evaluations using synthetic action results only. The new semantic-navigation use case remains draft until Windows browser acceptance; it is not included in production live qualification.
 
-The pre-recreation QA package is archived under `falco-qa/archive/` and is not registered.
+The pre-recreation QA package is archived under `samy-qa/archive/` and is not registered.
 
 The local UI navigation implementation is covered by deterministic unit/handler/simulation tests and a Chromium DOM-level test. Full Studio widget E2E acceptance remains pending because Playwright is not installed; do not mark the new use case approved or run production live qualification until it passes on the Windows Studio build.
 
@@ -83,27 +83,27 @@ Run the deterministic suites separately:
 
 ```bash
 npm test
-npm run falco:check-actions
-npm run falco:check-examples
-npm run falco:check-examples:es
-npm run falco:qa:lifecycle
-npm run falco:qa:validate:v2
-npm run falco:qa:contract:v2
-npm run falco:qa:handler:v2
-npm run falco:qa:simulate:v2
-npm run falco:qa:browser:v2
+npm run samy:check-actions
+npm run samy:check-examples
+npm run samy:check-examples:es
+npm run samy:qa:lifecycle
+npm run samy:qa:validate:v2
+npm run samy:qa:contract:v2
+npm run samy:qa:handler:v2
+npm run samy:qa:simulate:v2
+npm run samy:qa:browser:v2
 ```
 
 Run the root, contract, handler and simulation suites without browser dependencies:
 
 ```bash
-npm run falco:qa:core:v2
+npm run samy:qa:core:v2
 ```
 
 The full non-live command adds browser E2E and fails if that suite is entirely skipped:
 
 ```bash
-npm run falco:qa:full
+npm run samy:qa:full
 ```
 
 Browser prerequisites:
@@ -119,12 +119,12 @@ A skipped browser suite is not a pass.
 
 The 18-case production suite sends real chat requests to the recreated `falco-studio-copilot` Worker and evaluates Gemini's action proposals, parameter extraction, confirmation boundaries, workflow sequencing, and final responses. The harness supplies synthetic action results. It does **not** execute the Studio host handlers or make Cloudflare mutations.
 
-The Worker has already been created through Falco Studio under the name `falco-studio-copilot`. Do not create another Worker. Before running, verify its `/health` endpoint returns HTTP 200, `status: "ok"`, `service: "falco"`, and `actionProtocolVersion: 3`. The QA CLI performs this health/protocol preflight itself and sends no model request if it fails.
+The Worker has already been created through Samy Studio under the name `falco-studio-copilot`. Do not create another Worker. Before running, verify its `/health` endpoint returns HTTP 200, `status: "ok"`, `service: "falco"`, and `actionProtocolVersion: 3`. The QA CLI performs this health/protocol preflight itself and sends no model request if it fails.
 
 Then run from an interactive terminal:
 
 ```bash
-npm run falco:qa:live:v2
+npm run samy:qa:live:v2
 ```
 
 The CLI requires typing the exact Worker name `falco-studio-copilot` and typing `PRODUCTION`. Production is limited to the 18-case `use-cases` suite and a hard maximum of 60 chat HTTP requests. The expected benchmark usage is 44 chat HTTP requests. There are no automatic retries. The report records exact chat HTTP requests; internal Gemini call counts and token consumption are unknown unless the Worker exposes those measurements.
@@ -139,8 +139,8 @@ After a reviewed contract change:
 
 1. Update the canonical manifest.
 2. Update or add the trusted local handler.
-3. Run `npm run falco:sync-actions`.
-4. Run `node falco-qa/cli.mjs sync --worker falco-studio-copilot` only after reviewing generated cases; approved use cases are preserved.
+3. Run `npm run samy:sync-actions`.
+4. Run `node samy-qa/cli.mjs sync --worker falco-studio-copilot` only after reviewing generated cases; approved use cases are preserved.
 5. Update fixtures and fingerprints, then run all deterministic QA layers.
 6. Keep product/discovery approval separate from implementation and test pass status.
 

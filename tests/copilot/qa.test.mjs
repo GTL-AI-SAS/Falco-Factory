@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorkerQaArtifacts, generateActionCoverage, generateActionUseCases, manifestFingerprint, mergeGeneratedUseCases } from '../../falco-qa/lib/manifest.mjs';
-import { validateQaPackage } from '../../falco-qa/lib/validate.mjs';
-import { simulateWorkflow } from '../../falco-qa/lib/simulation.mjs';
-import { validateLiveGate, parseQaArgs, parseTestSummary, classifySuiteStatus, loadRegistry, runQaCli, verifyLiveTargetHealth, parseLiveTraceOutput, DEFAULT_LIVE_REQUEST_INTERVAL_MS } from '../../falco-qa/lib/cli.mjs';
-import { assertLiveAuthorized, callFalcoChat, callFalcoWorkflow, liveBudgetUsage, resetLiveBudgetForTests, getLiveCircuitState, isLiveCircuitOpen, FalcoLiveError, runLiveProviderCanary } from '../../falco-qa/lib/live-client.mjs';
+import { createWorkerQaArtifacts, generateActionCoverage, generateActionUseCases, manifestFingerprint, mergeGeneratedUseCases } from '../../samy-qa/lib/manifest.mjs';
+import { validateQaPackage } from '../../samy-qa/lib/validate.mjs';
+import { simulateWorkflow } from '../../samy-qa/lib/simulation.mjs';
+import { validateLiveGate, parseQaArgs, parseTestSummary, classifySuiteStatus, loadRegistry, runQaCli, verifyLiveTargetHealth, parseLiveTraceOutput, DEFAULT_LIVE_REQUEST_INTERVAL_MS } from '../../samy-qa/lib/cli.mjs';
+import { assertLiveAuthorized, callFalcoChat, callFalcoWorkflow, liveBudgetUsage, resetLiveBudgetForTests, getLiveCircuitState, isLiveCircuitOpen, FalcoLiveError, runLiveProviderCanary } from '../../samy-qa/lib/live-client.mjs';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import os from 'node:os';
@@ -490,7 +490,7 @@ test('live trace parser extracts TAP trace records and the production interval s
 test('live CLI requires and runs a provider canary before spawning the rate-paced production suite', async t => {
   const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-qa-live-cli-'));
   t.after(() => fs.rm(workspaceRoot, { recursive:true, force:true }));
-  await fs.cp(path.resolve('falco-qa'), path.join(workspaceRoot, 'falco-qa'), { recursive:true });
+  await fs.cp(path.resolve('samy-qa'), path.join(workspaceRoot, 'samy-qa'), { recursive:true });
   await fs.mkdir(path.join(workspaceRoot, 'copilot'), { recursive:true });
   await fs.copyFile(path.resolve('copilot/ACTIONS_MANIFEST.json'), path.join(workspaceRoot, 'copilot/ACTIONS_MANIFEST.json'));
 
@@ -517,7 +517,7 @@ test('live CLI requires and runs a provider canary before spawning the rate-pace
     assert.equal(options.env.FALCO_QA_MIN_REQUEST_INTERVAL_MS, String(DEFAULT_LIVE_REQUEST_INTERVAL_MS));
     assert.equal(JSON.parse(fsSync.readFileSync(options.env.FALCO_QA_USAGE_FILE, 'utf8')).requestsUsed, 1,
       'the provider canary must be counted before the benchmark process starts');
-    const cases = JSON.parse(fsSync.readFileSync(path.join(workspaceRoot,'falco-qa/falco-studio-copilot-v2/use-cases.json'),'utf8')).useCases;
+    const cases = JSON.parse(fsSync.readFileSync(path.join(workspaceRoot,'samy-qa/falco-studio-copilot-v2/use-cases.json'),'utf8')).useCases;
     const liveCases = cases.filter(item => item.status !== 'deprecated' && item.testLevels?.includes('live'));
     fsSync.writeFileSync(options.env.FALCO_QA_TRACE_FILE, liveCases.map(item=>JSON.stringify({useCaseId:item.id,status:'passed',actionTrace:[]})).join('\n')+'\n');
     const child = new EventEmitter();
@@ -556,7 +556,7 @@ test('live CLI requires and runs a provider canary before spawning the rate-pace
 });
 
 test('18 live-eligible Copilot use cases have real-model evaluations; semantic UI navigation remains a reviewed draft', async () => {
-  const packageRoot = new URL('../../falco-qa/falco-studio-copilot-v2/', import.meta.url);
+  const packageRoot = new URL('../../samy-qa/falco-studio-copilot-v2/', import.meta.url);
   const load = async name => JSON.parse(await fs.readFile(new URL(name, packageRoot), 'utf8'));
   const [spec, manifest, useCasesDocument, coverageDocument, fixturesDocument, discoveryCatalog, capabilityGapsDocument, productSpec] = await Promise.all([
     load('falco-spec.json'), load('actions-manifest.json'), load('use-cases.json'), load('action-coverage.json'),
@@ -619,7 +619,7 @@ test('18 live-eligible Copilot use cases have real-model evaluations; semantic U
 });
 
 test('Copilot product specification classifies every discovery record and rejects stale source fingerprints', async () => {
-  const root = new URL('../../falco-qa/falco-studio-copilot-v2/', import.meta.url);
+  const root = new URL('../../samy-qa/falco-studio-copilot-v2/', import.meta.url);
   const load = async name => JSON.parse(await fs.readFile(new URL(name, root), 'utf8'));
   const [spec, manifest, useCasesDocument, coverageDocument, fixturesDocument, discoveryCatalog, capabilityGapsDocument, productSpec] = await Promise.all([
     load('falco-spec.json'), load('actions-manifest.json'), load('use-cases.json'), load('action-coverage.json'),
@@ -652,14 +652,14 @@ test('Copilot product specification classifies every discovery record and reject
 });
 
 test('pre-recreation Copilot QA package is archived and the active registry maps the real Worker name to revision v2', async () => {
-  const archiveRoot = new URL('../../falco-qa/archive/falco-studio-copilot-pre-recreation/', import.meta.url);
+  const archiveRoot = new URL('../../samy-qa/archive/falco-studio-copilot-pre-recreation/', import.meta.url);
   const load = async name => JSON.parse(await fs.readFile(new URL(name, archiveRoot), 'utf8'));
   const [oldSpec, oldManifest] = await Promise.all([load('falco-spec.json'),load('actions-manifest.json')]);
   assert.equal(oldSpec.worker,'falco-studio-copilot');
   assert.equal(oldManifest.worker,'falco-studio-copilot');
   assert.equal(oldManifest.endpoint,'https://falco-studio-copilot.gtl-ai.workers.dev/chat');
   const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-  const registry = await loadRegistry(path.join(workspaceRoot, 'falco-qa'));
+  const registry = await loadRegistry(path.join(workspaceRoot, 'samy-qa'));
   const active = registry.workers.find(item => item.worker === 'falco-studio-copilot');
   assert.equal(active?.path, 'falco-studio-copilot-v2');
   assert.equal(active?.manifestPath, 'copilot/ACTIONS_MANIFEST.json');

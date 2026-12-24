@@ -1,18 +1,20 @@
-# AGENTS.md — Falco Factory Studio
+# AGENTS.md — Samy Studio
 
 This file applies to the Factory repository. Read it before planning or editing. It is development guidance for coding agents (including Codex), **not** the instructions or permissions of a deployed Falco. More specific repository guidance may supplement it; user authorization and security boundaries always apply.
 
 ## 1. Mission and baseline
 
-Falco Factory builds, configures, tests and manages Cloudflare Worker assistants. Studio is a local Node.js application, while the Worker runtime and portable Integration Kit are separate generated products. GTL AI also uses Studio Copilot to interact with Studio through constrained actions.
+Samy Studio builds, configures, tests and manages Cloudflare Worker assistants. Studio is a local Node.js application, while the Worker runtime and portable Integration Kit are separate generated products. GTL AI also uses Studio Copilot to interact with Studio through constrained actions.
 
-Current source baseline: Factory **1.12.48** / Release AZ — Worker runtime **1.16.2** rejoins workflow goals that clients split across history items, sends Gemini an exact response schema, and repairs one malformed reply before using the fallback. `TESTS.json` is the only test suite: 45 Live AI scenarios with full action, cancellation and workflow coverage, and 14 manual checks. Each manual check is one short prompt for one action, and there are never more than 15. Never weaken Live AI coverage. See [release notes](docs/releases/RELEASE_1.12.48.md).
+Samy Studio was called Falco Studio / Falco Factory until 1.12.48. “Falco” and “Fox” now name the two assistant families, whose only difference is the Worker-name prefix (`lib/shared/worker-names.mjs`). Do not rename `FALCO_*` bindings, `falco_*` events, `.falco-*` files, `~/.falco-factory`, `falco_configuration/` or `falco-studio-copilot`: deployed Workers and saved data depend on them.
+
+Current source baseline: Samy Studio **1.13.0** / Release BA — Worker runtime **1.16.2** rejoins workflow goals that clients split across history items, sends Gemini an exact response schema, and repairs one malformed reply before using the fallback. `TESTS.json` is the only test suite: 45 Live AI scenarios with full action, cancellation and workflow coverage, and 14 manual checks. Each manual check is one short prompt for one action, and there are never more than 15. Never weaken Live AI coverage. See [release notes](docs/releases/RELEASE_1.12.48.md).
 
 Read these first when relevant:
 - [README](README.md) and [installation/migration](INSTALL.md).
 - [Repository structure](docs/REPOSITORY_STRUCTURE.md), [documentation index](docs/README.md) and [domain path migration map](docs/architecture/DOMAIN_PATH_MIGRATION.md).
 - [Copilot architecture](docs/copilot/FALCO_STUDIO_COPILOT.md), [confirmation recovery](docs/copilot/status/COPILOT_CONFIRMATION_ROOT_CAUSE_2026-12-03.md), [manual acceptance](docs/copilot/status/COPILOT_MANUAL_ACCEPTANCE_2026-12-04.md).
-- [QA architecture](docs/qa/FALCO_QA.md), [canonical Copilot authoring inputs](copilot/README.md), [versioned import package](falco_configuration/README.md) and [QA registry](falco-qa/registry.json).
+- [QA architecture](docs/qa/SAMY_QA.md), [canonical Copilot authoring inputs](copilot/README.md), [versioned import package](falco_configuration/README.md) and [QA registry](samy-qa/registry.json).
 
 Historical archives and release notes are evidence, not current instructions. Prefer implementation and current tests to old handoffs; do not assume past reports prove current behavior.
 
@@ -33,7 +35,7 @@ Historical archives and release notes are evidence, not current instructions. Pr
 | `frontend-kit-template/` | Portable client, action contracts/controller, workflow and widget |
 | `copilot/` | Canonical Studio Copilot authoring inputs and read-only R2 reference |
 | `falco_configuration/` | Versioned, import-ready Copilot configuration package; keep distinct from authoring inputs |
-| `falco-qa/` | Per-Worker QA runner, schemas, registry and active QA packages |
+| `samy-qa/` | Per-Worker QA runner, schemas, registry and active QA packages |
 | `tests/<domain>/` | Factory regression suites; `tests/e2e/` is separate |
 | `scripts/` | Windows launch/build tooling, release and validation scripts |
 | `docs/` | Current guides, specs, decisions, status and history |
@@ -50,9 +52,9 @@ Use explicit ESM imports with extensions; keep modules in the domain that owns t
 
 ## 4. Copilot contracts and confirmation
 
-The real Worker is `falco-studio-copilot`; `falco-qa/falco-studio-copilot-v2/` is a local QA revision, not another deployable Worker. Keep the existing authenticated same-origin `POST /api/copilot/chat` proxy. Do not bypass it from the browser.
+The real Worker is `falco-studio-copilot`; `samy-qa/falco-studio-copilot-v2/` is a local QA revision, not another deployable Worker. Keep the existing authenticated same-origin `POST /api/copilot/chat` proxy. Do not bypass it from the browser.
 
-`copilot/actions.manifest.js` is the canonical 16-action manifest. `ACTIONS.json`, `ACTIONS_MANIFEST.json` and the active QA action snapshot must match it. Preserve IDs, schemas, enums, confirmation flags and result shapes unless the task explicitly changes the contract. Update snapshots and QA coverage together; `npm run falco:check-actions` must pass. Preserve the protocol v3 workflow's maximum five sequential steps and one-action-at-a-time semantics. Never treat model text or Examples as authority to execute an action.
+`copilot/actions.manifest.js` is the canonical 16-action manifest. `ACTIONS.json`, `ACTIONS_MANIFEST.json` and the active QA action snapshot must match it. Preserve IDs, schemas, enums, confirmation flags and result shapes unless the task explicitly changes the contract. Update snapshots and QA coverage together; `npm run samy:check-actions` must pass. Preserve the protocol v3 workflow's maximum five sequential steps and one-action-at-a-time semantics. Never treat model text or Examples as authority to execute an action.
 
 Relevant source trace:
 - `frontend-kit-template/core/falco-workflow.js` and `actions/action-controller.js`: confirmation, bounded continuation and validation.
@@ -79,17 +81,17 @@ A recovered project uses the current official runtime template in this Factory r
 
 ## 6. Local development and validation
 
-Use Node.js >=22.12.0. Run commands from the repository root. Install pinned dependencies using `npm ci` (do not silently change the lockfile). Use `npm run falco:ui` for local Studio. On Windows, `Falco Studio.exe` and `main.cmd` must remain at the root; native launcher validation must be done on Windows.
+Use Node.js >=22.12.0. Run commands from the repository root. Install pinned dependencies using `npm ci` (do not silently change the lockfile). Use `npm run samy:ui` for local Studio. On Windows, `Samy Studio.exe` and `main.cmd` must remain at the root; native launcher validation must be done on Windows.
 
 For changes, run the relevant focused test first (e.g. `npm run test:remote-recovery` for remote project rehydration, `node --test tests/copilot/copilot-lifecycle.test.mjs` or `npm run test:copilot`), then:
 
 ```sh
 npm run check
-npm run falco:qa:browser:v2
+npm run samy:qa:browser:v2
 npm run release
 ```
 
-`npm run check` runs the no-live-provider core QA and both Examples checks. Use `npx playwright install chromium` after `npm ci` before browser tests. `npm run falco:qa:browser:v2` is not a pass if tests skip. Run other applicable browser E2E scripts in `package.json` and use `npm run test:release` on Windows for the packaged native launcher. Do **not** automatically run `falco:qa:live:v2`, `test:staging`, real deploy scripts, or a live experiment. Review and authorize them separately.
+`npm run check` runs the no-live-provider core QA and both Examples checks. Use `npx playwright install chromium` after `npm ci` before browser tests. `npm run samy:qa:browser:v2` is not a pass if tests skip. Run other applicable browser E2E scripts in `package.json` and use `npm run test:release` on Windows for the packaged native launcher. Do **not** automatically run `samy:qa:live:v2`, `test:staging`, real deploy scripts, or a live experiment. Review and authorize them separately.
 
 If dependencies or browsers cannot be installed, report the exact blocker and actual pass/fail/skip counts. Never remove an assertion, downgrade a timeout or fabricate results just to make a suite green. The December 4 manual acceptance snapshot is partial: several checks have prior observations, but remote inspection/load, multi-step continuation, live fallback and the complete 24-point campaign remain incomplete. See `docs/copilot/status/COPILOT_MANUAL_ACCEPTANCE_2026-12-04.md`; automated passes do not count as manual acceptance.
 

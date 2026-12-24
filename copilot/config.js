@@ -13,7 +13,7 @@ export const falcoConfig = Object.freeze({
   inputLabel: "Tu mensaje",
   sendLabel: "Enviar",
   confirmationAriaLabel: "Confirmación de operación",
-  welcomeMessage: "Soy Falco Studio Copilot. Puedo revisar tus proyectos locales de Falco, las conexiones de Cloudflare y los Workers falco-* desplegados; explicar diagnósticos y ayudarte con operaciones que requieren tu confirmación.",
+  welcomeMessage: "Soy Falco Copilot, el asistente de Samy Studio. Puedo revisar tus proyectos locales de Falco, las conexiones de Cloudflare y los Workers falco-* desplegados; explicar diagnósticos y ayudarte con operaciones que requieren tu confirmación.",
   placeholder: "Pregunta por tus proyectos, Workers o Studio…",
   timeoutMs: 60000,
   actionTimeoutMs: 120000,

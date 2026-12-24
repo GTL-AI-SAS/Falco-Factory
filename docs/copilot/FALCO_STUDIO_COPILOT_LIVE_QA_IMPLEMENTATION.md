@@ -7,7 +7,7 @@ The 18-case production suite uses the deployed Worker and its real Gemini model 
 Production execution is opt-in only:
 
 ```bash
-npm run falco:qa:live:v2
+npm run samy:qa:live:v2
 ```
 
 The CLI requires `--confirm-live`, `--allow-production`, an interactive terminal, the exact Worker name `falco-studio-copilot` and the phrase `PRODUCTION`. The suite is restricted to the 18-case `use-cases` run and 60 chat HTTP requests maximum. Expected use is 44 chat HTTP requests; no automatic retries occur. Reports record chat HTTP request counts only, not internal Gemini calls or token usage.

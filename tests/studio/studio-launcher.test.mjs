@@ -11,12 +11,12 @@ test('native launcher runs the CMD in the background, captures diagnostics and r
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'falco hidden launcher '));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const compiler = path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
-  const executable = path.join(root, 'Falco Studio.exe');
+  const executable = path.join(root, 'Samy Studio.exe');
   await execute(compiler, ['/nologo', '/target:winexe', '/reference:System.Windows.Forms.dll', '/out:' + executable,
-    '/win32icon:' + path.resolve('ui/assets/falco-studio.ico'), path.resolve('scripts/studio-launcher.cs')], { windowsHide: true });
+    '/win32icon:' + path.resolve('ui/assets/samy-studio.ico'), path.resolve('scripts/studio-launcher.cs')], { windowsHide: true });
   await assert.rejects(execute(executable, ['--launcher-check'], { windowsHide: true }), error => error.code === 1);
   await fs.writeFile(path.join(root, 'package.json'), '{}');
-  await fs.writeFile(path.join(root, 'main.cmd'), '@echo off\r\n>launched.txt echo %FALCO_STUDIO_BACKGROUND%\r\necho stub output\r\necho stub error 1>&2\r\nexit /b 0\r\n');
+  await fs.writeFile(path.join(root, 'main.cmd'), '@echo off\r\n>launched.txt echo %SAMY_STUDIO_BACKGROUND%\r\necho stub output\r\necho stub error 1>&2\r\nexit /b 0\r\n');
   await execute(executable, ['--launcher-check'], { windowsHide: true });
   await execute(executable, [], { windowsHide: true });
   assert.equal((await fs.readFile(path.join(root, 'launched.txt'), 'utf8')).trim(), '1');
@@ -31,7 +31,7 @@ test('native launcher runs the CMD in the background, captures diagnostics and r
   const logs = await fs.readdir(logDirectory);
   assert.equal(logs.length,3,'Concurrent launches have separate logs instead of sharing a locked file');
   for (const file of logs.filter(file=>file!==logFile)) assert.match(await fs.readFile(path.join(logDirectory,file),'utf8'),/concurrent launch/);
-  await fs.rename(path.join(root, 'main.cmd'), path.join(root, 'ABRIR_FALCO_STUDIO.cmd'));
+  await fs.rename(path.join(root, 'main.cmd'), path.join(root, 'ABRIR_SAMY_STUDIO.cmd'));
   await execute(executable, ['--launcher-check'], { windowsHide: true });
   await execute(executable, [], { windowsHide: true });
 });

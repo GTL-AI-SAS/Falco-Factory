@@ -36,9 +36,9 @@
 - [Release W implementation report](releases/IMPLEMENTATION_REPORT_1.12.19.md)
 - [Release W upgrade and rollback](releases/UPGRADE_1.12.19.md)
 - [Release W static layout preview notes](qa/screenshots/release-w/README.md)
-- [QA architecture](qa/FALCO_QA.md)
+- [QA architecture](qa/SAMY_QA.md)
 - [Use-case discovery](qa/FALCO_USE_CASE_DISCOVERY.md)
-- [QA package index](../falco-qa/README.md)
+- [QA package index](../samy-qa/README.md)
 - [Backend and test path migration map](architecture/DOMAIN_PATH_MIGRATION.md)
 - [Knowledge architecture ADR](architecture/GTL_AI_Falco_Knowledge_Architecture_ADR_001.md)
 - [Remote project rehydration](architecture/REMOTE_PROJECT_RECOVERY.md)
@@ -46,6 +46,7 @@
 
 ## Current releases
 
+- [Release BA — Falco Studio becomes Samy Studio](releases/RELEASE_1.13.0.md)
 - [Release AZ — long workflow goals keep every step](releases/RELEASE_1.12.48.md)
 - [Release AY — Live AI model-failure recovery](releases/RELEASE_1.12.47.md)
 - [Release AX — Remote Examples recovery compatibility](releases/RELEASE_1.12.46.md)
@@ -116,7 +117,7 @@
 - Validation: [F](releases/VALIDATION_F.md), [G](releases/VALIDATION_G.md), [H](releases/VALIDATION_H.md), [I retrospective](releases/VALIDATION_I.md), [J](releases/VALIDATION_J.md), [K](releases/VALIDATION_K.md)
 - [Version-specific upgrades](upgrades/)
 - [Legacy patch instructions](archive/legacy-patches/README.md) (not current)
-- [Archived QA snapshots and reports](../falco-qa/archive/README.md)
+- [Archived QA snapshots and reports](../samy-qa/archive/README.md)
 - [Recovered Copilot configuration snapshots](archive/copilot-configurations/1.2.1-recovered/ARCHIVE_NOTES.md)
 - [Historical release candidates](archive/release-candidates/README.md)
 

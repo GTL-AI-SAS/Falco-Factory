@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { falcoActions } from '../copilot/actions.manifest.js';
 import { normalizeActions } from '../frontend-kit-template/actions/action-contract.js';
-import { manifestFingerprint } from '../falco-qa/lib/manifest.mjs';
+import { manifestFingerprint } from '../samy-qa/lib/manifest.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = async file => JSON.parse(await fs.readFile(file, 'utf8'));
@@ -13,8 +13,8 @@ export async function inspectCopilotManifestSync(root = ROOT) {
   const canonical = normalizeActions(falcoActions);
   const snapshotPath = path.join(root, 'copilot/ACTIONS_MANIFEST.json');
   const legacyPath = path.join(root, 'copilot/ACTIONS.json');
-  const qaPath = path.join(root, 'falco-qa/falco-studio-copilot-v2/actions-manifest.json');
-  const specPath = path.join(root, 'falco-qa/falco-studio-copilot-v2/falco-spec.json');
+  const qaPath = path.join(root, 'samy-qa/falco-studio-copilot-v2/actions-manifest.json');
+  const specPath = path.join(root, 'samy-qa/falco-studio-copilot-v2/falco-spec.json');
   const errors = [];
   const snapshot = await readJson(snapshotPath).catch(error => { errors.push(`Cannot read ACTIONS_MANIFEST.json: ${error.message}`); return null; });
   const legacy = await readJson(legacyPath).catch(error => { errors.push(`Cannot read ACTIONS.json: ${error.message}`); return null; });

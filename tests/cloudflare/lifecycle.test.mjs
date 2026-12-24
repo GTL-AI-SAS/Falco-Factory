@@ -19,7 +19,7 @@ const discovery = async ({accountId}) => ({accountId, workers});
 async function fixture(t) {
   const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'falco-v05-'));
   t.after(() => fs.rm(parent,{recursive:true,force:true}));
-  const old = path.join(parent, 'GTL_AI_Falco_Factory_v0.2_UN_CLIC');
+  const old = path.join(parent, 'GTL_AI_Samy_Studio_v0.2_UN_CLIC');
   const root = path.join(parent, 'Falco-v0.5');
   await fs.mkdir(old,{recursive:true}); await fs.mkdir(root,{recursive:true});
   const c = normalizeConfig({name:GEMINI,business:'Example Workspace',provider:'gemini',model:'gemini-2.5-flash',origin:'https://example.com','account-id':ACCOUNT},old);
@@ -66,7 +66,7 @@ test('load without local editable source returns explanation, never generates gu
 test('search is bounded to known Factory project folders',async t=>{
   const e = await fixture(t);
   const results = await findLegacySources(e.root,GEMINI,{searchRoots:[e.parent]});
-  assert.equal(results.length,1); assert.ok(results[0].includes('GTL_AI_Falco_Factory_v0.2_UN_CLIC'));
+  assert.equal(results.length,1); assert.ok(results[0].includes('GTL_AI_Samy_Studio_v0.2_UN_CLIC'));
   await assert.rejects(findLegacySources(e.root,'../../untrusted'),/Invalid Falco/);
 });
 

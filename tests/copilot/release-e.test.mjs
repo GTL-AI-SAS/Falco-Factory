@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadExperiment,experimentPlan,runExperiment,createLocalArm,summarizeExperiment,accountRequests} from '../../falco-qa/lib/experiment.mjs';
-import {parseExperimentArgs,experimentCli} from '../../falco-qa/experiment-cli.mjs';
+import {loadExperiment,experimentPlan,runExperiment,createLocalArm,summarizeExperiment,accountRequests} from '../../samy-qa/lib/experiment.mjs';
+import {parseExperimentArgs,experimentCli} from '../../samy-qa/experiment-cli.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const load=(provider='gemini')=>loadExperiment(root,{reference:true,provider,model:'test-model'});
 const samples = {
@@ -147,7 +147,7 @@ test('authorization, cancellation and treatment diagnostic mismatch fail closed'
 });
 
 test('production accounting keeps logical requests distinct from observed provider attempts and unknown usage',async()=>{
-  const {collectProviderAccounting}=await import('../../falco-qa/lib/cli.mjs');
+  const {collectProviderAccounting}=await import('../../samy-qa/lib/cli.mjs');
   const d={providerAttempts:2,attempts:[{attempted:true,fallback:false},{attempted:true,fallback:true,usage:{input:120,output:25}}]};
   const account=collectProviderAccounting(3,{providerDiagnostics:d},[{actionTrace:[{providerDiagnostics:{providerAttempts:1,attempts:[{attempted:true,fallback:false,usage:{input:100,output:10}}]}}]}]);
   assert.deepEqual(account,{knownProviderAttempts:3,requestsWithProviderDiagnostics:2,unknownProviderRequestCount:1,knownFallbackAttempts:1,knownInputTokens:220,knownOutputTokens:35,attemptsWithKnownUsage:2});
@@ -156,8 +156,8 @@ test('production accounting keeps logical requests distinct from observed provid
 test('saved embedded and KV project snapshots use configured provider/model, do not load arbitrary project JS, and remain unchanged',async t=>{
   const {generate}=await import('../../lib/projects/generate.mjs');const {normalizeConfig}=await import('../../lib/shared/args.mjs');
   const os=await import('node:os');const temp=await fs.mkdtemp(path.join(os.tmpdir(),'release-e-saved-'));t.after(()=>fs.rm(temp,{recursive:true,force:true}));
-  await fs.mkdir(path.join(temp,'falco-qa'),{recursive:true});
-  await fs.cp(path.join(root,'falco-qa/falco-studio-copilot-v2'),path.join(temp,'falco-qa/falco-studio-copilot-v2'),{recursive:true});
+  await fs.mkdir(path.join(temp,'samy-qa'),{recursive:true});
+  await fs.cp(path.join(root,'samy-qa/falco-studio-copilot-v2'),path.join(temp,'samy-qa/falco-studio-copilot-v2'),{recursive:true});
   await fs.cp(path.join(root,'copilot'),path.join(temp,'copilot'),{recursive:true});
   await fs.mkdir(path.join(temp,'templates'),{recursive:true});await fs.cp(path.join(root,'templates/worker'),path.join(temp,'templates/worker'),{recursive:true});
   const reference=await load();

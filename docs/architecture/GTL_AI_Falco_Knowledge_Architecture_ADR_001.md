@@ -1,6 +1,6 @@
-# GTL AI — Falco Factory Knowledge Architecture (ADR-001)
+# GTL AI — Samy Studio Knowledge Architecture (ADR-001)
 
-**Fecha:** 2026-11-21 · **Baseline:** Falco Factory v1.0 · **Estado:** Decisión adoptada
+**Fecha:** 2026-11-21 · **Baseline:** Samy Studio v1.0 · **Estado:** Decisión adoptada
 
 ## Decisión
 

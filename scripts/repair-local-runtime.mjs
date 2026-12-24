@@ -56,7 +56,7 @@ await withProjectLock(path.join(root, '.generated', projectName), async () => {
   };
 
   if (!apply) {
-    console.log(JSON.stringify({ ...summary, status: 'PLAN_READY', nextCommand: 'npm run falco:runtime:repair-local -- --apply' }, null, 2));
+    console.log(JSON.stringify({ ...summary, status: 'PLAN_READY', nextCommand: 'npm run samy:runtime:repair-local -- --apply' }, null, 2));
     return;
   }
 

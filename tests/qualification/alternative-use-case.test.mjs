@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateUseCase} from '../../falco-qa/lib/evaluate-use-case.mjs';
+import {evaluateUseCase} from '../../samy-qa/lib/evaluate-use-case.mjs';
 
 const accountId='a'.repeat(32);
 const useCase={

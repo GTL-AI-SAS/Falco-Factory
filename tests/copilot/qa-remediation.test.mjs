@@ -34,5 +34,5 @@ test('REG-L-004: cancellation abandons once and never sends a provider continuat
 });
 test('REG-L-005: launcher reports package version rather than an embedded stale banner',async()=>{
   const launcher=await fs.readFile(new URL('../../main.cmd',import.meta.url),'utf8');
-  assert.match(launcher,/package\.json/);assert.doesNotMatch(launcher,/Falco Factory Studio v1\.8\.0/);
+  assert.match(launcher,/package\.json/);assert.doesNotMatch(launcher,/Samy Studio v1\.8\.0/);
 });

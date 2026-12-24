@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {normalizeActions} from '../../frontend-kit-template/actions/action-contract.js';
 import {ACTION_CONTINUATION_MESSAGE} from '../../frontend-kit-template/core/falco-client.js';
-const root = new URL('../../falco-qa/falco-studio-copilot-v2/',import.meta.url);
+const root = new URL('../../samy-qa/falco-studio-copilot-v2/',import.meta.url);
 const read = async name => JSON.parse(await fs.readFile(new URL(name,root),'utf8'));
 const cases = (await read('use-cases.json')).useCases;
 const actions = normalizeActions((await read('actions-manifest.json')).actions);

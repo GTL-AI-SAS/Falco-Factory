@@ -1,11 +1,12 @@
-# Falco Factory Studio
+# Samy Studio
 
-**Version 1.12.48 · Release AZ — long workflow goals keep every step (Worker 1.16.2)**
+**Version 1.13.0 · Release BA — Samy Studio, for Falcos and Foxes (Worker 1.16.2)**
 
-Falco Factory creates, configures, tests and manages Cloudflare Worker assistants. Studio is the local application; the Worker runtime and the portable frontend Integration Kit are separate deliverables generated from this source.
+Samy Studio creates, configures, tests and manages Cloudflare Worker assistants. Studio is the local application; the Worker runtime and the portable frontend Integration Kit are separate deliverables generated from this source.
 
 ## Start here
 
+- [Release BA — Falco Studio becomes Samy Studio](docs/releases/RELEASE_1.13.0.md)
 - [Release AZ — long workflow goals keep every step](docs/releases/RELEASE_1.12.48.md)
 - [Release AY — Live AI model-failure recovery](docs/releases/RELEASE_1.12.47.md)
 - [Release AX — remote Examples recovery compatibility](docs/releases/RELEASE_1.12.46.md)
@@ -42,8 +43,8 @@ Falco Factory creates, configures, tests and manages Cloudflare Worker assistant
 - [Release X notes — runtime compatibility](docs/releases/RELEASE_1.12.20.md) · [Implementation report](docs/releases/IMPLEMENTATION_REPORT_1.12.20.md) · [Local-only runtime repair guide](docs/guides/LOCAL_RUNTIME_REPAIR_1.12.20.md)
 
 - [Release W notes — Create/Edit redesign](docs/releases/RELEASE_1.12.19.md) · [Field inventory](docs/qa/CREATE_EDIT_FIELD_INVENTORY_v1.12.19.md) · [Manual retest guide](docs/qa/CREATE_EDIT_UI_MANUAL_RETEST_v1.12.19.md)
-- Windows: extract the complete ZIP to a new directory and open **Falco Studio.exe** (or `main.cmd`). Requires Node.js 22.12.0 or newer.
-- Developer: `npm ci`, then `npm run falco:ui`.
+- Windows: extract the complete ZIP to a new directory and open **Samy Studio.exe** (or `main.cmd`). Requires Node.js 22.12.0 or newer.
+- Developer: `npm ci`, then `npm run samy:ui`.
 - Upgrading an existing installation? Read [INSTALL.md](INSTALL.md) before moving local projects or authentication settings.
 - Deleted a local project? **Manage → Load Worker** can reconstruct supported Factory-managed Falcos from verified Cloudflare settings and content without deploying or modifying the remote Worker.
 - Coding agents: read [AGENTS.md](AGENTS.md) before changing code.
@@ -67,7 +68,7 @@ Falco Factory creates, configures, tests and manages Cloudflare Worker assistant
 | `frontend-kit-template/` | Portable integration frontend, contracts and agent guides |
 | `copilot/` | Canonical Copilot authoring inputs and R2 reference snapshot |
 | `falco_configuration/` | Versioned, import-ready Copilot configuration package (separate from authoring source) |
-| `falco-qa/` | Per-Worker QA packages, test runners, schemas and archived evidence |
+| `samy-qa/` | Per-Worker QA packages, test runners, schemas and archived evidence |
 | `tests/` | Domain-based regression suites, separate E2E and fixtures |
 | `scripts/` | Build, launch, validation and release tooling |
 | `examples/` | Sample Falco configurations |
@@ -80,11 +81,11 @@ npm run check
 # Focused suite (example):
 npm run test:copilot
 npx playwright install chromium
-npm run falco:qa:browser:v2
+npm run samy:qa:browser:v2
 npm run release
 ```
 
-The active QA package is `falco-qa/falco-studio-copilot-v2/`. Remote project rehydration is documented in [REMOTE_PROJECT_RECOVERY.md](docs/architecture/REMOTE_PROJECT_RECOVERY.md). The actual Worker remains `falco-studio-copilot` — do not create a second Worker with the `-v2` suffix. Examples are independent configuration inputs; importing them does not publish a Worker. Live evaluation and deployment require explicit authorization. A skipped browser suite is not a pass.
+The active QA package is `samy-qa/falco-studio-copilot-v2/`. Remote project rehydration is documented in [REMOTE_PROJECT_RECOVERY.md](docs/architecture/REMOTE_PROJECT_RECOVERY.md). The actual Worker remains `falco-studio-copilot` — do not create a second Worker with the `-v2` suffix. Examples are independent configuration inputs; importing them does not publish a Worker. Live evaluation and deployment require explicit authorization. A skipped browser suite is not a pass.
 
 ## Local state (not source code)
 

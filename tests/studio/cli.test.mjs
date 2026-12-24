@@ -12,8 +12,8 @@ import { readProjectAt } from '../../lib/projects/projects.mjs';
 import { planRuntimeUpgrade, applyRuntimeUpgrade } from '../../lib/runtime/runtime-upgrades.mjs';
 import { randomUUID } from 'node:crypto';
 
-test('v1.12.48 retains the Anthropic provider baseline and Wrangler release that supports OS keyring authentication',()=>{
-  assert.equal(VERSION,'1.12.48');
+test('v1.13.0 retains the Anthropic provider baseline and Wrangler release that supports OS keyring authentication',()=>{
+  assert.equal(VERSION,'1.13.0');
   assert.equal(WRANGLER_VERSION,'4.166.0');
 });
 

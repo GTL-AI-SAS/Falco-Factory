@@ -9,8 +9,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const actionSync = await inspectCopilotManifestSync(root);
 if (!actionSync.valid) throw new Error('Refusing to package with Copilot action-contract drift:\n' + actionSync.errors.join('\n'));
 const excludes = new Set(['.git','node_modules','.generated','.wrangler','.falco-test-lab','.falco-operations','.falco-connections.json','dist','coverage','test-results','.DS_Store','Thumbs.db','.idea','.vscode']);
-const includes = new Set(['.github','assets','bin','copilot','docs','examples','falco-qa','frontend-kit-template','falco_configuration','lib','scripts','templates','tests','ui']);
-const rootFiles = new Set(['.gitignore','AGENTS.md','README.md','INSTALL.md','Falco Studio.exe','main.cmd','package.json']);
+const includes = new Set(['.github','assets','bin','copilot','docs','examples','samy-qa','frontend-kit-template','falco_configuration','lib','scripts','templates','tests','ui']);
+const rootFiles = new Set(['.gitignore','AGENTS.md','README.md','INSTALL.md','Samy Studio.exe','main.cmd','package.json']);
 const selected = new Map();
 let packageLockCurrent = false;
 try {
@@ -29,7 +29,7 @@ async function addTree(directory = '') {
     if (excludes.has(file.name) || /^\.env|^\.dev\.vars|^\.falco-connections\.json\.|\.(?:log|bak|tmp|swp)$/i.test(file.name)) continue;
     // Run reports are private local output. Preserve only the active report marker;
     // explicitly archived historical evidence is maintained as part of the source tree.
-    if (/^falco-qa\/(?!archive\/)[^/]+\/reports\//.test(relative) && !/^falco-qa\/[^/]+\/reports\/\.gitkeep$/.test(relative)) continue;
+    if (/^samy-qa\/(?!archive\/)[^/]+\/reports\//.test(relative) && !/^samy-qa\/[^/]+\/reports\/\.gitkeep$/.test(relative)) continue;
     if (file.isDirectory() && (directory || includes.has(file.name))) await addTree(relative);
     else if (file.isFile() && (directory || rootFiles.has(file.name) || (file.name === 'package-lock.json' && packageLockCurrent))) {
       const content = await fs.readFile(path.join(root, relative));
@@ -39,7 +39,7 @@ async function addTree(directory = '') {
 }
 
 await addTree();
-for (const required of ['Falco Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','README.md','INSTALL.md','docs/README.md','docs/REPOSITORY_STRUCTURE.md','lib/cloudflare/cloudflare-auth.mjs',
+for (const required of ['Samy Studio.exe','main.cmd','package.json','package-lock.json','AGENTS.md','README.md','INSTALL.md','docs/README.md','docs/REPOSITORY_STRUCTURE.md','lib/cloudflare/cloudflare-auth.mjs',
   'lib/cloudflare/cloudflare-api.mjs','lib/cloudflare/wrangler-process.mjs','lib/cloudflare/project-connection.mjs','ui/connections.js','ui/log-access.js','lib/cloudflare/log-tokens.mjs','docs/guides/CLOUDFLARE_CONNECTIONS.md']) {
   if (!selected.has(required)) throw new Error('Release is missing ' + required + '. Build the Studio launcher and verify the pinned lockfile before packaging.');
 }
@@ -49,6 +49,6 @@ if (!selected.has('falco_configuration/ACTIONS.json')) {
 }
 const folder = path.resolve(process.argv[2] ?? path.join(root, 'dist'));
 await fs.mkdir(folder, { recursive: true });
-const output = path.join(folder, 'GTL_AI_Falco_Factory_v' + VERSION + '.zip');
+const output = path.join(folder, 'GTL_AI_Samy_Studio_v' + VERSION + '.zip');
 await fs.writeFile(output, zipFiles(selected, { maxFiles: 2000 }));
 console.log(output);

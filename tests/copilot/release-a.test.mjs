@@ -12,8 +12,8 @@ import {createActionController} from '../../frontend-kit-template/actions/action
 import {normalizeActions} from '../../frontend-kit-template/actions/action-contract.js';
 import {askActionProvider} from '../../templates/worker/src/client-actions.mjs';
 import {createStudioCopilotHandlers} from '../../ui/copilot-actions.js';
-import {collectLiveScenarioRecords, parseTestSummary} from '../../falco-qa/lib/cli.mjs';
-import {recordLiveScenario,safeScenarioFailure} from '../../falco-qa/lib/live-client.mjs';
+import {collectLiveScenarioRecords, parseTestSummary} from '../../samy-qa/lib/cli.mjs';
+import {recordLiveScenario,safeScenarioFailure} from '../../samy-qa/lib/live-client.mjs';
 import {generate} from '../../lib/projects/generate.mjs';
 import {normalizeConfig} from '../../lib/shared/args.mjs';
 import {readProject} from '../../lib/projects/projects.mjs';
@@ -171,10 +171,10 @@ test('actual 18-scenario live runner records passed, reasoning-failed, response-
   // and POSIX hosts.
   const mockLivePreloadUrl=new URL('../fixtures/release-a-mock-live.mjs',import.meta.url).href;
   assert.match(mockLivePreloadUrl,/^file:/,'The mocked-network preload must be passed as a file URL.');
-  const liveSuitePath=fileURLToPath(new URL('../../falco-qa/falco-studio-copilot-v2/tests/live/use-cases.live.test.mjs',import.meta.url));
+  const liveSuitePath=fileURLToPath(new URL('../../samy-qa/falco-studio-copilot-v2/tests/live/use-cases.live.test.mjs',import.meta.url));
   const child=spawnSync(process.execPath,['--import',mockLivePreloadUrl,'--test','--test-reporter=tap',liveSuitePath],{env,encoding:'utf8',timeout:20000,maxBuffer:2**20});
   assert.equal(child.status,1,child.stderr); // intentionally mixed results, never a production run
-  const ids=JSON.parse(await fs.readFile(new URL('../../falco-qa/falco-studio-copilot-v2/use-cases.json',import.meta.url),'utf8')).useCases
+  const ids=JSON.parse(await fs.readFile(new URL('../../samy-qa/falco-studio-copilot-v2/use-cases.json',import.meta.url),'utf8')).useCases
     .filter(item=>item.status!=='deprecated'&&item.testLevels?.includes('live')).map(item=>item.id);
   const trace=await fs.readFile(traceFile,'utf8');
   const diagnostics=collectLiveScenarioRecords(ids,trace);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeDiagnosticSelection,selectDiagnosticSuite,runDiagnosticOnly} from '../../falco-qa/lib/live-selection.mjs';
+import {normalizeDiagnosticSelection,selectDiagnosticSuite,runDiagnosticOnly} from '../../samy-qa/lib/live-selection.mjs';
 const suite={schemaVersion:1,repeats:1,live:[{id:'CASE-A',steps:[]},{id:'CASE-B',steps:[]}],manual:[{id:'MANUAL-A'}],workflows:[]};
 test('selected diagnostic suite uses exact known IDs, retains order and bounds repeat count',()=>{
   assert.deepEqual(selectDiagnosticSuite(suite,{ids:['CASE-B'],repeats:5}).live,[suite.live[1]]);

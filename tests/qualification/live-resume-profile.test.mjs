@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {EventEmitter} from 'node:events';
 import {PassThrough,Writable} from 'node:stream';
-import {liveResumeProfileSignature,loadLiveResumeProfile,runPowerShell,saveLiveResumeProfile} from '../../falco-qa/lib/live-resume-profile.mjs';
+import {liveResumeProfileSignature,loadLiveResumeProfile,runPowerShell,saveLiveResumeProfile} from '../../samy-qa/lib/live-resume-profile.mjs';
 
 const project={name:'falco-example',provider:'gemini',model:'gemini-3.5-flash-lite',fallbackEnabled:true,fallbackChain:[
   {provider:'openai',model:'gpt-4.1-mini',secretBinding:'FALCO_FALLBACK_1_API_KEY',onRateLimit:true}

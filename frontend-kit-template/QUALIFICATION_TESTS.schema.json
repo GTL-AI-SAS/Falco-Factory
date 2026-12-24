@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Falco Factory Qualification TESTS.json v1",
+  "title": "Samy Studio Qualification TESTS.json v1",
   "description": "Structural authoring aid. Factory additionally validates coverage, manifest and candidate identity.",
   "type": "object",
   "properties": {

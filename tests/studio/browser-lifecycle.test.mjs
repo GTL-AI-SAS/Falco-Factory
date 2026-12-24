@@ -125,7 +125,7 @@ test('relaunch waits for a stopping listener and then starts cleanly on the same
 
 test('relaunch refuses to reuse another Factory workspace on the selected port', async t => {
   const e = await fixture(t), port=Number(new URL(e.url).port),root=path.join(e.root,'another-factory');
-  await assert.rejects(startOrReopenStudio({root,port,createApp:()=>createUiServer({root,port})}),/another Falco Factory folder/);
+  await assert.rejects(startOrReopenStudio({root,port,createApp:()=>createUiServer({root,port})}),/another Samy Studio folder/);
   assert.equal(e.app.server.listening,true);
 });
 
@@ -136,7 +136,7 @@ test('the Studio CLI process exits naturally after its last browser connection c
   await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
   const port = probe.address().port;
   await new Promise(resolve => probe.close(resolve));
-  const child = spawn(process.execPath, ['bin/falco-ui.mjs', '--root', root, '--port', String(port), '--no-open', '--exit-on-close'],
+  const child = spawn(process.execPath, ['bin/samy-ui.mjs', '--root', root, '--port', String(port), '--no-open', '--exit-on-close'],
     { cwd: path.resolve('.'), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   t.after(() => { if (child.exitCode === null) child.kill(); });
   let output = '';
@@ -157,7 +157,7 @@ test('the Studio CLI process exits naturally after its last browser connection c
   assert.equal(response.status, 200);
   const exited = once(child, 'exit');
   controller.abort();
-  const reopened = spawn(process.execPath,['bin/falco-ui.mjs','--root',root,'--port',String(port),'--no-open','--exit-on-close'],
+  const reopened = spawn(process.execPath,['bin/samy-ui.mjs','--root',root,'--port',String(port),'--no-open','--exit-on-close'],
     {cwd:path.resolve('.'),stdio:['ignore','pipe','pipe'],windowsHide:true});
   t.after(()=>{if(reopened.exitCode===null)reopened.kill();});
   let reopenOutput='';

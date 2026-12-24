@@ -1,12 +1,12 @@
 @echo off
 setlocal EnableExtensions
 cd /d "%~dp0"
-title GTL AI - Falco Factory Studio
+title GTL AI - Samy Studio
 if exist "%~dp0scripts\update-studio-shortcut.ps1" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\update-studio-shortcut.ps1" -SetConsoleIcon >nul 2>&1
 
 echo.
 echo  ==================================================
-echo        GTL AI - FALCO FACTORY STUDIO
+echo        GTL AI - SAMY STUDIO
 echo  ==================================================
 echo.
 
@@ -32,7 +32,7 @@ if errorlevel 1 (
   goto :failed
 )
 
-node.exe -e "console.log('Falco Factory version: ' + require('./package.json').version)"
+node.exe -e "console.log('Samy Studio version: ' + require('./package.json').version)"
 
 where npm.cmd >nul 2>&1
 if errorlevel 1 (
@@ -61,12 +61,12 @@ if errorlevel 1 (
 )
 
 if /i "%~1"=="--check" (
-  call npm.cmd run falco:doctor
+  call npm.cmd run samy:doctor
   if errorlevel 1 exit /b 1
   exit /b 0
 )
 
-echo [2/2] Iniciando Falco Factory Studio...
+echo [2/2] Iniciando Samy Studio...
 echo       El navegador se abrira automaticamente.
 echo       Administra conexiones Cloudflare desde Studio.
 echo       Si no se abre: http://127.0.0.1:4317
@@ -74,17 +74,17 @@ echo.
 echo  Studio se detendra al cerrar su ultima pestana.
 echo  Si hay un despliegue en curso, esperara a que termine.
 echo.
-call npm.cmd run falco:ui -- %*
+call npm.cmd run samy:ui -- %*
 if errorlevel 1 (
   echo.
-  echo [ERROR] Falco Studio no pudo iniciarse.
+  echo [ERROR] Samy Studio no pudo iniciarse.
   echo Si el puerto 4317 esta ocupado, cierra otra instancia de Studio.
   goto :failed
 )
 exit /b 0
 
 :failed
-if "%FALCO_STUDIO_BACKGROUND%"=="1" exit /b 1
+if "%SAMY_STUDIO_BACKGROUND%"=="1" exit /b 1
 if /i "%~1"=="--check" exit /b 1
 echo.
 echo No se completo el inicio. Revisa los mensajes anteriores.

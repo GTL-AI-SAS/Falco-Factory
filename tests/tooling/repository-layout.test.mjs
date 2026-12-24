@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRegistry } from '../../falco-qa/lib/cli.mjs';
+import { loadRegistry } from '../../samy-qa/lib/cli.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // fs.access() is case-insensitive on Windows. Walk directory entries so layout
@@ -24,7 +24,7 @@ const exists = async name => {
 test('current docs and launcher entrypoints occupy the canonical layout', async () => {
   for (const name of ['README.md','INSTALL.md','main.cmd','package.json','package-lock.json',
     'docs/README.md','docs/REPOSITORY_STRUCTURE.md','docs/architecture/DOMAIN_PATH_MIGRATION.md','docs/guides/CLOUDFLARE_CONNECTIONS.md',
-    'docs/copilot/FALCO_STUDIO_COPILOT.md','docs/qa/FALCO_QA.md',
+    'docs/copilot/FALCO_STUDIO_COPILOT.md','docs/qa/SAMY_QA.md',
     'docs/copilot/status/COPILOT_MANUAL_ACCEPTANCE_2026-12-03.md','docs/releases/RELEASE_E.md',
     'docs/releases/FACTORY_HISTORY.md','docs/archive/legacy-patches/INSTALL_RELEASE_E.md',
     'falco_configuration/README.md','docs/archive/copilot-configurations/1.2.1-recovered/ARCHIVE_NOTES.md',
@@ -44,16 +44,16 @@ test('current docs and launcher entrypoints occupy the canonical layout', async 
 });
 
 test('only the current Copilot QA package is discoverable; legacy snapshots are archived', async () => {
-  const qaRoot = path.join(root, 'falco-qa');
+  const qaRoot = path.join(root, 'samy-qa');
   const registry = await loadRegistry(qaRoot);
   assert.equal(registry.workers.filter(item => item.worker === 'falco-studio-copilot').length, 1);
   assert.equal(registry.workers.find(item => item.worker === 'falco-studio-copilot').path, 'falco-studio-copilot-v2');
-  assert.equal(await exists('falco-qa/falco-studio-copilot/falco-spec.json'), false);
-  for (const name of ['falco-qa/archive/falco-studio-copilot-pre-recreation/falco-spec.json',
-    'falco-qa/falco-studio-copilot-v2/reports/.gitkeep']) assert.ok(await exists(name), name);
-  assert.equal(await exists('falco-qa/archive/falco-studio-copilot-legacy-root'), false);
-  assert.equal(await exists('falco-qa/archive/legacy-snapshots/falco-studio-copilot-legacy-root'), true);
-  const archivedReports = await fs.readdir(path.join(root, 'falco-qa/archive/falco-studio-copilot-pre-recreation/reports'));
+  assert.equal(await exists('samy-qa/falco-studio-copilot/falco-spec.json'), false);
+  for (const name of ['samy-qa/archive/falco-studio-copilot-pre-recreation/falco-spec.json',
+    'samy-qa/falco-studio-copilot-v2/reports/.gitkeep']) assert.ok(await exists(name), name);
+  assert.equal(await exists('samy-qa/archive/falco-studio-copilot-legacy-root'), false);
+  assert.equal(await exists('samy-qa/archive/legacy-snapshots/falco-studio-copilot-legacy-root'), true);
+  const archivedReports = await fs.readdir(path.join(root, 'samy-qa/archive/falco-studio-copilot-pre-recreation/reports'));
   assert.equal(archivedReports.filter(name => name.endsWith('.json')).length, 12);
 });
 
@@ -70,5 +70,5 @@ test('agent instructions and canonical source domains are present; no flat modul
   assert.deepEqual((await fs.readdir(path.join(root, 'tests'))).filter(name => name.endsWith('.test.mjs')), []);
   const pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.scripts.test, 'node --test "tests/*/*.test.mjs"');
-  assert.match(pkg.scripts.check, /falco:qa:core:v2.*falco:check-examples.*falco:check-examples:es/);
+  assert.match(pkg.scripts.check, /samy:qa:core:v2.*samy:check-examples.*samy:check-examples:es/);
 });

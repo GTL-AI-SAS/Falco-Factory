@@ -33,8 +33,8 @@
 |---|---|
 | JavaScript syntax checks | Pass |
 | `npm test` | 439 passed, 0 failed, 1 skipped (440 total; the skipped native-launcher test is Windows-specific) |
-| `npm run falco:check-actions` | Pass; 14 actions; fingerprint above |
-| `npm run falco:check-examples` | Pass; 90 examples across 18 use cases; 15 approved and 3 draft |
+| `npm run samy:check-actions` | Pass; 14 actions; fingerprint above |
+| `npm run samy:check-examples` | Pass; 90 examples across 18 use cases; 15 approved and 3 draft |
 | QA package validation | Pass; 14 actions, 18 use cases, 0 uncovered actions |
 | QA contract suite | 18/18 passed |
 | QA handler suite | 6/6 passed |
@@ -46,7 +46,7 @@
 
 `npm ci` could not complete in this environment: the install timed out while reaching the npm registry, and offline installation reported a missing cached package. The browser suite was still invoked and correctly refused to report a pass when all eight tests were skipped.
 
-Generated QA evidence in `falco-qa/archive/reports/falco-studio-copilot-v2/`:
+Generated QA evidence in `samy-qa/archive/reports/falco-studio-copilot-v2/`:
 - Contract: `2026-12-03T17-26-49-902Z-contract-fa614416.json` (18/18).
 - Handler: `2026-12-03T17-26-50-107Z-handler-4f1277e2.json` (6/6).
 - Simulation: `2026-12-03T17-26-50-365Z-simulate-8b58f552.json` (18/18).
@@ -63,8 +63,8 @@ The `/health` URL could not be reached from this environment, and no Cloudflare/
 
 ## Required next steps
 
-1. On the user's Windows machine or another network-enabled development environment, install dependencies with `npm ci`, install Chromium with `npx playwright install chromium`, and run `npm run falco:qa:browser:v2`.
-2. In Falco Studio, inspect the existing local project and exact selected Cloudflare Connection/Account for `falco-studio-copilot`. Do not create or rename a Worker.
+1. On the user's Windows machine or another network-enabled development environment, install dependencies with `npm ci`, install Chromium with `npx playwright install chromium`, and run `npm run samy:qa:browser:v2`.
+2. In Samy Studio, inspect the existing local project and exact selected Cloudflare Connection/Account for `falco-studio-copilot`. Do not create or rename a Worker.
 3. Compare the actual remote Actions, Knowledge and Instructions export with the local copies. Verify the actual selected provider/model and key presence without displaying or copying secret values.
 4. Inspect Manage → Examples. Ask before importing the mixed-language library or preparing a Spanish-localized version.
 5. Deploy only through Studio's guarded operation with the exact account selected and explicit user confirmation. Then record the actual `/health` HTTP response and timestamp; expected runtime is 1.12.0 and action protocol 3.

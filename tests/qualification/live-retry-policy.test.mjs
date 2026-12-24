@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceScenarioAttempt,isValidScenarioRetryState,MAX_SCENARIO_ATTEMPTS} from '../../falco-qa/lib/live-retry-policy.mjs';
+import {advanceScenarioAttempt,isValidScenarioRetryState,MAX_SCENARIO_ATTEMPTS} from '../../samy-qa/lib/live-retry-policy.mjs';
 
 const step=(attempts,attempt,status,extra={})=>advanceScenarioAttempt({caseId:'UC-EXAMPLE',repeat:1,attempts,attempt,status,...extra});
 

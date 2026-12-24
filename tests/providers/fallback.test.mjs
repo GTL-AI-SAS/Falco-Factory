@@ -243,7 +243,7 @@ test('action-enabled Falcos can fall back across providers and still return a va
     throw new Error('unexpected provider endpoint');
   };
   const actions=[{id:'studio.navigate',description:'Navigate to a Studio view',parameters:{view:{type:'string',enum:['create','manage']}}}];
-  const env={BUSINESS_NAME:'Falco Studio',PROVIDER:'gemini',MODEL:'gemini-primary',GEMINI_API_KEY:'primary-secret',
+  const env={BUSINESS_NAME:'Samy Studio',PROVIDER:'gemini',MODEL:'gemini-primary',GEMINI_API_KEY:'primary-secret',
     CLIENT_ACTIONS_JSON:JSON.stringify(actions),ALLOWED_ORIGIN:'https://workspace.example',CHAT_RATE_LIMITER:{limit:async()=>({success:true})},
     FALCO_FALLBACK_ENABLED:'true',FALCO_FALLBACK_PROVIDER:'anthropic',FALCO_FALLBACK_MODEL:'claude-fallback',FALLBACK_API_KEY:'anthropic-fallback-secret'};
   const response=await worker.fetch(new Request('https://falco.example/chat',{method:'POST',headers:{Origin:'https://workspace.example','Content-Type':'application/json'},
@@ -341,7 +341,7 @@ test('fallback disabled preserves one attempt even on a timeout',async()=>{
 });
 
 test('QA summarizes reported provider attempts without copying credentials, raw errors or prompt content',async()=>{
-  const {summarizeProviderDiagnostics}=await import('../../falco-qa/lib/live-client.mjs');
+  const {summarizeProviderDiagnostics}=await import('../../samy-qa/lib/live-client.mjs');
   const raw={finalProvider:'openai',fallbackUsed:true,fallbackAttempted:true,fallbackReason:'provider_timeout',totalDurationMs:500,
     attempts:[{provider:'gemini',status:'failure',errorCode:'provider_timeout',durationMs:400,apiKey:'private'},{provider:'openai',status:'success',fallback:true,durationMs:100,usage:{input:3,output:2},prompt:'private'}]};
   const safe=summarizeProviderDiagnostics(raw);
@@ -425,7 +425,7 @@ test('Worker repairs one invalid model action proposal before returning an execu
     return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(response)}]},finishReason:'STOP'}],usageMetadata:{promptTokenCount:20,candidatesTokenCount:10}});
   };
   const actions=falcoActions;
-  const env={BUSINESS_NAME:'Falco Studio',PROVIDER:'gemini',MODEL:'gemini-primary',GEMINI_API_KEY:'primary-secret',
+  const env={BUSINESS_NAME:'Samy Studio',PROVIDER:'gemini',MODEL:'gemini-primary',GEMINI_API_KEY:'primary-secret',
     CLIENT_ACTIONS_JSON:JSON.stringify(actions),ALLOWED_ORIGIN:'https://workspace.example',
     CHAT_RATE_LIMITER:{limit:async()=>({success:true})}};
   const response=await worker.fetch(new Request('https://falco.example/chat',{method:'POST',headers:{Origin:'https://workspace.example','Content-Type':'application/json'},

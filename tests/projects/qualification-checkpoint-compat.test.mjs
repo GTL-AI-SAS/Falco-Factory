@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {legacyCheckpointArtifactHashes} from '../../lib/projects/qualification-checkpoint-compat.mjs';
-import {liveCheckpointPath,liveConfigurationFingerprint,writeLiveCheckpoint,inspectLiveCheckpoint} from '../../falco-qa/lib/live-checkpoint.mjs';
+import {liveCheckpointPath,liveConfigurationFingerprint,writeLiveCheckpoint,inspectLiveCheckpoint} from '../../samy-qa/lib/live-checkpoint.mjs';
 
 test('UI Intelligence action and qualification contract changes invalidate pre-change Live AI checkpoints',async t=>{
   const output=await fs.mkdtemp(path.join(os.tmpdir(),'falco-ui-intelligence-checkpoint-'));
